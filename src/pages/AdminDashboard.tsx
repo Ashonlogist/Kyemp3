@@ -1,0 +1,483 @@
+import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  CheckCircle, XCircle, ShoppingBag, BarChart3, Clock,
+  Users, AlertOctagon, Package, DollarSign, RefreshCw,
+  Truck, MapPin, PackageCheck
+} from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { processDeadlines } from '@/lib/api'
+import type { Pool, DisputeFlag, PoolContribution } from '@/types'
+import { useAuth } from '@/contexts/AuthContext'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Separator } from '@/components/ui/separator'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { toast } from 'sonner'
+import { format } from 'date-fns'
+
+interface LedgerRow {
+  pool_id: string
+  pool_title: string
+  total_held: number
+  participant_count: number
+  status: string
+}
+
+const FULFILLMENT_OPTIONS = [
+  { value: 'ready_pickup', label: 'Ready for Pickup', icon: MapPin },
+  { value: 'out_for_delivery', label: 'Out for Delivery', icon: Truck },
+  { value: 'delivered', label: 'Delivered', icon: PackageCheck },
+]
+
+export default function AdminDashboard() {
+  const { profile } = useAuth()
+  const [pendingPools, setPendingPools] = useState<Pool[]>([])
+  const [activePools, setActivePools] = useState<Pool[]>([])
+  const [disputes, setDisputes] = useState<DisputeFlag[]>([])
+  const [ledgerRows, setLedgerRows] = useState<LedgerRow[]>([])
+  const [ledgerTotals, setLedgerTotals] = useState({ totalHeld: 0, pendingCount: 0, poolCount: 0 })
+  const [loading, setLoading] = useState(true)
+  const [processingDeadlines, setProcessingDeadlines] = useState(false)
+  const [expandedPool, setExpandedPool] = useState<string | null>(null)
+  const [poolContribs, setPoolContribs] = useState<Record<string, PoolContribution[]>>({})
+
+  useEffect(() => {
+    if (profile?.role === 'admin') fetchAll()
+  }, [profile])
+
+  async function fetchAll() {
+    setLoading(true)
+    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger()])
+    setLoading(false)
+  }
+
+  async function fetchPools() {
+    const [{ data: pending }, { data: active }] = await Promise.all([
+      supabase.from('pools').select('*, organizer:profiles!organizer_id(display_name, trust_score)')
+        .eq('status', 'pending_approval').order('created_at'),
+      supabase.from('pools').select('*, organizer:profiles!organizer_id(display_name, trust_score)')
+        .in('status', ['open', 'confirmed_purchasing', 'purchased']).order('deadline'),
+    ])
+    setPendingPools((pending ?? []) as unknown as Pool[])
+    setActivePools((active ?? []) as unknown as Pool[])
+  }
+
+  async function fetchDisputes() {
+    const { data } = await supabase
+      .from('dispute_flags')
+      .select('*, pool:pools(title), flagger:profiles!flagger_id(display_name)')
+      .eq('status', 'open').order('created_at')
+    setDisputes((data ?? []) as unknown as DisputeFlag[])
+  }
+
+  async function fetchLedger() {
+    const { data: contribs } = await supabase
+      .from('pool_contributions')
+      .select('amount, status, pool_id, pool:pools(title, status)')
+      .in('status', ['confirmed', 'pending'])
+
+    const rows = contribs ?? []
+    const byPool: Record<string, { title: string; held: number; count: number; status: string }> = {}
+    let totalHeld = 0
+    let pendingCount = 0
+
+    for (const r of rows as Array<{ amount: number; status: string; pool_id: string; pool: { title: string; status: string } | null | { title: string; status: string }[] }>) {
+      const poolObj = Array.isArray(r.pool) ? r.pool[0] : r.pool
+      if (!byPool[r.pool_id]) byPool[r.pool_id] = { title: poolObj?.title ?? r.pool_id, held: 0, count: 0, status: poolObj?.status ?? '' }
+      if (r.status === 'confirmed') {
+        byPool[r.pool_id].held += r.amount
+        byPool[r.pool_id].count++
+        totalHeld += r.amount
+      } else {
+        pendingCount++
+      }
+    }
+
+    setLedgerRows(Object.entries(byPool).map(([pid, v]) => ({
+      pool_id: pid, pool_title: v.title, total_held: v.held, participant_count: v.count, status: v.status,
+    })))
+    setLedgerTotals({ totalHeld, pendingCount, poolCount: Object.keys(byPool).length })
+  }
+
+  async function loadPoolContribs(poolId: string) {
+    if (poolContribs[poolId]) return
+    const { data } = await supabase
+      .from('pool_contributions')
+      .select('*, user:profiles!user_id(display_name)')
+      .eq('pool_id', poolId)
+      .eq('status', 'confirmed')
+    setPoolContribs(prev => ({ ...prev, [poolId]: (data ?? []) as unknown as PoolContribution[] }))
+  }
+
+  async function approvePool(poolId: string) {
+    const { error } = await supabase.from('pools').update({ status: 'open' }).eq('id', poolId)
+    if (error) { toast.error('Failed to approve pool'); return }
+    toast.success('Pool approved and now live!')
+    fetchPools()
+  }
+
+  async function rejectPool(poolId: string) {
+    const reason = prompt('Reason for rejection:')
+    if (!reason?.trim()) return
+    const { error } = await supabase.from('pools').update({ status: 'cancelled' }).eq('id', poolId)
+    if (error) { toast.error('Failed to reject pool'); return }
+    toast.success('Pool rejected')
+    fetchPools()
+  }
+
+  async function markPurchased(poolId: string) {
+    const { error } = await supabase.from('pools')
+      .update({ status: 'purchased', purchased_at: new Date().toISOString() }).eq('id', poolId)
+    if (error) { toast.error('Failed to update'); return }
+    toast.success('Pool marked as Purchased')
+    fetchAll()
+  }
+
+  async function markFulfilled(poolId: string) {
+    const { error } = await supabase.from('pools')
+      .update({ status: 'fulfilled', fulfilled_at: new Date().toISOString() }).eq('id', poolId)
+    if (error) { toast.error('Failed to update'); return }
+    toast.success('Pool marked as Fulfilled')
+    fetchAll()
+  }
+
+  async function updateFulfillmentStatus(contribId: string, poolId: string, status: string) {
+    const { error } = await supabase.from('pool_contributions')
+      .update({ fulfillment_status: status }).eq('id', contribId)
+    if (error) { toast.error('Failed to update'); return }
+    setPoolContribs(prev => ({
+      ...prev,
+      [poolId]: prev[poolId]?.map(c =>
+        c.id === contribId ? { ...c, fulfillment_status: status as 'ready_pickup' | 'out_for_delivery' | 'delivered' } : c
+      ) ?? [],
+    }))
+    toast.success('Fulfillment status updated')
+  }
+
+  async function resolveDispute(disputeId: string) {
+    const notes = prompt('Admin notes (optional):')
+    const { error } = await supabase.from('dispute_flags')
+      .update({ status: 'resolved', admin_notes: notes ?? '' }).eq('id', disputeId)
+    if (error) { toast.error('Failed to resolve'); return }
+    toast.success('Dispute resolved')
+    fetchDisputes()
+  }
+
+  async function runDeadlineCheck() {
+    setProcessingDeadlines(true)
+    try {
+      const result = await processDeadlines()
+      toast.success(`Processed ${result.processed} expired pool(s)`)
+      fetchAll()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed')
+    } finally {
+      setProcessingDeadlines(false)
+    }
+  }
+
+  if (!profile || profile.role !== 'admin') {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-3">
+        <AlertOctagon className="size-12 text-destructive mx-auto" />
+        <h2 className="text-xl font-bold">Access Denied</h2>
+        <p className="text-muted-foreground">This area is for platform administrators only.</p>
+        <Button asChild variant="outline"><Link to="/">Go Home</Link></Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">Admin Dashboard</h1>
+          <p className="text-muted-foreground text-sm">Manage pools, approvals, escrow ledger, and fulfillment.</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={runDeadlineCheck} disabled={processingDeadlines}>
+          {processingDeadlines
+            ? <><RefreshCw className="size-4 animate-spin" />Processing…</>
+            : <><RefreshCw className="size-4" />Run Deadline Check</>}
+        </Button>
+      </div>
+
+      {/* Ledger stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { icon: DollarSign, value: `GHS ${ledgerTotals.totalHeld.toLocaleString()}`, label: 'Total Held (Escrow)', color: 'text-primary' },
+          { icon: Clock, value: ledgerTotals.pendingCount, label: 'Pending Payments', color: 'text-warning-foreground' },
+          { icon: Package, value: pendingPools.length, label: 'Awaiting Approval', color: 'text-foreground' },
+          { icon: AlertOctagon, value: disputes.length, label: 'Open Disputes', color: 'text-destructive' },
+        ].map(({ icon: Icon, value, label, color }) => (
+          <Card key={label}>
+            <CardContent className="pt-5 pb-4 text-center">
+              <Icon className={`size-6 ${color} mx-auto mb-1`} />
+              <div className="text-xl font-extrabold">{value}</div>
+              <div className="text-xs text-muted-foreground">{label}</div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <Tabs defaultValue="pending">
+        <TabsList className="flex flex-wrap gap-1 h-auto">
+          <TabsTrigger value="pending" className="flex items-center gap-1.5">
+            <Clock className="size-3.5" />Pending
+            {pendingPools.length > 0 && <Badge variant="destructive" className="text-[10px] px-1 py-0 ml-0.5">{pendingPools.length}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="active"><BarChart3 className="size-3.5 mr-1" />Active Pools</TabsTrigger>
+          <TabsTrigger value="fulfillment"><Truck className="size-3.5 mr-1" />Fulfillment</TabsTrigger>
+          <TabsTrigger value="disputes">
+            <AlertOctagon className="size-3.5 mr-1" />Disputes
+            {disputes.length > 0 && <Badge variant="destructive" className="text-[10px] px-1 py-0 ml-0.5">{disputes.length}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="ledger"><DollarSign className="size-3.5 mr-1" />Ledger</TabsTrigger>
+        </TabsList>
+
+        {/* Pending approval */}
+        <TabsContent value="pending" className="space-y-3 mt-4">
+          {loading ? (
+            <p className="text-muted-foreground text-sm">Loading…</p>
+          ) : pendingPools.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <CheckCircle className="size-10 mx-auto mb-2 opacity-30" />
+              <p>No pools awaiting approval</p>
+            </div>
+          ) : pendingPools.map(pool => (
+            <Card key={pool.id}>
+              <CardContent className="pt-5 space-y-3">
+                <div className="flex items-start gap-2 flex-wrap">
+                  <Link to={`/pools/${pool.id}`} className="font-semibold hover:underline">{pool.title}</Link>
+                  <Badge variant="secondary" className="text-xs">{pool.pool_type}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground line-clamp-2">{pool.description}</p>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Users className="size-3" />
+                  <span>By {(pool.organizer as { display_name?: string })?.display_name ?? 'Unknown'}</span>
+                  <span>·</span>
+                  <span>Deadline: {format(new Date(pool.deadline), 'PP')}</span>
+                </div>
+                <Separator />
+                <div className="flex gap-2 flex-wrap">
+                  <Button size="sm" variant="success" onClick={() => approvePool(pool.id)}>
+                    <CheckCircle className="size-4" />Approve
+                  </Button>
+                  <Button size="sm" variant="destructive" onClick={() => rejectPool(pool.id)}>
+                    <XCircle className="size-4" />Reject
+                  </Button>
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to={`/pools/${pool.id}`}>View Details</Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </TabsContent>
+
+        {/* Active pools */}
+        <TabsContent value="active" className="space-y-3 mt-4">
+          {activePools.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <ShoppingBag className="size-10 mx-auto mb-2 opacity-30" /><p>No active pools</p>
+            </div>
+          ) : activePools.map(pool => (
+            <Card key={pool.id}>
+              <CardContent className="pt-5 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <Link to={`/pools/${pool.id}`} className="font-semibold hover:underline text-sm">{pool.title}</Link>
+                    <div className="flex gap-2 mt-1 flex-wrap">
+                      <Badge variant="secondary" className="text-xs">{pool.pool_type}</Badge>
+                      <Badge variant={pool.status === 'open' ? 'success' : 'accent'} className="text-xs">
+                        {pool.status.replace(/_/g, ' ')}
+                      </Badge>
+                    </div>
+                  </div>
+                  <span className="text-xs text-muted-foreground shrink-0">
+                    {format(new Date(pool.deadline), 'PP')}
+                  </span>
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                  {pool.status === 'confirmed_purchasing' && (
+                    <Button size="sm" variant="success" onClick={() => markPurchased(pool.id)}>
+                      <ShoppingBag className="size-4" />Mark Purchased
+                    </Button>
+                  )}
+                  {pool.status === 'purchased' && (
+                    <Button size="sm" variant="success" onClick={() => markFulfilled(pool.id)}>
+                      <CheckCircle className="size-4" />Mark Fulfilled
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to={`/pools/${pool.id}`}>View</Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </TabsContent>
+
+        {/* Fulfillment per participant */}
+        <TabsContent value="fulfillment" className="space-y-3 mt-4">
+          <p className="text-sm text-muted-foreground">Set per-participant delivery status for purchased pools.</p>
+          {activePools.filter(p => p.status === 'purchased' || p.status === 'confirmed_purchasing').length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <PackageCheck className="size-10 mx-auto mb-2 opacity-30" />
+              <p>No pools ready for fulfillment tracking</p>
+            </div>
+          ) : activePools
+            .filter(p => p.status === 'purchased' || p.status === 'confirmed_purchasing')
+            .map(pool => (
+              <Card key={pool.id}>
+                <CardContent className="pt-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link to={`/pools/${pool.id}`} className="font-semibold text-sm hover:underline">{pool.title}</Link>
+                    <Button
+                      variant="ghost" size="sm"
+                      onClick={() => {
+                        if (expandedPool === pool.id) {
+                          setExpandedPool(null)
+                        } else {
+                          setExpandedPool(pool.id)
+                          loadPoolContribs(pool.id)
+                        }
+                      }}
+                    >
+                      {expandedPool === pool.id ? 'Collapse' : 'Manage Participants'}
+                    </Button>
+                  </div>
+                  {expandedPool === pool.id && (
+                    <div className="space-y-2 pt-1">
+                      {!poolContribs[pool.id] ? (
+                        <p className="text-sm text-muted-foreground">Loading…</p>
+                      ) : poolContribs[pool.id].length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No confirmed participants yet.</p>
+                      ) : poolContribs[pool.id].map(c => (
+                        <div key={c.id} className="flex items-center justify-between gap-3 bg-muted/40 rounded-lg px-3 py-2">
+                          <span className="text-sm font-medium">
+                            {(c.user as { display_name?: string })?.display_name ?? 'Member'}
+                          </span>
+                          <Select
+                            value={(c as PoolContribution & { fulfillment_status?: string }).fulfillment_status ?? ''}
+                            onValueChange={val => updateFulfillmentStatus(c.id, pool.id, val)}
+                          >
+                            <SelectTrigger className="w-44 h-8 text-xs">
+                              <SelectValue placeholder="Set status…" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {FULFILLMENT_OPTIONS.map(opt => (
+                                <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                                  {opt.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+        </TabsContent>
+
+        {/* Disputes */}
+        <TabsContent value="disputes" className="space-y-3 mt-4">
+          {disputes.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <CheckCircle className="size-10 mx-auto mb-2 opacity-30" /><p>No open disputes</p>
+            </div>
+          ) : disputes.map(dispute => (
+            <Card key={dispute.id} className="border-destructive/20">
+              <CardContent className="pt-5 space-y-3">
+                <div className="font-semibold text-sm">
+                  Pool: {(dispute as { pool?: { title?: string } }).pool?.title ?? dispute.pool_id}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  Flagged by: {(dispute as { flagger?: { display_name?: string } }).flagger?.display_name ?? 'Unknown'}
+                  {' · '}{format(new Date(dispute.created_at), 'PP')}
+                </div>
+                <p className="text-sm bg-muted/60 rounded p-2">{dispute.reason}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="success" onClick={() => resolveDispute(dispute.id)}>
+                    <CheckCircle className="size-4" />Mark Resolved
+                  </Button>
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to={`/pools/${dispute.pool_id}`}>View Pool</Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </TabsContent>
+
+        {/* Ledger */}
+        <TabsContent value="ledger" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Escrow Ledger — Per Pool</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-3 gap-3 mb-4">
+                <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 text-center">
+                  <div className="text-xl font-extrabold text-primary">GHS {ledgerTotals.totalHeld.toLocaleString()}</div>
+                  <div className="text-xs text-muted-foreground">Total Held</div>
+                </div>
+                <div className="bg-muted/60 rounded-lg p-3 text-center">
+                  <div className="text-xl font-extrabold">{ledgerTotals.poolCount}</div>
+                  <div className="text-xs text-muted-foreground">Pools with Funds</div>
+                </div>
+                <div className="bg-warning/10 rounded-lg p-3 text-center">
+                  <div className="text-xl font-extrabold text-warning-foreground">{ledgerTotals.pendingCount}</div>
+                  <div className="text-xs text-muted-foreground">Pending Payments</div>
+                </div>
+              </div>
+
+              {ledgerRows.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">No contributions recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-muted-foreground text-xs">
+                        <th className="text-left py-2 pr-4">Pool</th>
+                        <th className="text-right py-2 px-3">Participants</th>
+                        <th className="text-right py-2 px-3">Held (GHS)</th>
+                        <th className="text-left py-2 pl-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ledgerRows.map(row => (
+                        <tr key={row.pool_id} className="border-b last:border-0">
+                          <td className="py-2 pr-4">
+                            <Link to={`/pools/${row.pool_id}`} className="hover:underline font-medium">
+                              {row.pool_title}
+                            </Link>
+                          </td>
+                          <td className="text-right py-2 px-3 text-muted-foreground">{row.participant_count}</td>
+                          <td className="text-right py-2 px-3 font-bold">{row.total_held.toLocaleString()}</td>
+                          <td className="py-2 pl-3">
+                            <Badge variant={row.status === 'open' ? 'success' : row.status === 'confirmed_purchasing' ? 'accent' : 'secondary'} className="text-[10px]">
+                              {row.status.replace(/_/g, ' ')}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground pt-2">
+                Cross-reference with your Paystack dashboard for full reconciliation.
+                Run the deadline check above to automatically process expired pools and initiate refunds.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

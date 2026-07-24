@@ -1,0 +1,160 @@
+import { useState, useEffect, useRef } from 'react'
+import { Bell } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/contexts/AuthContext'
+import type { Notification } from '@/types'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Separator } from '@/components/ui/separator'
+import { formatDistanceToNow } from 'date-fns'
+import { Link } from 'react-router-dom'
+import { cn } from '@/lib/utils'
+
+const TYPE_COLORS: Record<string, string> = {
+  payment_confirmed: 'bg-success/10 text-success',
+  pool_confirmed: 'bg-accent/10 text-accent-foreground',
+  pool_failed: 'bg-destructive/10 text-destructive',
+  refund_processed: 'bg-muted text-muted-foreground',
+  info: 'bg-primary/10 text-primary',
+}
+
+export default function NotificationBell() {
+  const { profile } = useAuth()
+  const [notifications, setNotifications] = useState<Notification[]>([])
+  const [open, setOpen] = useState(false)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  const unreadCount = notifications.filter(n => !n.read).length
+
+  useEffect(() => {
+    if (!profile) return
+    fetchNotifications()
+
+    // Real-time subscription
+    const channel = supabase
+      .channel('notifications')
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'notifications',
+        filter: `user_id=eq.${profile.id}`,
+      }, payload => {
+        setNotifications(prev => [payload.new as Notification, ...prev])
+      })
+      .subscribe()
+
+    return () => { supabase.removeChannel(channel) }
+  }, [profile])
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: MouseEvent) => {
+      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open])
+
+  async function fetchNotifications() {
+    if (!profile) return
+    const { data } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('user_id', profile.id)
+      .order('created_at', { ascending: false })
+      .limit(30)
+    setNotifications((data ?? []) as Notification[])
+  }
+
+  async function markAllRead() {
+    if (!profile) return
+    await supabase
+      .from('notifications')
+      .update({ read: true })
+      .eq('user_id', profile.id)
+      .eq('read', false)
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+  }
+
+  if (!profile) return null
+
+  return (
+    <div className="relative" ref={panelRef}>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="relative"
+        onClick={() => setOpen(o => !o)}
+        aria-label="Notifications"
+      >
+        <Bell className="size-5" />
+        {unreadCount > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 size-4 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </span>
+        )}
+      </Button>
+
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-80 max-h-[420px] rounded-xl border bg-card shadow-lg z-50 flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 border-b">
+            <span className="font-semibold text-sm">Notifications</span>
+            {unreadCount > 0 && (
+              <Button variant="ghost" size="sm" className="text-xs h-6 px-2" onClick={markAllRead}>
+                Mark all read
+              </Button>
+            )}
+          </div>
+
+          <div className="overflow-y-auto flex-1">
+            {notifications.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">No notifications yet</div>
+            ) : notifications.map((n, i) => (
+              <div key={n.id}>
+                {i > 0 && <Separator />}
+                <div
+                  className={cn(
+                    'px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors',
+                    !n.read && 'bg-primary/5'
+                  )}
+                  onClick={async () => {
+                    if (!n.read) {
+                      await supabase.from('notifications').update({ read: true }).eq('id', n.id)
+                      setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))
+                    }
+                  }}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <span className={cn('mt-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold shrink-0', TYPE_COLORS[n.type] ?? TYPE_COLORS.info)}>
+                      {n.type.replace(/_/g, ' ')}
+                    </span>
+                    {!n.read && <span className="size-1.5 rounded-full bg-primary mt-1.5 shrink-0" />}
+                  </div>
+                  <p className="text-sm font-medium mt-1">{n.title}</p>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{n.body}</p>
+                  <div className="flex items-center justify-between mt-1.5">
+                    <span className="text-[10px] text-muted-foreground">
+                      {formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}
+                    </span>
+                    {n.pool_id && (
+                      <Link
+                        to={`/pools/${n.pool_id}`}
+                        className="text-[10px] text-primary hover:underline"
+                        onClick={() => setOpen(false)}
+                      >
+                        View pool →
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

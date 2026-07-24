@@ -1,0 +1,453 @@
+import { useState, useEffect } from 'react'
+import { useParams, Link, useNavigate } from 'react-router-dom'
+import {
+  ArrowLeft, Clock, Users, Star, Package, Stethoscope, BarChart3,
+  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight
+} from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import type { Pool, PoolContribution } from '@/types'
+import { useAuth } from '@/contexts/AuthContext'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Progress } from '@/components/ui/progress'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Separator } from '@/components/ui/separator'
+import { Skeleton } from '@/components/ui/skeleton'
+import OrganizerRating from '@/components/OrganizerRating'
+import { formatDistanceToNow, format, isPast } from 'date-fns'
+import { toast } from 'sonner'
+
+const POOL_TYPE_ICONS = {
+  product: Package,
+  service: Stethoscope,
+  investment: BarChart3,
+}
+
+function poolProgress(pool: Pool) {
+  if (pool.pool_type === 'product') {
+    const filled = pool.contribution_count ?? 0
+    const total = pool.moq_units ?? 1
+    return { pct: Math.min(100, (filled / total) * 100), label: `${filled} of ${total} units committed`, filled, total }
+  }
+  if (pool.pool_type === 'service') {
+    const filled = pool.participant_count ?? 0
+    const total = pool.required_participants ?? 1
+    return { pct: Math.min(100, (filled / total) * 100), label: `${filled} of ${total} participants`, filled, total }
+  }
+  const raised = pool.total_raised ?? 0
+  const needed = pool.total_amount_needed ?? 1
+  return { pct: Math.min(100, (raised / needed) * 100), label: `GHS ${raised.toLocaleString()} of GHS ${needed.toLocaleString()} raised`, filled: raised, total: needed }
+}
+
+export default function PoolDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const { profile } = useAuth()
+  const [pool, setPool] = useState<Pool | null>(null)
+  const [contributions, setContributions] = useState<PoolContribution[]>([])
+  const [loading, setLoading] = useState(true)
+  const [userContribution, setUserContribution] = useState<PoolContribution | null>(null)
+
+  useEffect(() => {
+    if (!id) return
+    fetchPool()
+    const interval = setInterval(fetchPool, 15000)
+    return () => clearInterval(interval)
+  }, [id])
+
+  async function fetchPool() {
+    if (!id) return
+    const { data: poolData, error } = await supabase
+      .from('pools')
+      .select(`
+        *,
+        organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url, phone, created_at)
+      `)
+      .eq('id', id)
+      .maybeSingle()
+
+    if (error || !poolData) {
+      navigate('/pools')
+      return
+    }
+
+    // Get contribution stats
+    const { data: contribStats } = await supabase
+      .from('pool_contributions')
+      .select('*, user:profiles!user_id(id, display_name)')
+      .eq('pool_id', id)
+      .eq('status', 'confirmed')
+
+    const contribs = (contribStats ?? []) as PoolContribution[]
+
+    // Get aggregate stats from view
+    const { data: statsData } = await supabase
+      .from('pool_stats')
+      .select('*')
+      .eq('pool_id', id)
+      .maybeSingle()
+
+    const totalRaised = statsData?.total_raised ?? 0
+    const participantCount = statsData?.participant_count ?? 0
+    const contributionCount = statsData?.contribution_count ?? 0
+
+    setPool({ ...poolData, total_raised: totalRaised, participant_count: participantCount, contribution_count: contributionCount } as Pool)
+    setContributions(contribs)
+
+    if (profile) {
+      const myContrib = contribs.find(c => c.user_id === profile.id) ?? null
+      setUserContribution(myContrib)
+    }
+    setLoading(false)
+  }
+
+  async function flagDispute() {
+    if (!profile || !pool) return
+    const reason = prompt('Briefly describe the issue (this will be reviewed by admin):')
+    if (!reason?.trim()) return
+
+    const { error } = await supabase.from('dispute_flags').insert({
+      pool_id: pool.id,
+      flagger_id: profile.id,
+      reason: reason.trim(),
+    })
+    if (error) {
+      toast.error('Failed to submit flag')
+    } else {
+      toast.success('Dispute flagged — admin will review shortly')
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-8 space-y-4">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-48 w-full rounded-xl" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-3/4" />
+      </div>
+    )
+  }
+
+  if (!pool) return null
+
+  const prog = poolProgress(pool)
+  const Icon = POOL_TYPE_ICONS[pool.pool_type]
+  const deadlinePast = isPast(new Date(pool.deadline))
+  const canJoin = profile && !userContribution && pool.status === 'open' && !deadlinePast
+  const isOrganizer = profile?.id === pool.organizer_id
+
+  const statusBg: Record<string, string> = {
+    open: 'bg-success/10 text-success border-success/20',
+    confirmed_purchasing: 'bg-accent/10 text-accent-foreground border-accent/20',
+    purchased: 'bg-accent/10 text-accent-foreground border-accent/20',
+    fulfilled: 'bg-muted text-muted-foreground border-border',
+    failed_refunded: 'bg-destructive/10 text-destructive border-destructive/20',
+    pending_approval: 'bg-warning/10 text-warning-foreground border-warning/20',
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+      {/* Back */}
+      <Button variant="ghost" size="sm" asChild>
+        <Link to="/pools"><ArrowLeft className="size-4" />All Pools</Link>
+      </Button>
+
+      {/* Header */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
+            <Icon className="size-4 text-primary" />
+            <span>{pool.pool_type.charAt(0).toUpperCase() + pool.pool_type.slice(1)} Pool</span>
+          </div>
+          <Badge className={`text-xs border ${statusBg[pool.status] ?? ''}`} variant="outline">
+            {pool.status.replace(/_/g, ' ')}
+          </Badge>
+          {userContribution && (
+            <Badge variant="success" className="text-xs">
+              <ShieldCheck className="size-3 mr-1" />
+              You've joined
+            </Badge>
+          )}
+        </div>
+        <h1 className="text-2xl font-extrabold tracking-tight">{pool.title}</h1>
+        {pool.image_url && (
+          <div className="rounded-xl overflow-hidden h-52">
+            <img src={pool.image_url} alt={pool.title} className="w-full h-full object-cover" />
+          </div>
+        )}
+      </div>
+
+      {/* Progress Card */}
+      <Card>
+        <CardContent className="pt-6 space-y-4">
+          <div className="space-y-2">
+            <div className="flex justify-between text-sm font-medium">
+              <span>{prog.label}</span>
+              <span className="text-primary font-bold">{Math.round(prog.pct)}% filled</span>
+            </div>
+            <Progress value={prog.pct} className="h-3" />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="bg-muted/60 rounded-lg p-3 text-center">
+              <div className="text-lg font-bold text-primary">{pool.participant_count ?? 0}</div>
+              <div className="text-xs text-muted-foreground">Participants</div>
+            </div>
+            <div className="bg-muted/60 rounded-lg p-3 text-center">
+              <div className="text-lg font-bold text-primary">
+                {deadlinePast ? 'Closed' : formatDistanceToNow(new Date(pool.deadline), { addSuffix: false })}
+              </div>
+              <div className="text-xs text-muted-foreground flex items-center justify-center gap-1">
+                <Clock className="size-3" />
+                {deadlinePast ? 'Deadline passed' : 'Remaining'}
+              </div>
+            </div>
+            <div className="bg-muted/60 rounded-lg p-3 text-center sm:block hidden">
+              <div className="text-lg font-bold text-primary">
+                GHS {(pool.total_raised ?? 0).toLocaleString()}
+              </div>
+              <div className="text-xs text-muted-foreground">Total Raised</div>
+            </div>
+          </div>
+
+          <div className="text-xs text-muted-foreground flex items-center gap-1">
+            <Clock className="size-3" />
+            Deadline: {format(new Date(pool.deadline), 'PPP p')}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Pool Terms */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Pool Details</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground leading-relaxed">{pool.description}</p>
+
+          {pool.pool_type === 'product' && (
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <div className="text-muted-foreground text-xs">Unit bulk price</div>
+                <div className="font-medium">GHS {pool.unit_bulk_price?.toLocaleString()}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">MOQ (units)</div>
+                <div className="font-medium">{pool.moq_units?.toLocaleString()}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">Per-participant cost</div>
+                <div className="font-bold text-primary text-base">GHS {pool.price_per_participant?.toLocaleString()}</div>
+              </div>
+              {pool.supplier_link && (
+                <div>
+                  <a href={pool.supplier_link} target="_blank" rel="noopener noreferrer"
+                    className="text-primary underline flex items-center gap-1 text-xs">
+                    View supplier <ExternalLink className="size-3" />
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+
+          {pool.pool_type === 'service' && (
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <div className="text-muted-foreground text-xs">Provider</div>
+                <div className="font-medium">{pool.provider_name}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">Normal price</div>
+                <div className="line-through text-muted-foreground">GHS {pool.normal_price?.toLocaleString()}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">Group discount price</div>
+                <div className="font-bold text-primary text-base">GHS {pool.discounted_price?.toLocaleString()}</div>
+              </div>
+              <div>
+                <div className="text-muted-foreground text-xs">Participants needed</div>
+                <div className="font-medium">{pool.required_participants}</div>
+              </div>
+            </div>
+          )}
+
+          {pool.pool_type === 'investment' && (
+            <>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <div className="text-muted-foreground text-xs">Instrument</div>
+                  <div className="font-medium">{pool.instrument_name}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-xs">Price per unit/share</div>
+                  <div className="font-medium">GHS {pool.price_per_unit?.toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-xs">Minimum units required</div>
+                  <div className="font-medium">{pool.min_units_required?.toLocaleString()}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-xs">Total amount needed</div>
+                  <div className="font-bold text-primary text-base">GHS {pool.total_amount_needed?.toLocaleString()}</div>
+                </div>
+              </div>
+              <div className="bg-warning/10 border border-warning/30 rounded-lg p-3">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="size-4 text-warning-foreground shrink-0 mt-0.5" />
+                  <p className="text-xs text-warning-foreground">
+                    <strong>Disclaimer:</strong> Investment returns and shares/units are allocated proportionally to your contribution.
+                    Past performance does not guarantee future returns. Investments carry risk of loss.
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* What happens if... */}
+      <Card className="border-muted">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold text-muted-foreground">Platform Terms — What happens if</CardTitle>
+        </CardHeader>
+        <CardContent className="text-xs text-muted-foreground space-y-2">
+          <div className="flex gap-2">
+            <span className="text-success font-bold shrink-0">✓</span>
+            <span><strong>Pool fills:</strong> Funds are released to the organizer to execute the purchase. Organizer is responsible for delivery/fulfilment.</span>
+          </div>
+          <div className="flex gap-2">
+            <span className="text-destructive font-bold shrink-0">✗</span>
+            <span><strong>Pool fails (deadline passes without filling):</strong> All contributions are automatically refunded to participants via Paystack.</span>
+          </div>
+          <div className="flex gap-2">
+            <span className="text-warning-foreground font-bold shrink-0">!</span>
+            <span><strong>Supplier doesn't deliver:</strong> File a dispute. Admin will investigate. Platform facilitates but organizer carries primary responsibility for delivery.</span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Organizer */}
+      {pool.organizer && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Users className="size-4" />
+              Pool Organizer
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-3">
+              <Avatar className="size-10">
+                <AvatarFallback className="bg-primary text-primary-foreground font-bold">
+                  {pool.organizer.display_name?.charAt(0)?.toUpperCase() ?? '?'}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex-1 min-w-0">
+                <div className="font-semibold text-sm">{pool.organizer.display_name}</div>
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <Star className="size-3 text-accent-foreground" />
+                  <span>Trust score: {pool.organizer.trust_score?.toFixed(1) ?? 'New'}</span>
+                </div>
+              </div>
+              {isOrganizer && (
+                <Badge variant="accent" className="text-xs shrink-0">You</Badge>
+              )}
+            </div>
+            <div className="mt-3 bg-warning/10 border border-warning/20 rounded-lg p-3">
+              <p className="text-xs text-warning-foreground">
+                <strong>Note:</strong> Pool organizers carry real responsibility. They negotiate with suppliers, confirm purchases, and update fulfillment status.
+                Always check organizer trust scores before joining.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Participants */}
+      {contributions.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Current Participants ({contributions.length})</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              {contributions.map(c => (
+                <div key={c.id} className="flex items-center gap-1.5 bg-muted rounded-full px-3 py-1 text-xs">
+                  <div className="size-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold">
+                    {(c.user as { display_name?: string })?.display_name?.charAt(0)?.toUpperCase() ?? '?'}
+                  </div>
+                  <span>
+                    {(c.user as { display_name?: string })?.display_name?.split(' ')[0] ?? 'Member'}
+                    {' '}
+                    <span className="text-muted-foreground">
+                      {(c.user as { display_name?: string })?.display_name?.split(' ').slice(1).map(n => n.charAt(0)).join('').toUpperCase()}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Join CTA */}
+      <div className="sticky bottom-4 space-y-2">
+        {canJoin && (
+          <Button size="lg" className="w-full shadow-lg" asChild>
+            <Link to={`/pools/${pool.id}/join`}>
+              Join Pool
+              {pool.price_per_participant && (
+                <span className="ml-1 opacity-80">— GHS {pool.price_per_participant.toLocaleString()}</span>
+              )}
+              {pool.discounted_price && (
+                <span className="ml-1 opacity-80">— GHS {pool.discounted_price.toLocaleString()}</span>
+              )}
+              <ChevronRight className="size-4" />
+            </Link>
+          </Button>
+        )}
+        {!profile && pool.status === 'open' && (
+          <Button size="lg" variant="outline" className="w-full shadow-lg" asChild>
+            <Link to="/auth">Sign in to Join</Link>
+          </Button>
+        )}
+        {userContribution && (
+          <div className="bg-success/10 border border-success/20 rounded-xl p-3 text-sm text-center text-success font-medium">
+            <ShieldCheck className="inline size-4 mr-1" />
+            You're in! Contribution confirmed.
+          </div>
+        )}
+        {pool.status === 'failed_refunded' && (
+          <div className="bg-destructive/10 border border-destructive/20 rounded-xl p-3 text-sm text-center text-destructive">
+            This pool didn't fill — all contributions have been refunded.
+          </div>
+        )}
+        {profile && pool.status === 'open' && (
+          <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={flagDispute}>
+            <Flag className="size-3" />
+            Flag an issue with this pool
+          </Button>
+        )}
+
+      {/* Organizer rating — shown after pool is fulfilled and user participated */}
+      {pool.status === 'fulfilled' && userContribution && pool.organizer && (
+        <OrganizerRating
+          organizerId={pool.organizer_id}
+          poolId={pool.id}
+        />
+      )}
+
+      {/* Participant fulfillment status */}
+      {userContribution && (userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status && (
+        <div className="bg-accent/10 border border-accent/20 rounded-xl p-3 text-sm text-center text-accent-foreground">
+          Your item status: <strong className="capitalize">
+            {((userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status ?? '').replace(/_/g, ' ')}
+          </strong>
+        </div>
+      )}
+      </div>
+    </div>
+  )
+}

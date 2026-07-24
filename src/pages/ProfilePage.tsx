@@ -1,0 +1,185 @@
+import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import type { PoolContribution } from '@/types'
+import { useAuth } from '@/contexts/AuthContext'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Separator } from '@/components/ui/separator'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { format } from 'date-fns'
+import { toast } from 'sonner'
+
+const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
+  confirmed: { label: 'Confirmed', variant: 'success' },
+  pending: { label: 'Pending', variant: 'warning' },
+  refunded: { label: 'Refunded', variant: 'secondary' },
+  failed: { label: 'Failed', variant: 'destructive' },
+}
+
+export default function ProfilePage() {
+  const { profile, signOut } = useAuth()
+  const [contributions, setContributions] = useState<PoolContribution[]>([])
+  const [loading, setLoading] = useState(true)
+  const [totalContributed, setTotalContributed] = useState(0)
+  const [totalRefunded, setTotalRefunded] = useState(0)
+
+  useEffect(() => {
+    if (!profile) return
+    supabase
+      .from('pool_contributions')
+      .select('*, pool:pools(id, title, pool_type, status, organizer_id)')
+      .eq('user_id', profile.id)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        const contribs = (data ?? []) as unknown as PoolContribution[]
+        setContributions(contribs)
+        setTotalContributed(contribs.filter(c => c.status === 'confirmed').reduce((s, c) => s + c.amount, 0))
+        setTotalRefunded(contribs.filter(c => c.status === 'refunded').reduce((s, c) => s + c.amount, 0))
+        setLoading(false)
+      })
+  }, [profile])
+
+  async function handleSignOut() {
+    await signOut()
+    toast.success('Signed out')
+  }
+
+  if (!profile) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+        <h2 className="text-xl font-bold">Sign in to view your profile</h2>
+        <Button asChild><Link to="/auth">Sign In</Link></Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen">
+      {/* Hero profile banner */}
+      <div className="relative hero-gradient overflow-hidden">
+        <div className="absolute size-64 rounded-full bg-white/10 blur-3xl -top-16 -right-16 animate-float-slow" />
+        <div className="absolute size-48 rounded-full bg-yellow-400/10 blur-3xl bottom-0 -left-12 animate-float" />
+        <div className="max-w-2xl mx-auto px-4 py-10 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="relative animate-float-slow">
+              <Avatar className="size-16 ring-4 ring-white/20 shadow-xl">
+                <AvatarFallback className="bg-white/20 text-white text-2xl font-black backdrop-blur-sm">
+                  {profile.display_name?.charAt(0)?.toUpperCase() ?? '?'}
+                </AvatarFallback>
+              </Avatar>
+              <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-success border-2 border-white" />
+            </div>
+            <div>
+              <h1 className="text-xl font-black text-white">{profile.display_name}</h1>
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                {profile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
+                <div className="flex items-center gap-1 bg-white/15 rounded-full px-2 py-0.5">
+                  <Star className="size-3 fill-gold text-gold" />
+                  <span className="text-xs font-bold text-white">{profile.trust_score?.toFixed(1) ?? '—'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSignOut}
+            className="border-white/30 text-white bg-white/10 hover:bg-white/20 backdrop-blur-sm shrink-0"
+          >
+            <LogOut className="size-4" />
+            <span className="hidden sm:inline">Sign Out</span>
+          </Button>
+        </div>
+      </div>
+
+      <div className="max-w-2xl mx-auto px-4 -mt-6 pb-8 space-y-5">
+      {/* Stats */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { value: contributions.length, label: 'Pools Joined', color: 'text-primary' },
+          { value: `GHS ${totalContributed.toLocaleString()}`, label: 'Contributed', color: 'text-foreground' },
+          { value: `GHS ${totalRefunded.toLocaleString()}`, label: 'Refunded', color: 'text-muted-foreground' },
+        ].map(stat => (
+          <div key={stat.label} className="bg-card rounded-2xl border border-border/60 shadow-sm p-4 text-center animate-scale-in">
+            <div className={`text-lg font-extrabold ${stat.color}`}>{stat.value}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">{stat.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Transaction history */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Clock className="size-4" />
+            Transaction History
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <p className="text-muted-foreground text-sm text-center py-6">Loading...</p>
+          ) : contributions.length === 0 ? (
+            <div className="text-center py-10 space-y-2">
+              <User className="size-10 mx-auto opacity-20" />
+              <p className="text-muted-foreground text-sm">No transactions yet</p>
+              <Button size="sm" asChild variant="outline"><Link to="/pools">Browse Pools</Link></Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {contributions.map((c, i) => {
+                const status = CONTRIBUTION_STATUS_BADGE[c.status] ?? { label: c.status, variant: 'secondary' as const }
+                const pool = c.pool as { id?: string; title?: string; pool_type?: string; status?: string }
+                return (
+                  <div key={c.id}>
+                    {i > 0 && <Separator className="my-3" />}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className={`mt-1 rounded-full p-1.5 shrink-0 ${c.status === 'refunded' ? 'bg-muted' : 'bg-primary/10'}`}>
+                          {c.status === 'refunded'
+                            ? <ArrowDownLeft className="size-3.5 text-muted-foreground" />
+                            : <ShieldCheck className="size-3.5 text-primary" />
+                          }
+                        </div>
+                        <div className="min-w-0">
+                          <Link
+                            to={`/pools/${pool?.id}`}
+                            className="text-sm font-medium hover:underline truncate block"
+                          >
+                            {pool?.title ?? 'Unknown pool'}
+                          </Link>
+                          <div className="text-xs text-muted-foreground flex gap-1.5 flex-wrap mt-0.5">
+                            <span>{format(new Date(c.created_at), 'PP')}</span>
+                            {c.units > 1 && <span>· {c.units} units</span>}
+                            <Badge variant={status.variant} className="text-[10px] px-1 py-0">{status.label}</Badge>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className={`font-bold text-sm ${c.status === 'refunded' ? 'text-muted-foreground' : 'text-foreground'}`}>
+                          {c.status === 'refunded' ? '–' : ''}GHS {c.amount.toLocaleString()}
+                        </div>
+                        {pool?.status && (
+                          <div className="text-[10px] text-muted-foreground capitalize">{pool.status.replace(/_/g, ' ')}</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {profile.role === 'admin' && (
+        <Button variant="outline" className="w-full" asChild>
+          <Link to="/admin">Go to Admin Dashboard</Link>
+        </Button>
+      )}
+      </div>
+    </div>
+  )
+}
