@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Bell } from 'lucide-react'
+import { Bell, Mail } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Notification } from '@/types'
@@ -16,6 +16,11 @@ const TYPE_COLORS: Record<string, string> = {
   pool_failed: 'bg-destructive/10 text-destructive',
   refund_processed: 'bg-muted text-muted-foreground',
   info: 'bg-primary/10 text-primary',
+  follow: 'bg-primary/10 text-primary',
+  like: 'bg-destructive/10 text-destructive',
+  dm: 'bg-accent/10 text-accent-foreground',
+  verification_approved: 'bg-success/10 text-success',
+  verification_rejected: 'bg-destructive/10 text-destructive',
 }
 
 export default function NotificationBell() {
@@ -30,7 +35,6 @@ export default function NotificationBell() {
     if (!profile) return
     fetchNotifications()
 
-    // Real-time subscription
     const channel = supabase
       .channel('notifications')
       .on('postgres_changes', {
@@ -46,7 +50,6 @@ export default function NotificationBell() {
     return () => { supabase.removeChannel(channel) }
   }, [profile])
 
-  // Close on outside click
   useEffect(() => {
     if (!open) return
     const handler = (e: MouseEvent) => {

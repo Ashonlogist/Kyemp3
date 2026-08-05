@@ -1,16 +1,21 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut } from 'lucide-react'
+import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Heart, MessageCircle, Users, Edit3, Mail } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import type { PoolContribution } from '@/types'
+import type { PoolContribution, Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
+import FollowButton from '@/components/FollowButton'
+import LikeButton from '@/components/LikeButton'
 
 const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
   confirmed: { label: 'Confirmed', variant: 'success' },
@@ -25,6 +30,11 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true)
   const [totalContributed, setTotalContributed] = useState(0)
   const [totalRefunded, setTotalRefunded] = useState(0)
+  const [editingBio, setEditingBio] = useState(false)
+  const [bio, setBio] = useState('')
+  const [location, setLocation] = useState('')
+  const [website, setWebsite] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
 
   useEffect(() => {
     if (!profile) return
@@ -41,6 +51,26 @@ export default function ProfilePage() {
         setLoading(false)
       })
   }, [profile])
+
+  async function handleSaveProfile() {
+    if (!profile) return
+    setSavingProfile(true)
+    try {
+      const { error } = await supabase.from('profiles').update({
+        bio: bio.trim() || null,
+        location: location.trim() || null,
+        website: website.trim() || null,
+      }).eq('id', profile.id)
+      if (error) throw error
+      setEditingBio(false)
+      toast.success('Profile updated')
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update profile'
+      toast.error(msg)
+    } finally {
+      setSavingProfile(false)
+    }
+  }
 
   async function handleSignOut() {
     await signOut()
@@ -72,10 +102,18 @@ export default function ProfilePage() {
               </Avatar>
               <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-success border-2 border-white" />
             </div>
-            <div>
+            <div className="flex-1 min-w-0">
               <h1 className="text-xl font-black text-white">{profile.display_name}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {profile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
+                {profile.is_verified && (
+                  <Badge variant="success" className="text-xs flex items-center gap-0.5">
+                    <ShieldCheck className="size-3" />Verified
+                  </Badge>
+                )}
+                {profile.kyc_status === 'pending' && (
+                  <Badge variant="warning" className="text-xs">Verification Pending</Badge>
+                )}
                 <div className="flex items-center gap-1 bg-white/15 rounded-full px-2 py-0.5">
                   <Star className="size-3 fill-gold text-gold" />
                   <span className="text-xs font-bold text-white">{profile.trust_score?.toFixed(1) ?? '—'}</span>
@@ -96,89 +134,142 @@ export default function ProfilePage() {
       </div>
 
       <div className="max-w-2xl mx-auto px-4 -mt-6 pb-8 space-y-5">
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { value: contributions.length, label: 'Pools Joined', color: 'text-primary' },
-          { value: `GHS ${totalContributed.toLocaleString()}`, label: 'Contributed', color: 'text-foreground' },
-          { value: `GHS ${totalRefunded.toLocaleString()}`, label: 'Refunded', color: 'text-muted-foreground' },
-        ].map(stat => (
-          <div key={stat.label} className="bg-card rounded-2xl border border-border/60 shadow-sm p-4 text-center animate-scale-in">
-            <div className={`text-lg font-extrabold ${stat.color}`}>{stat.value}</div>
-            <div className="text-xs text-muted-foreground mt-0.5">{stat.label}</div>
-          </div>
-        ))}
-      </div>
+        {/* Bio & social */}
+        <Card>
+          <CardContent className="pt-5 space-y-4">
+            {editingBio ? (
+              <div className="space-y-3">
+                <Textarea
+                  placeholder="Tell people about yourself…"
+                  value={bio}
+                  onChange={e => setBio(e.target.value)}
+                  rows={3}
+                />
+                <Input placeholder="Location" value={location} onChange={e => setLocation(e.target.value)} />
+                <Input placeholder="Website" value={website} onChange={e => setWebsite(e.target.value)} />
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={handleSaveProfile} disabled={savingProfile}>
+                    {savingProfile ? 'Saving…' : 'Save'}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setEditingBio(false)}>Cancel</Button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {profile.bio ? (
+                  <p className="text-sm text-muted-foreground leading-relaxed">{profile.bio}</p>
+                ) : (
+                  <p className="text-sm text-muted-foreground italic">No bio yet.</p>
+                )}
+                <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground">
+                  {profile.location && <span>{profile.location}</span>}
+                  {profile.website && (
+                    <a href={profile.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                      {profile.website}
+                    </a>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setEditingBio(true)}>
+                    <Edit3 className="size-3" /> Edit profile
+                  </Button>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
 
-      {/* Transaction history */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <Clock className="size-4" />
-            Transaction History
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <p className="text-muted-foreground text-sm text-center py-6">Loading...</p>
-          ) : contributions.length === 0 ? (
-            <div className="text-center py-10 space-y-2">
-              <User className="size-10 mx-auto opacity-20" />
-              <p className="text-muted-foreground text-sm">No transactions yet</p>
-              <Button size="sm" asChild variant="outline"><Link to="/pools">Browse Pools</Link></Button>
+        {/* Stats */}
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { value: contributions.length, label: 'Pools Joined', color: 'text-primary' },
+            { value: `GHS ${totalContributed.toLocaleString()}`, label: 'Contributed', color: 'text-foreground' },
+            { value: `GHS ${totalRefunded.toLocaleString()}`, label: 'Refunded', color: 'text-muted-foreground' },
+          ].map(stat => (
+            <div key={stat.label} className="bg-card rounded-2xl border border-border/60 shadow-sm p-4 text-center animate-scale-in">
+              <div className={`text-lg font-extrabold ${stat.color}`}>{stat.value}</div>
+              <div className="text-xs text-muted-foreground mt-0.5">{stat.label}</div>
             </div>
-          ) : (
-            <div className="space-y-3">
-              {contributions.map((c, i) => {
-                const status = CONTRIBUTION_STATUS_BADGE[c.status] ?? { label: c.status, variant: 'secondary' as const }
-                const pool = c.pool as { id?: string; title?: string; pool_type?: string; status?: string }
-                return (
-                  <div key={c.id}>
-                    {i > 0 && <Separator className="my-3" />}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className={`mt-1 rounded-full p-1.5 shrink-0 ${c.status === 'refunded' ? 'bg-muted' : 'bg-primary/10'}`}>
-                          {c.status === 'refunded'
-                            ? <ArrowDownLeft className="size-3.5 text-muted-foreground" />
-                            : <ShieldCheck className="size-3.5 text-primary" />
-                          }
-                        </div>
-                        <div className="min-w-0">
-                          <Link
-                            to={`/pools/${pool?.id}`}
-                            className="text-sm font-medium hover:underline truncate block"
-                          >
-                            {pool?.title ?? 'Unknown pool'}
-                          </Link>
-                          <div className="text-xs text-muted-foreground flex gap-1.5 flex-wrap mt-0.5">
-                            <span>{format(new Date(c.created_at), 'PP')}</span>
-                            {c.units > 1 && <span>· {c.units} units</span>}
-                            <Badge variant={status.variant} className="text-[10px] px-1 py-0">{status.label}</Badge>
+          ))}
+        </div>
+
+        {/* Follow / Message actions */}
+        <div className="flex gap-3">
+          <FollowButton userId={profile.id} followersCount={profile.followers_count} />
+          <Button variant="outline" size="sm" className="flex-1" asChild>
+            <Link to="/messages"><Mail className="size-4 mr-1" />Message</Link>
+          </Button>
+        </div>
+
+        {/* Transaction history */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Clock className="size-4" />
+              Transaction History
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <p className="text-muted-foreground text-sm text-center py-6">Loading…</p>
+            ) : contributions.length === 0 ? (
+              <div className="text-center py-10 space-y-2">
+                <User className="size-10 mx-auto opacity-20" />
+                <p className="text-muted-foreground text-sm">No transactions yet</p>
+                <Button size="sm" asChild variant="outline"><Link to="/pools">Browse Pools</Link></Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {contributions.map((c, i) => {
+                  const status = CONTRIBUTION_STATUS_BADGE[c.status] ?? { label: c.status, variant: 'secondary' as const }
+                  const pool = c.pool as { id?: string; title?: string; pool_type?: string; status?: string }
+                  return (
+                    <div key={c.id}>
+                      {i > 0 && <Separator className="my-3" />}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className={`mt-1 rounded-full p-1.5 shrink-0 ${c.status === 'refunded' ? 'bg-muted' : 'bg-primary/10'}`}>
+                            {c.status === 'refunded'
+                              ? <ArrowDownLeft className="size-3.5 text-muted-foreground" />
+                              : <ShieldCheck className="size-3.5 text-primary" />
+                            }
+                          </div>
+                          <div className="min-w-0">
+                            <Link
+                              to={`/pools/${pool?.id}`}
+                              className="text-sm font-medium hover:underline truncate block"
+                            >
+                              {pool?.title ?? 'Unknown pool'}
+                            </Link>
+                            <div className="text-xs text-muted-foreground flex gap-1.5 flex-wrap mt-0.5">
+                              <span>{format(new Date(c.created_at), 'PP')}</span>
+                              {c.units > 1 && <span>· {c.units} units</span>}
+                              <Badge variant={status.variant} className="text-[10px] px-1 py-0">{status.label}</Badge>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className={`font-bold text-sm ${c.status === 'refunded' ? 'text-muted-foreground' : 'text-foreground'}`}>
-                          {c.status === 'refunded' ? '–' : ''}GHS {c.amount.toLocaleString()}
+                        <div className="text-right shrink-0">
+                          <div className={`font-bold text-sm ${c.status === 'refunded' ? 'text-muted-foreground' : 'text-foreground'}`}>
+                            {c.status === 'refunded' ? '–' : ''}GHS {c.amount.toLocaleString()}
+                          </div>
+                          {pool?.status && (
+                            <div className="text-[10px] text-muted-foreground capitalize">{pool.status.replace(/_/g, ' ')}</div>
+                          )}
                         </div>
-                        {pool?.status && (
-                          <div className="text-[10px] text-muted-foreground capitalize">{pool.status.replace(/_/g, ' ')}</div>
-                        )}
                       </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  )
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-      {profile.role === 'admin' && (
-        <Button variant="outline" className="w-full" asChild>
-          <Link to="/admin">Go to Admin Dashboard</Link>
-        </Button>
-      )}
+        {profile.role === 'admin' && (
+          <Button variant="outline" className="w-full" asChild>
+            <Link to="/admin">Go to Admin Dashboard</Link>
+          </Button>
+        )}
       </div>
     </div>
   )

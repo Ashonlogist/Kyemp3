@@ -9,6 +9,8 @@ import CreatePoolPage from '@/pages/CreatePoolPage'
 import JoinPoolPage from '@/pages/JoinPoolPage'
 import ProfilePage from '@/pages/ProfilePage'
 import AdminDashboard from '@/pages/AdminDashboard'
+import VerificationPage from '@/pages/VerificationPage'
+import DMsPage from '@/pages/DMsPage'
 
 function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -29,6 +31,8 @@ export default function App() {
         <Toaster position="top-center" richColors />
         <Routes>
           <Route path="/auth" element={<AuthPage />} />
+          <Route path="/verify" element={<VerificationPage />} />
+          <Route path="/messages" element={<Layout><DMsPage /></Layout>} />
           <Route path="/" element={<Layout><Navigate to="/pools" replace /></Layout>} />
           <Route path="/pools" element={<Layout><PoolsPage /></Layout>} />
           <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />

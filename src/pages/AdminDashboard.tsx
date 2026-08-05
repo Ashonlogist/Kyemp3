@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom'
 import {
   CheckCircle, XCircle, ShoppingBag, BarChart3, Clock,
   Users, AlertOctagon, Package, DollarSign, RefreshCw,
-  Truck, MapPin, PackageCheck
+  Truck, MapPin, PackageCheck, ShieldCheck, BadgeCheck,
+  FileText, MessageSquare
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { processDeadlines } from '@/lib/api'
-import type { Pool, DisputeFlag, PoolContribution } from '@/types'
+import type { Pool, DisputeFlag, PoolContribution, VerificationRequest } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -43,6 +44,8 @@ export default function AdminDashboard() {
   const [processingDeadlines, setProcessingDeadlines] = useState(false)
   const [expandedPool, setExpandedPool] = useState<string | null>(null)
   const [poolContribs, setPoolContribs] = useState<Record<string, PoolContribution[]>>({})
+  const [verificationRequests, setVerificationRequests] = useState<VerificationRequest[]>([])
+  const [activeTab, setActiveTab] = useState('pending')
 
   useEffect(() => {
     if (profile?.role === 'admin') fetchAll()
@@ -50,8 +53,16 @@ export default function AdminDashboard() {
 
   async function fetchAll() {
     setLoading(true)
-    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger()])
+    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications()])
     setLoading(false)
+  }
+
+  async function fetchVerifications() {
+    const { data } = await supabase
+      .from('verification_requests')
+      .select('*, user:profiles!user_id(id, display_name, trust_score)')
+      .order('created_at', { ascending: false })
+    setVerificationRequests((data ?? []) as unknown as VerificationRequest[])
   }
 
   async function fetchPools() {
@@ -179,6 +190,33 @@ export default function AdminDashboard() {
     }
   }
 
+  async function reviewVerification(reqId: string, status: 'approved' | 'rejected') {
+    const notes = status === 'rejected' ? prompt('Rejection reason (optional):') : null
+    const { error } = await supabase.from('verification_requests')
+      .update({
+        status,
+        admin_notes: notes ?? '',
+        reviewed_by: profile?.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', reqId)
+    if (error) { toast.error('Failed to update'); return }
+
+    if (status === 'approved') {
+      const req = verificationRequests.find(r => r.id === reqId)
+      if (req) {
+        await supabase.from('profiles').update({
+          is_verified: true,
+          kyc_status: 'verified',
+        }).eq('id', req.user_id)
+      }
+      toast.success('Verification approved — user is now verified')
+    } else {
+      toast.success('Verification rejected')
+    }
+    fetchVerifications()
+  }
+
   if (!profile || profile.role !== 'admin') {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-3">
@@ -195,7 +233,7 @@ export default function AdminDashboard() {
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Admin Dashboard</h1>
-          <p className="text-muted-foreground text-sm">Manage pools, approvals, escrow ledger, and fulfillment.</p>
+          <p className="text-muted-foreground text-sm">Manage pools, approvals, escrow ledger, fulfillment, and verifications.</p>
         </div>
         <Button variant="outline" size="sm" onClick={runDeadlineCheck} disabled={processingDeadlines}>
           {processingDeadlines
@@ -222,7 +260,7 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      <Tabs defaultValue="pending">
+      <Tabs defaultValue="pending" value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="flex flex-wrap gap-1 h-auto">
           <TabsTrigger value="pending" className="flex items-center gap-1.5">
             <Clock className="size-3.5" />Pending
@@ -233,6 +271,10 @@ export default function AdminDashboard() {
           <TabsTrigger value="disputes">
             <AlertOctagon className="size-3.5 mr-1" />Disputes
             {disputes.length > 0 && <Badge variant="destructive" className="text-[10px] px-1 py-0 ml-0.5">{disputes.length}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="verification">
+            <ShieldCheck className="size-3.5 mr-1" />Verification
+            {verificationRequests.filter(r => r.status === 'pending').length > 0 && <Badge variant="destructive" className="text-[10px] px-1 py-0 ml-0.5">{verificationRequests.filter(r => r.status === 'pending').length}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="ledger"><DollarSign className="size-3.5 mr-1" />Ledger</TabsTrigger>
         </TabsList>
@@ -409,6 +451,58 @@ export default function AdminDashboard() {
                     <Link to={`/pools/${dispute.pool_id}`}>View Pool</Link>
                   </Button>
                 </div>
+              </CardContent>
+            </Card>
+          ))}
+        </TabsContent>
+
+        {/* Verification */}
+        <TabsContent value="verification" className="space-y-3 mt-4">
+          <p className="text-sm text-muted-foreground">Review and approve KYC verification requests.</p>
+          {verificationRequests.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <ShieldCheck className="size-10 mx-auto mb-2 opacity-30" />
+              <p>No verification requests</p>
+            </div>
+          ) : verificationRequests.map(req => (
+            <Card key={req.id}>
+              <CardContent className="pt-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Badge variant={req.status === 'pending' ? 'warning' : req.status === 'approved' ? 'success' : 'destructive'} className="text-xs">
+                      {req.status}
+                    </Badge>
+                    <span className="font-semibold text-sm">
+                      {(req.user as { display_name?: string })?.display_name ?? 'Unknown'}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{format(new Date(req.created_at), 'PP')}</span>
+                </div>
+                {req.id_document_url && (
+                  <div className="text-xs">
+                    <span className="text-muted-foreground">ID Document: </span>
+                    <a href={req.id_document_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">View</a>
+                  </div>
+                )}
+                {req.selfie_url && (
+                  <div className="text-xs">
+                    <span className="text-muted-foreground">Selfie: </span>
+                    <a href={req.selfie_url} target="_blank" rel="noopener noreferrer" className="text-primary underline">View</a>
+                  </div>
+                )}
+                {req.admin_notes && (
+                  <p className="text-xs text-muted-foreground bg-muted/60 rounded p-2">Admin notes: {req.admin_notes}</p>
+                )}
+                {req.status === 'pending' && (
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="success" onClick={() => reviewVerification(req.id, 'approved')}>
+                      <BadgeCheck className="size-4" />Approve
+                    </Button>
+                    <Button size="sm" variant="destructive" onClick={() => reviewVerification(req.id, 'rejected')}>
+                      <XCircle className="size-4" />Reject
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}

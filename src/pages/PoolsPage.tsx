@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Search, SlidersHorizontal, Plus, Clock, TrendingUp, Users,
-  Package, Stethoscope, BarChart3, Sparkles, ArrowRight, Star
+  Package, Stethoscope, BarChart3, Sparkles, ArrowRight, Star, Heart, MessageCircle
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool } from '@/types'
@@ -12,6 +12,8 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import FollowButton from '@/components/FollowButton'
+import LikeButton from '@/components/LikeButton'
 import { formatDistanceToNow, isPast } from 'date-fns'
 
 const POOL_TYPE_ICONS = { product: Package, service: Stethoscope, investment: BarChart3 }
@@ -48,7 +50,6 @@ function poolProgress(pool: Pool): { pct: number; label: string } {
   return { pct: Math.min(100, (raised / needed) * 100), label: `GHS ${raised.toLocaleString()} of GHS ${needed.toLocaleString()}` }
 }
 
-// Floating orb for hero background decoration
 function FloatingOrb({ className }: { className?: string }) {
   return (
     <div className={`absolute rounded-full blur-3xl pointer-events-none ${className}`} />
@@ -101,12 +102,10 @@ export default function PoolsPage() {
 
       {/* ── Hero ─────────────────────────────────────────────────── */}
       <div className="relative overflow-hidden hero-gradient">
-        {/* Decorative orbs */}
         <FloatingOrb className="size-96 bg-green-400/20 -top-24 -right-24 animate-float-slow" />
         <FloatingOrb className="size-64 bg-yellow-400/15 top-8 -left-16 animate-float" />
         <FloatingOrb className="size-48 bg-emerald-300/20 bottom-0 right-1/3 animate-float-delayed" />
 
-        {/* Kente pattern overlay */}
         <div
           className="absolute inset-0 opacity-[0.04]"
           style={{
@@ -118,11 +117,10 @@ export default function PoolsPage() {
 
         <div className="relative max-w-6xl mx-auto px-4 py-16 lg:py-20">
           <div className="flex flex-col lg:flex-row items-center gap-10 lg:gap-16">
-            {/* Text */}
             <div className="flex-1 text-center lg:text-left space-y-6">
               <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-full px-4 py-1.5 text-xs font-semibold text-white/90 animate-fade-in">
                 <Sparkles className="size-3.5 text-gold" />
-                Ghana's Group Buying Platform
+                Ghana's Social Group-Buying Platform
               </div>
               <h1 className="text-4xl lg:text-6xl font-black text-white tracking-tight leading-[1.05] animate-slide-up">
                 Pool Together.{' '}
@@ -133,7 +131,7 @@ export default function PoolsPage() {
               </h1>
               <p className="text-white/75 text-base lg:text-lg max-w-md mx-auto lg:mx-0 animate-slide-up stagger-2">
                 Unlock bulk pricing, service discounts, and investment minimums
-                that no individual could access alone.
+                that no individual could access alone. Connect with trusted organizers.
               </p>
               <div className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start animate-slide-up stagger-3">
                 {profile ? (
@@ -170,7 +168,6 @@ export default function PoolsPage() {
                 </Button>
               </div>
 
-              {/* Stats */}
               <div className="flex gap-6 justify-center lg:justify-start pt-2 animate-slide-up stagger-4">
                 {[
                   { value: '100%', label: 'Escrow Protected' },
@@ -185,7 +182,6 @@ export default function PoolsPage() {
               </div>
             </div>
 
-            {/* Hero image */}
             <div className="relative w-full lg:w-[440px] lg:h-[320px] flex-shrink-0 animate-scale-in stagger-2">
               <div className="relative rounded-2xl overflow-hidden shadow-2xl shadow-black/40 animate-float-slow">
                 <img
@@ -194,7 +190,6 @@ export default function PoolsPage() {
                   className="w-full h-64 lg:h-80 object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
-                {/* Floating stat chips */}
                 <div className="absolute top-4 right-4 glass rounded-xl px-3 py-2 text-xs font-bold text-foreground animate-bounce-subtle">
                   ✓ Pool filling fast!
                 </div>
@@ -242,7 +237,6 @@ export default function PoolsPage() {
       {/* ── Main content ─────────────────────────────────────────── */}
       <div id="pools-grid" className="max-w-6xl mx-auto px-4 py-8 space-y-8">
 
-        {/* Filters row */}
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -261,6 +255,7 @@ export default function PoolsPage() {
             <SelectContent>
               <SelectItem value="deadline">Closing Soon</SelectItem>
               <SelectItem value="newest">Newest First</SelectItem>
+              <SelectItem value="popular">Most Liked</SelectItem>
             </SelectContent>
           </Select>
           {profile && (
@@ -276,7 +271,6 @@ export default function PoolsPage() {
           )}
         </div>
 
-        {/* Pool Grid */}
         {loading ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -323,7 +317,6 @@ export default function PoolsPage() {
                   className="group animate-slide-up card-hover rounded-2xl border border-border/60 bg-card overflow-hidden shadow-sm hover:border-primary/30"
                   style={{ animationDelay: `${idx * 0.06}s`, opacity: 0 }}
                 >
-                  {/* Image area */}
                   <div className="relative h-44 overflow-hidden">
                     {pool.image_url ? (
                       <img
@@ -334,15 +327,12 @@ export default function PoolsPage() {
                     ) : (
                       <div className={`w-full h-full bg-gradient-to-br ${gradientClass} flex items-center justify-center`}>
                         <Icon className="size-14 text-white/30" />
-                        {/* Decorative circles */}
                         <div className="absolute size-32 rounded-full bg-white/10 -bottom-8 -right-8" />
                         <div className="absolute size-20 rounded-full bg-white/10 -top-6 -left-6" />
                       </div>
                     )}
-                    {/* Gradient overlay */}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
 
-                    {/* Status badge */}
                     <div className="absolute top-3 right-3">
                       <Badge
                         variant={status.variant}
@@ -352,20 +342,17 @@ export default function PoolsPage() {
                       </Badge>
                     </div>
 
-                    {/* Type chip */}
                     <div className="absolute bottom-3 left-3 flex items-center gap-1.5 bg-black/40 backdrop-blur-sm rounded-full px-2.5 py-1">
                       <Icon className="size-3 text-white/80" />
                       <span className="text-white/90 text-[10px] font-semibold">{POOL_TYPE_LABELS[pool.pool_type]}</span>
                     </div>
                   </div>
 
-                  {/* Content */}
                   <div className="p-4 space-y-3">
                     <h3 className="font-bold text-sm leading-tight line-clamp-2 group-hover:text-primary transition-colors">
                       {pool.title}
                     </h3>
 
-                    {/* Progress */}
                     <div className="space-y-1.5">
                       <div className="flex justify-between items-center text-xs">
                         <span className="text-muted-foreground">{prog.label}</span>
@@ -385,7 +372,6 @@ export default function PoolsPage() {
                       </div>
                     </div>
 
-                    {/* Footer */}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <div className="size-5 rounded-full bg-primary/20 flex items-center justify-center">
@@ -411,7 +397,6 @@ export default function PoolsPage() {
                       </div>
                     </div>
 
-                    {/* Price */}
                     {pool.pool_type === 'product' && pool.price_per_participant && (
                       <div className="pt-2 border-t border-border/60 flex items-baseline gap-1.5">
                         <span className="text-base font-black text-primary">
@@ -440,7 +425,6 @@ export default function PoolsPage() {
           </div>
         )}
 
-        {/* Trust section */}
         <div className="relative overflow-hidden rounded-2xl hero-gradient p-6 lg:p-8 text-white">
           <FloatingOrb className="size-64 bg-white/10 -top-16 -right-16 animate-float-slow" />
           <div className="relative grid sm:grid-cols-3 gap-6">

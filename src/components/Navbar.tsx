@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { LayoutGrid, User, ShieldCheck, Plus, Sparkles } from 'lucide-react'
+import { LayoutGrid, User, ShieldCheck, Plus, Sparkles, MessageCircle, Mail } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import NotificationBell from '@/components/NotificationBell'
@@ -29,15 +29,12 @@ export default function Navbar() {
       )}
     >
       <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-        {/* Logo */}
         <Link to="/" className="flex items-center gap-3 group">
           <div className="relative size-9 rounded-xl overflow-hidden">
-            {/* Animated gradient background */}
             <div className="absolute inset-0 hero-gradient animate-gradient-shift" />
             <div className="absolute inset-0 flex items-center justify-center">
               <span className="text-xs font-black text-white tracking-tighter relative z-10">K3</span>
             </div>
-            {/* Shine effect */}
             <div className="absolute inset-0 bg-gradient-to-br from-white/30 to-transparent" />
           </div>
           <div className="hidden sm:block">
@@ -45,26 +42,21 @@ export default function Navbar() {
           </div>
         </Link>
 
-        {/* Nav links */}
         <nav className="hidden sm:flex items-center gap-1">
-          <NavLink to="/pools" active={isActive('/pools')}>
-            Pools
-          </NavLink>
+          <NavLink to="/pools" active={isActive('/pools')}>Pools</NavLink>
           {profile && (
             <>
-              <NavLink to="/profile" active={isActive('/profile')}>
-                My Account
+              <NavLink to="/messages" active={isActive('/messages')}>
+                <MessageCircle className="size-4 mr-1" />Messages
               </NavLink>
+              <NavLink to="/profile" active={isActive('/profile')}>My Account</NavLink>
               {profile.role === 'admin' && (
-                <NavLink to="/admin" active={isActive('/admin')}>
-                  Admin
-                </NavLink>
+                <NavLink to="/admin" active={isActive('/admin')}>Admin</NavLink>
               )}
             </>
           )}
         </nav>
 
-        {/* Right CTA */}
         <div className="flex items-center gap-2">
           <NotificationBell />
           {profile ? (
@@ -125,12 +117,7 @@ export function BottomNav() {
   return (
     <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t border-white/20 shadow-2xl">
       <div className="flex items-center justify-around h-16 px-2">
-        <BottomNavItem
-          to="/pools"
-          icon={<LayoutGrid className="size-5" />}
-          label="Pools"
-          active={isActive('/pools')}
-        />
+        <BottomNavItem to="/pools" icon={<LayoutGrid className="size-5" />} label="Pools" active={isActive('/pools')} />
         {profile ? (
           <>
             <Link
@@ -142,20 +129,11 @@ export function BottomNav() {
               </div>
               <span className="text-[10px] font-semibold text-muted-foreground mt-0.5">Create</span>
             </Link>
-            <BottomNavItem
-              to="/profile"
-              icon={<User className="size-5" />}
-              label="Profile"
-              active={isActive('/profile')}
-            />
+            <BottomNavItem to="/messages" icon={<MessageCircle className="size-5" />} label="Messages" active={isActive('/messages')} />
+            <BottomNavItem to="/profile" icon={<User className="size-5" />} label="Profile" active={isActive('/profile')} />
           </>
         ) : (
-          <BottomNavItem
-            to="/auth"
-            icon={<ShieldCheck className="size-5" />}
-            label="Sign In"
-            active={false}
-          />
+          <BottomNavItem to="/auth" icon={<ShieldCheck className="size-5" />} label="Sign In" active={false} />
         )}
       </div>
     </nav>

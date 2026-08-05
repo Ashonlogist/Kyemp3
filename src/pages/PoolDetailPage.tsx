@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Clock, Users, Star, Package, Stethoscope, BarChart3,
-  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight
+  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, MessageCircle, Heart
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool, PoolContribution } from '@/types'
@@ -15,6 +15,9 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import OrganizerRating from '@/components/OrganizerRating'
+import PoolChatRoom from '@/components/PoolChatRoom'
+import FollowButton from '@/components/FollowButton'
+import LikeButton from '@/components/LikeButton'
 import { formatDistanceToNow, format, isPast } from 'date-fns'
 import { toast } from 'sonner'
 
@@ -48,6 +51,9 @@ export default function PoolDetailPage() {
   const [contributions, setContributions] = useState<PoolContribution[]>([])
   const [loading, setLoading] = useState(true)
   const [userContribution, setUserContribution] = useState<PoolContribution | null>(null)
+  const [showChat, setShowChat] = useState(false)
+  const [likeCount, setLikeCount] = useState(0)
+  const [liked, setLiked] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -72,7 +78,6 @@ export default function PoolDetailPage() {
       return
     }
 
-    // Get contribution stats
     const { data: contribStats } = await supabase
       .from('pool_contributions')
       .select('*, user:profiles!user_id(id, display_name)')
@@ -81,7 +86,6 @@ export default function PoolDetailPage() {
 
     const contribs = (contribStats ?? []) as PoolContribution[]
 
-    // Get aggregate stats from view
     const { data: statsData } = await supabase
       .from('pool_stats')
       .select('*')
@@ -149,12 +153,10 @@ export default function PoolDetailPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
-      {/* Back */}
       <Button variant="ghost" size="sm" asChild>
         <Link to="/pools"><ArrowLeft className="size-4" />All Pools</Link>
       </Button>
 
-      {/* Header */}
       <div className="space-y-3">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
@@ -179,7 +181,19 @@ export default function PoolDetailPage() {
         )}
       </div>
 
-      {/* Progress Card */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <LikeButton poolId={pool.id} initialLikes={likeCount} initialLiked={liked} />
+        {profile && pool.organizer_id !== profile.id && (
+          <FollowButton userId={pool.organizer_id} />
+        )}
+        {profile && (
+          <Button variant="ghost" size="sm" onClick={() => setShowChat(!showChat)}>
+            <MessageCircle className="size-4 mr-1" />
+            {showChat ? 'Hide Chat' : 'Chat'}
+          </Button>
+        )}
+      </div>
+
       <Card>
         <CardContent className="pt-6 space-y-4">
           <div className="space-y-2">
@@ -219,7 +233,6 @@ export default function PoolDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Pool Terms */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Pool Details</CardTitle>
@@ -307,7 +320,6 @@ export default function PoolDetailPage() {
         </CardContent>
       </Card>
 
-      {/* What happens if... */}
       <Card className="border-muted">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold text-muted-foreground">Platform Terms — What happens if</CardTitle>
@@ -328,7 +340,6 @@ export default function PoolDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Organizer */}
       {pool.organizer && (
         <Card>
           <CardHeader>
@@ -357,7 +368,7 @@ export default function PoolDetailPage() {
             </div>
             <div className="mt-3 bg-warning/10 border border-warning/20 rounded-lg p-3">
               <p className="text-xs text-warning-foreground">
-                <strong>Note:</strong> Pool organizers carry real responsibility. They negotiate with suppliers, confirm purchases, and update fulfillment status.
+                <strong>Note:</strong> Pool organizers carry real responsibility. They negotiate with suppliers, confirm purchases, and update participants on delivery/fulfillment.
                 Always check organizer trust scores before joining.
               </p>
             </div>
@@ -365,7 +376,6 @@ export default function PoolDetailPage() {
         </Card>
       )}
 
-      {/* Participants */}
       {contributions.length > 0 && (
         <Card>
           <CardHeader>
@@ -392,7 +402,10 @@ export default function PoolDetailPage() {
         </Card>
       )}
 
-      {/* Join CTA */}
+      {showChat && (
+        <PoolChatRoom poolId={pool.id} onClose={() => setShowChat(false)} />
+      )}
+
       <div className="sticky bottom-4 space-y-2">
         {canJoin && (
           <Button size="lg" className="w-full shadow-lg" asChild>
@@ -431,22 +444,20 @@ export default function PoolDetailPage() {
           </Button>
         )}
 
-      {/* Organizer rating — shown after pool is fulfilled and user participated */}
-      {pool.status === 'fulfilled' && userContribution && pool.organizer && (
-        <OrganizerRating
-          organizerId={pool.organizer_id}
-          poolId={pool.id}
-        />
-      )}
+        {pool.status === 'fulfilled' && userContribution && pool.organizer && (
+          <OrganizerRating
+            organizerId={pool.organizer_id}
+            poolId={pool.id}
+          />
+        )}
 
-      {/* Participant fulfillment status */}
-      {userContribution && (userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status && (
-        <div className="bg-accent/10 border border-accent/20 rounded-xl p-3 text-sm text-center text-accent-foreground">
-          Your item status: <strong className="capitalize">
-            {((userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status ?? '').replace(/_/g, ' ')}
-          </strong>
-        </div>
-      )}
+        {userContribution && (userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status && (
+          <div className="bg-accent/10 border border-accent/20 rounded-xl p-3 text-sm text-center text-accent-foreground">
+            Your item status: <strong className="capitalize">
+              {((userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status ?? '').replace(/_/g, ' ')}
+            </strong>
+          </div>
+        )}
       </div>
     </div>
   )

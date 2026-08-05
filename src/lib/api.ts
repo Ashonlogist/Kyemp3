@@ -61,3 +61,108 @@ export async function processDeadlines() {
   if (!res.ok) throw new Error(data.error ?? 'Failed to process deadlines')
   return data
 }
+
+// ── Social / KYC API ──
+
+export async function followUser(userId: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('follows').insert({
+    follower_id: session.user.id,
+    following_id: userId,
+  })
+  if (error) throw error
+}
+
+export async function unfollowUser(userId: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('follows')
+    .delete()
+    .eq('follower_id', session.user.id)
+    .eq('following_id', userId)
+  if (error) throw error
+}
+
+export async function likePool(poolId: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('likes').insert({
+    user_id: session.user.id,
+    pool_id: poolId,
+  })
+  if (error) throw error
+}
+
+export async function unlikePool(poolId: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('likes')
+    .delete()
+    .eq('user_id', session.user.id)
+    .eq('pool_id', poolId)
+  if (error) throw error
+}
+
+export async function sendDM(recipientId: string, content: string, poolId?: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('dms').insert({
+    sender_id: session.user.id,
+    recipient_id: recipientId,
+    content,
+    pool_id: poolId ?? null,
+  })
+  if (error) throw error
+}
+
+export async function submitVerification(idDocumentUrl: string, selfieUrl: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('verification_requests').insert({
+    user_id: session.user.id,
+    id_document_url: idDocumentUrl,
+    selfie_url: selfieUrl,
+    status: 'pending',
+  })
+  if (error) throw error
+}
+
+export async function getChatRoom(poolId: string) {
+  const { data } = await supabase
+    .from('chat_rooms')
+    .select('*')
+    .eq('pool_id', poolId)
+    .maybeSingle()
+  if (!data) {
+    const { data: newRoom, error } = await supabase
+      .from('chat_rooms')
+      .insert({ pool_id: poolId })
+      .select()
+      .single()
+    if (error) throw error
+    return newRoom
+  }
+  return data
+}
+
+export async function sendMessage(chatRoomId: string, content: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('messages').insert({
+    chat_room_id: chatRoomId,
+    sender_id: session.user.id,
+    content,
+  })
+  if (error) throw error
+}
+
+export async function getMessages(chatRoomId: string) {
+  const { data } = await supabase
+    .from('messages')
+    .select('*, sender:profiles!sender_id(id, display_name, avatar_url)')
+    .eq('chat_room_id', chatRoomId)
+    .order('created_at', { ascending: true })
+    .limit(200)
+  return (data ?? []) as unknown as Array<{ id: string; chat_room_id: string; sender_id: string; content: string; created_at: string; sender: { id: string; display_name: string | null; avatar_url: string | null } }>
+}

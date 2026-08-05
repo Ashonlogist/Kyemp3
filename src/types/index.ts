@@ -20,6 +20,72 @@ export interface Profile {
   trust_score: number
   avatar_url: string | null
   created_at: string
+  // social / kyc fields
+  is_verified: boolean
+  kyc_status: 'none' | 'pending' | 'verified' | 'rejected'
+  kyc_data: Record<string, unknown> | null
+  bio: string | null
+  location: string | null
+  website: string | null
+  social_handle: string | null
+  followers_count: number
+  following_count: number
+}
+
+export interface Follow {
+  id: string
+  follower_id: string
+  following_id: string
+  created_at: string
+}
+
+export interface Like {
+  id: string
+  user_id: string
+  pool_id: string
+  created_at: string
+}
+
+export interface ChatRoom {
+  id: string
+  pool_id: string | null
+  created_at: string
+  pool?: Pool
+}
+
+export interface Message {
+  id: string
+  chat_room_id: string
+  sender_id: string
+  content: string
+  created_at: string
+  sender?: Profile
+}
+
+export interface DM {
+  id: string
+  sender_id: string
+  recipient_id: string
+  pool_id: string | null
+  content: string
+  read: boolean
+  created_at: string
+  sender?: Profile
+  recipient?: Profile
+  pool?: Pool
+}
+
+export interface VerificationRequest {
+  id: string
+  user_id: string
+  id_document_url: string | null
+  selfie_url: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  admin_notes: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
+  created_at: string
+  user?: Profile
 }
 
 export interface Pool {

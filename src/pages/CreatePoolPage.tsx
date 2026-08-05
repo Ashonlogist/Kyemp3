@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info } from 'lucide-react'
+import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import type { PoolType } from '@/types'
@@ -157,6 +157,25 @@ export default function CreatePoolPage() {
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
         <h2 className="text-xl font-bold">Sign in to create a pool</h2>
         <Button asChild><Link to="/auth">Sign In</Link></Button>
+      </div>
+    )
+  }
+
+  if (profile.kyc_status !== 'verified') {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+        <ShieldCheck className="size-16 text-warning mx-auto" />
+        <h2 className="text-xl font-extrabold">Verification Required</h2>
+        <p className="text-muted-foreground">
+          Only verified accounts can create and manage pools.
+          Complete KYC verification to unlock this feature.
+        </p>
+        <Button asChild>
+          <Link to="/verify">Verify Your Account</Link>
+        </Button>
+        <Button variant="outline" asChild>
+          <Link to="/pools">Browse Pools</Link>
+        </Button>
       </div>
     )
   }
