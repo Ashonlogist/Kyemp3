@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Search, SlidersHorizontal, Plus, Clock, TrendingUp, Users,
-  Package, Stethoscope, BarChart3, Sparkles, ArrowRight, Star, Heart, MessageCircle
+  Package, Stethoscope, BarChart3, Sparkles, ArrowRight, Star, Heart, MessageCircle, Search as SearchIcon
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool } from '@/types'

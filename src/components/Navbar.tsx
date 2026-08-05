@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { LayoutGrid, User, ShieldCheck, Plus, Sparkles, MessageCircle, Mail } from 'lucide-react'
+import { LayoutGrid, User, ShieldCheck, Plus, Sparkles, MessageCircle, Mail, Search } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import NotificationBell from '@/components/NotificationBell'
@@ -44,6 +44,9 @@ export default function Navbar() {
 
         <nav className="hidden sm:flex items-center gap-1">
           <NavLink to="/pools" active={isActive('/pools')}>Pools</NavLink>
+          <NavLink to="/search" active={isActive('/search')}>
+            <Search className="size-4 mr-1" />Search
+          </NavLink>
           {profile && (
             <>
               <NavLink to="/messages" active={isActive('/messages')}>
@@ -118,6 +121,7 @@ export function BottomNav() {
     <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t border-white/20 shadow-2xl">
       <div className="flex items-center justify-around h-16 px-2">
         <BottomNavItem to="/pools" icon={<LayoutGrid className="size-5" />} label="Pools" active={isActive('/pools')} />
+        <BottomNavItem to="/search" icon={<Search className="size-5" />} label="Search" active={isActive('/search')} />
         {profile ? (
           <>
             <Link
