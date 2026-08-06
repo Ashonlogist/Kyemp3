@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom'
 import {
   CheckCircle, XCircle, ShoppingBag, BarChart3, Clock,
   Users, AlertOctagon, Package, DollarSign, RefreshCw,
-  Truck, MapPin, PackageCheck, ShieldCheck, BadgeCheck,
-  FileText, MessageSquare, Trash2, UserPlus, UserMinus, Mail, Search, Star
+  Truck, ShieldCheck, BadgeCheck,
+  FileText, MessageSquare, Trash2, UserPlus, Mail, Search, Star
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { processDeadlines, sendNotificationEmail, siteUrl } from '@/lib/api'
-import type { Pool, DisputeFlag, PoolContribution, VerificationRequest, Profile } from '@/types'
+import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl } from '@/lib/api'
+import type { Pool, DisputeFlag, VerificationRequest, Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -56,12 +56,6 @@ const TIER_LABELS: Record<VerificationLevel, string> = {
   gray: 'Top Verified (Gray)',
 }
 
-const FULFILLMENT_OPTIONS = [
-  { value: 'ready_pickup', label: 'Ready for Pickup', icon: MapPin },
-  { value: 'out_for_delivery', label: 'Out for Delivery', icon: Truck },
-  { value: 'delivered', label: 'Delivered', icon: PackageCheck },
-]
-
 export default function AdminDashboard() {
   const { profile } = useAuth()
   const [pendingPools, setPendingPools] = useState<Pool[]>([])
@@ -71,8 +65,6 @@ export default function AdminDashboard() {
   const [ledgerTotals, setLedgerTotals] = useState({ totalHeld: 0, pendingCount: 0, poolCount: 0 })
   const [loading, setLoading] = useState(true)
   const [processingDeadlines, setProcessingDeadlines] = useState(false)
-  const [expandedPool, setExpandedPool] = useState<string | null>(null)
-  const [poolContribs, setPoolContribs] = useState<Record<string, PoolContribution[]>>({})
   const [verificationRequests, setVerificationRequests] = useState<VerificationRequest[]>([])
   const [activeTab, setActiveTab] = useState('pending')
   const [users, setUsers] = useState<Profile[]>([])
@@ -103,7 +95,7 @@ export default function AdminDashboard() {
     setUsers((data ?? []) as Profile[])
   }
 
-  async function changeRole(target: Profile, makeAdmin: boolean) {
+  async function changeRole(target: Profile, newRole: 'member' | 'staff' | 'admin') {
     if (target.id === profile?.id) {
       toast.error("You can't change your own role")
       return
@@ -111,44 +103,46 @@ export default function AdminDashboard() {
     setRoleUpdating(target.id)
     try {
       const { error } = await supabase.from('profiles')
-        .update({ role: makeAdmin ? 'admin' : 'member' })
+        .update({ role: newRole })
         .eq('id', target.id)
       if (error) throw error
       await supabase.from('notifications').insert(
-        makeAdmin
+        newRole === 'member'
           ? {
               user_id: target.id,
-              title: "You're now an admin",
-              body: `${profile?.display_name ?? 'An admin'} promoted you to administrator on Kyemp3. You now have full platform control and a badge on your profile.`,
+              title: 'Platform access changed',
+              body: `Your platform role on Kyemp3 was set to member by ${profile?.display_name ?? 'an admin'}.`,
               type: 'role_change',
             }
           : {
               user_id: target.id,
-              title: 'Admin access removed',
-              body: `Your administrator access on Kyemp3 was removed by ${profile?.display_name ?? 'an admin'}.`,
+              title: newRole === 'admin' ? "You're now an admin" : "You're now staff",
+              body: `${profile?.display_name ?? 'An admin'} made you ${newRole === 'admin' ? 'an administrator' : 'staff'} on Kyemp3.${newRole === 'staff' ? ' You can manage order fulfilment.' : ''}`,
               type: 'role_change',
             },
       )
-      if (makeAdmin) {
+      if (newRole === 'member') {
         void sendNotificationEmail({
           userId: target.id,
           type: 'role_change',
-          subject: "You're now an admin on Kyemp3",
-          title: "You're now an admin",
-          body: `${profile?.display_name ?? 'An admin'} promoted you to administrator on Kyemp3. You now have full platform control and an admin badge on your profile.`,
+          subject: 'Platform access changed on Kyemp3',
+          title: 'Platform access changed',
+          body: `Your platform role on Kyemp3 was set to member by ${profile?.display_name ?? 'an admin'}.`,
           action: { label: 'Open Kyemp3', url: siteUrl() },
         })
       } else {
         void sendNotificationEmail({
           userId: target.id,
           type: 'role_change',
-          subject: 'Admin access removed on Kyemp3',
-          title: 'Admin access removed',
-          body: `Your administrator access on Kyemp3 was removed by ${profile?.display_name ?? 'an admin'}.`,
+          subject: newRole === 'admin' ? "You're now an admin on Kyemp3" : "You're now staff on Kyemp3",
+          title: newRole === 'admin' ? "You're now an admin" : "You're now staff",
+          body: newRole === 'admin'
+            ? `${profile?.display_name ?? 'An admin'} promoted you to administrator on Kyemp3. You now have full platform control and an admin badge on your profile.`
+            : `${profile?.display_name ?? 'An admin'} added you as staff on Kyemp3. You can now manage order fulfilment in the Staff Dashboard.`,
           action: { label: 'Open Kyemp3', url: siteUrl() },
         })
       }
-      toast.success(`${target.display_name ?? 'User'} is now ${makeAdmin ? 'an admin' : 'a member'}`)
+      toast.success(`${target.display_name ?? 'User'} is now ${newRole}`)
       fetchUsers()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update role')
@@ -306,59 +300,46 @@ export default function AdminDashboard() {
     setLedgerTotals({ totalHeld, pendingCount, poolCount: Object.keys(byPool).length })
   }
 
-  async function loadPoolContribs(poolId: string) {
-    if (poolContribs[poolId]) return
-    const { data } = await supabase
-      .from('pool_contributions')
-      .select('*, user:profiles!user_id(display_name)')
-      .eq('pool_id', poolId)
-      .eq('status', 'confirmed')
-    setPoolContribs(prev => ({ ...prev, [poolId]: (data ?? []) as unknown as PoolContribution[] }))
-  }
-
   async function approvePool(poolId: string) {
-    const { error } = await supabase.from('pools').update({ status: 'open' }).eq('id', poolId)
-    if (error) { toast.error('Failed to approve pool'); return }
-    toast.success('Pool approved and now live!')
+    try {
+      await poolStatusAction({ action: 'approve', pool_id: poolId })
+      toast.success('Pool approved and now live!')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to approve pool')
+    }
     fetchPools()
   }
 
   async function rejectPool(poolId: string) {
     const reason = prompt('Reason for rejection:')
     if (!reason?.trim()) return
-    const { error } = await supabase.from('pools').update({ status: 'cancelled' }).eq('id', poolId)
-    if (error) { toast.error('Failed to reject pool'); return }
-    toast.success('Pool rejected')
+    try {
+      await poolStatusAction({ action: 'cancel', pool_id: poolId, reason })
+      toast.success('Pool rejected')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to reject pool')
+    }
     fetchPools()
   }
 
   async function markPurchased(poolId: string) {
-    const { error } = await supabase.from('pools')
-      .update({ status: 'purchased', purchased_at: new Date().toISOString() }).eq('id', poolId)
-    if (error) { toast.error('Failed to update'); return }
-    toast.success('Pool marked as Purchased')
+    try {
+      await poolStatusAction({ action: 'mark_purchased', pool_id: poolId })
+      toast.success('Pool marked as Purchased')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update')
+    }
     fetchAll()
   }
 
   async function markFulfilled(poolId: string) {
-    const { error } = await supabase.from('pools')
-      .update({ status: 'fulfilled', fulfilled_at: new Date().toISOString() }).eq('id', poolId)
-    if (error) { toast.error('Failed to update'); return }
-    toast.success('Pool marked as Fulfilled')
+    try {
+      await poolStatusAction({ action: 'mark_fulfilled', pool_id: poolId })
+      toast.success('Pool marked as Fulfilled')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update')
+    }
     fetchAll()
-  }
-
-  async function updateFulfillmentStatus(contribId: string, poolId: string, status: string) {
-    const { error } = await supabase.from('pool_contributions')
-      .update({ fulfillment_status: status }).eq('id', contribId)
-    if (error) { toast.error('Failed to update'); return }
-    setPoolContribs(prev => ({
-      ...prev,
-      [poolId]: prev[poolId]?.map(c =>
-        c.id === contribId ? { ...c, fulfillment_status: status as 'ready_pickup' | 'out_for_delivery' | 'delivered' } : c
-      ) ?? [],
-    }))
-    toast.success('Fulfillment status updated')
   }
 
   async function resolveDispute(disputeId: string) {
@@ -629,66 +610,14 @@ export default function AdminDashboard() {
 
         {/* Fulfillment per participant */}
         <TabsContent value="fulfillment" className="space-y-3 mt-4">
-          <p className="text-sm text-muted-foreground">Set per-participant delivery status for purchased pools.</p>
-          {activePools.filter(p => p.status === 'purchased' || p.status === 'confirmed_purchasing').length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <PackageCheck className="size-10 mx-auto mb-2 opacity-30" />
-              <p>No pools ready for fulfillment tracking</p>
-            </div>
-          ) : activePools
-            .filter(p => p.status === 'purchased' || p.status === 'confirmed_purchasing')
-            .map(pool => (
-              <Card key={pool.id}>
-                <CardContent className="pt-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <Link to={`/pools/${pool.id}`} className="font-semibold text-sm hover:underline">{pool.title}</Link>
-                    <Button
-                      variant="ghost" size="sm"
-                      onClick={() => {
-                        if (expandedPool === pool.id) {
-                          setExpandedPool(null)
-                        } else {
-                          setExpandedPool(pool.id)
-                          loadPoolContribs(pool.id)
-                        }
-                      }}
-                    >
-                      {expandedPool === pool.id ? 'Collapse' : 'Manage Participants'}
-                    </Button>
-                  </div>
-                  {expandedPool === pool.id && (
-                    <div className="space-y-2 pt-1">
-                      {!poolContribs[pool.id] ? (
-                        <p className="text-sm text-muted-foreground">Loading…</p>
-                      ) : poolContribs[pool.id].length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No confirmed participants yet.</p>
-                      ) : poolContribs[pool.id].map(c => (
-                        <div key={c.id} className="flex items-center justify-between gap-3 bg-muted/40 rounded-lg px-3 py-2">
-                          <span className="text-sm font-medium">
-                            {(c.user as { display_name?: string })?.display_name ?? 'Member'}
-                          </span>
-                          <Select
-                            value={(c as PoolContribution & { fulfillment_status?: string }).fulfillment_status ?? ''}
-                            onValueChange={val => updateFulfillmentStatus(c.id, pool.id, val)}
-                          >
-                            <SelectTrigger className="w-44 h-8 text-xs">
-                              <SelectValue placeholder="Set status…" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {FULFILLMENT_OPTIONS.map(opt => (
-                                <SelectItem key={opt.value} value={opt.value} className="text-xs">
-                                  {opt.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
+          <p className="text-sm text-muted-foreground">
+            Per-participant fulfilment (pickup codes, delivery handoff) is managed in the Staff Dashboard.
+          </p>
+          <Button size="sm" asChild>
+            <Link to="/staff">
+              <Package className="size-4" />Open Staff Dashboard
+            </Link>
+          </Button>
         </TabsContent>
 
         {/* Disputes */}
@@ -895,20 +824,21 @@ export default function AdminDashboard() {
                             ))}
                           </SelectContent>
                         </Select>
-                        <Button
-                          size="sm"
-                          variant={u.role === 'admin' ? 'outline' : 'default'}
+                        <Select
+                          value={u.role}
+                          onValueChange={val => changeRole(u, val as 'member' | 'staff' | 'admin')}
                           disabled={roleUpdating === u.id || u.id === profile?.id}
-                          onClick={() => changeRole(u, u.role !== 'admin')}
                         >
-                          {roleUpdating === u.id ? (
-                            'Saving…'
-                          ) : u.role === 'admin' ? (
-                            <><UserMinus className="size-4" />Demote</>
-                          ) : (
-                            <><UserPlus className="size-4" />Make Admin</>
-                          )}
-                        </Button>
+                          <SelectTrigger className="h-8 w-32 text-xs">
+                            <ShieldCheck className="size-3.5 mr-1 text-muted-foreground shrink-0" />
+                            <SelectValue placeholder="Role…" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="member" className="text-xs">Member</SelectItem>
+                            <SelectItem value="staff" className="text-xs">Staff</SelectItem>
+                            <SelectItem value="admin" className="text-xs">Admin</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                       <form
                         className="flex items-center gap-2 w-full sm:w-auto"

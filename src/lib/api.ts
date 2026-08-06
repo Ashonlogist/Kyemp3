@@ -52,6 +52,41 @@ export async function checkPayment(reference: string) {
   }
 }
 
+export async function poolStatusAction(params: {
+  action: 'approve' | 'cancel' | 'mark_purchased' | 'mark_fulfilled' | 'fail'
+  pool_id: string
+  reason?: string
+}) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-pool-status`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(params),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? `Pool status action failed (${res.status})`)
+  return data as { ok: boolean; pool_id: string; status: string }
+}
+
+export async function fulfillmentAction(params: {
+  action: 'set_method' | 'ready_pickup' | 'out_for_delivery' | 'delivered' | 'verify_pickup'
+  contribution_id?: string
+  pool_id?: string
+  method?: 'pickup' | 'delivery'
+  delivery_fee_ghs?: number
+  pickup_code?: string
+  partner?: string
+  tracking_ref?: string
+}) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-fulfillment`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(params),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? `Fulfillment action failed (${res.status})`)
+  return data
+}
+
 export async function processDeadlines() {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-process-deadlines`, {
     method: 'POST',

@@ -204,6 +204,7 @@ export default function ProfilePage() {
               </h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {profile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
+                {profile.role === 'staff' && <Badge variant="accent" className="text-xs">Staff</Badge>}
                 {profile.is_verified && (
                   <Badge variant={VERIFIED_BADGE[profile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">
                     <ShieldCheck className="size-3" />

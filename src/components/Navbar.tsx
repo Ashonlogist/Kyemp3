@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home } from 'lucide-react'
+import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home, Package } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import NotificationBell from '@/components/NotificationBell'
@@ -60,6 +60,11 @@ export default function Navbar() {
               <NavLink to="/profile" active={isActive('/profile')}>
                 <User className="size-4 mr-1.5" />My Account
               </NavLink>
+              {(profile.role === 'admin' || profile.role === 'staff') && (
+                <NavLink to="/staff" active={isActive('/staff')}>
+                  <Package className="size-4 mr-1.5" />Fulfillment
+                </NavLink>
+              )}
               {profile.role === 'admin' && (
                 <NavLink to="/admin" active={isActive('/admin')}>
                   <ShieldCheck className="size-4 mr-1.5" />Admin

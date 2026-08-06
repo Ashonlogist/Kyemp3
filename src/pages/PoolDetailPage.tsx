@@ -5,6 +5,7 @@ import {
   ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { fulfillmentAction } from '@/lib/api'
 import type { Pool, PoolContribution } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -708,14 +709,75 @@ export default function PoolDetailPage() {
           />
         )}
 
-        {userContribution && (userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status && (
-          <div className="bg-accent/10 border border-accent/20 rounded-xl p-3 text-sm text-center text-accent-foreground">
-            Your item status: <strong className="capitalize">
-              {((userContribution as PoolContribution & { fulfillment_status?: string }).fulfillment_status ?? '').replace(/_/g, ' ')}
-            </strong>
-          </div>
+        {userContribution && (
+          <FulfillmentStatusCard contribution={userContribution as PoolContribution} poolId={pool.id} />
         )}
       </div>
+    </div>
+  )
+}
+
+const FULFILLMENT_LABELS: Record<string, string> = {
+  pending: 'Order pending',
+  ready_pickup: 'Ready for pickup',
+  out_for_delivery: 'Out for delivery',
+  delivered: 'Delivered',
+}
+
+function FulfillmentStatusCard({ contribution, poolId }: { contribution: PoolContribution; poolId: string }) {
+  const [verifying, setVerifying] = useState(false)
+  const status = contribution.fulfillment_status
+  if (!status || status === 'pending') return null
+
+  const method = contribution.fulfillment_method
+  const isDelivered = status === 'delivered'
+  const isPickupReady = status === 'ready_pickup' && method === 'pickup'
+
+  async function verifyPickup() {
+    setVerifying(true)
+    try {
+      await fulfillmentAction({ action: 'verify_pickup', pool_id: poolId, pickup_code: contribution.pickup_code ?? undefined })
+      toast.success('Pickup verified — enjoy your item!')
+      setTimeout(() => window.location.reload(), 800)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Verification failed')
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  return (
+    <div className="bg-accent/10 border border-accent/20 rounded-xl p-3 text-sm text-accent-foreground">
+      <div className="text-center">
+        Your item status: <strong className="capitalize">{FULFILLMENT_LABELS[status] ?? status.replace(/_/g, ' ')}</strong>
+      </div>
+      {method && (
+        <div className="text-center text-xs mt-1 capitalize">
+          {method === 'pickup' ? 'Pickup' : 'Delivery'} order
+        </div>
+      )}
+      {status === 'out_for_delivery' && method === 'delivery' && (contribution.delivery_partner || contribution.delivery_tracking_ref) && (
+        <div className="text-center text-xs mt-1">
+          {contribution.delivery_partner}
+          {contribution.delivery_tracking_ref ? ` · ${contribution.delivery_tracking_ref}` : ''}
+        </div>
+      )}
+      {isPickupReady && contribution.pickup_code && (
+        <div className="mt-2 text-center">
+          <div className="text-xs text-accent-foreground/70 mb-1">Show this code to collect your item:</div>
+          <div className="inline-block font-mono text-2xl font-bold tracking-[0.3em] bg-accent/20 border border-accent/30 rounded-lg px-4 py-2">
+            {contribution.pickup_code}
+          </div>
+          <div className="mt-2">
+            <Button size="sm" variant="outline" disabled={verifying} onClick={verifyPickup}>
+              {verifying ? 'Verifying…' : 'I\'ve collected my item'}
+            </Button>
+          </div>
+        </div>
+      )}
+      {isDelivered && (
+        <div className="text-center text-xs mt-1">Enjoy your purchase!</div>
+      )}
     </div>
   )
 }

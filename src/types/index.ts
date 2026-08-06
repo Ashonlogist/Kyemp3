@@ -18,7 +18,7 @@ export interface Profile {
   phone: string
   display_name: string | null
   email: string | null
-  role: 'member' | 'admin'
+  role: 'member' | 'staff' | 'admin'
   trust_score: number
   avatar_url: string | null
   created_at: string
@@ -132,6 +132,14 @@ export interface PoolContribution {
   units: number
   status: ContributionStatus
   paystack_reference: string | null
+  fulfillment_status: 'pending' | 'ready_pickup' | 'out_for_delivery' | 'delivered' | null
+  fulfillment_method: 'pickup' | 'delivery' | null
+  pickup_code: string | null
+  pickup_verified_at: string | null
+  delivery_partner: string | null
+  delivery_tracking_ref: string | null
+  delivery_fee_ghs: number | null
+  delivered_at: string | null
   created_at: string
   updated_at: string
   pool?: Pool
