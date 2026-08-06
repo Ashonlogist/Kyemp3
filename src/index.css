@@ -267,6 +267,22 @@
   animation: gradient-shift 12s ease infinite;
 }
 
+/* Chat thread wallpaper */
+.chat-wallpaper {
+  background-color: oklch(0.95 0.012 145);
+  background-image:
+    radial-gradient(oklch(0.34 0.13 147 / 0.07) 1.5px, transparent 1.5px),
+    radial-gradient(oklch(0.78 0.16 86 / 0.08) 1.5px, transparent 1.5px);
+  background-size: 32px 32px, 64px 64px;
+  background-position: 0 0, 16px 16px;
+}
+.dark .chat-wallpaper {
+  background-color: oklch(0.15 0.025 147);
+  background-image:
+    radial-gradient(oklch(0.55 0.15 147 / 0.10) 1.5px, transparent 1.5px),
+    radial-gradient(oklch(0.78 0.16 86 / 0.12) 1.5px, transparent 1.5px);
+}
+
 /* Card hover lift */
 .card-hover {
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),

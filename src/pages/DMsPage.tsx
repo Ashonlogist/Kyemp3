@@ -247,12 +247,12 @@ export default function DMsPage() {
           </div>
         </div>
 
-        <div className={`${selectedId ? 'flex' : 'hidden sm:flex'} sm:col-span-2 border rounded-xl bg-card flex-col sm:flex h-[70vh] sm:h-[60vh]`}>
+        <div className={`${selectedId ? 'fixed inset-0 z-50 flex flex-col h-dvh' : 'hidden'} sm:static sm:flex sm:flex-col sm:h-[60vh] sm:col-span-2 sm:border sm:rounded-xl bg-card`}>
           {selectedId ? (() => {
             const otherName = selectedContact?.profile.display_name ?? 'this user'
             return (
               <>
-                <div className="px-4 py-3 border-b flex items-center gap-2">
+                <div className="px-4 py-3 border-b flex items-center gap-2 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-3">
                   <button
                     onClick={() => { setSelectedId(null); setReply(''); setSearchParams({}, { replace: true }) }}
                     className="sm:hidden -ml-1 p-1.5 rounded-full hover:bg-muted transition-colors"
@@ -269,7 +269,7 @@ export default function DMsPage() {
                   />
                   <span className="font-semibold text-sm">{otherName}</span>
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 chat-wallpaper">
                   {threadDms.length === 0 ? (
                     <div className="flex items-center justify-center h-full text-muted-foreground text-sm text-center px-6">
                       You're connected with {otherName}.
@@ -278,10 +278,10 @@ export default function DMsPage() {
                   ) : (
                     threadDms.map(d => (
                       <div key={d.id} className={`flex gap-2 ${d.sender_id === profile.id ? 'justify-end' : ''}`}>
-                        <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm ${
+                        <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm shadow-sm ${
                           d.sender_id === profile.id
                             ? 'bg-primary text-primary-foreground'
-                            : 'bg-muted text-muted-foreground'
+                            : 'bg-card text-foreground'
                         }`}>
                           {d.content}
                           <span className="text-[9px] block mt-1 opacity-60">
@@ -292,7 +292,7 @@ export default function DMsPage() {
                     ))
                   )}
                 </div>
-                <div className="px-4 py-3 border-t flex gap-2">
+                <div className="px-4 py-3 border-t flex gap-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
                   <Input
                     placeholder={`Send ${otherName} a message…`}
                     value={reply}
