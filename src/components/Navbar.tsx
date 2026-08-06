@@ -196,7 +196,6 @@ export function BottomNav() {
             <>
               <BottomNavItem to="/" icon={<Home className="size-[22px]" />} label="Home" active={isActive('/')} />
               <BottomNavItem to="/pools" icon={<LayoutGrid className="size-[22px]" />} label="Pools" active={isActive('/pools')} />
-              <BottomNavItem onClick={openSearch} icon={<Search className="size-[22px]" />} label="Search" active={false} />
               <Link to="/pools/new" className="flex flex-col items-center -mt-7 shrink-0" aria-label="Create pool">
                 <div className="size-14 rounded-full hero-gradient flex items-center justify-center shadow-xl shadow-primary/40 border-4 border-background active:scale-95 transition-transform animate-pulse-glow">
                   <Plus className="size-7 text-white" />

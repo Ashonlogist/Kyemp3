@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import FollowButton from '@/components/FollowButton'
 import UserAvatar from '@/components/UserAvatar'
+import FollowListDialog from '@/components/FollowListDialog'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
 
@@ -25,6 +26,8 @@ export default function PublicProfilePage() {
   const [targetProfile, setTargetProfile] = useState<Profile | null>(null)
   const [pools, setPools] = useState<Pool[]>([])
   const [loading, setLoading] = useState(true)
+  const [followOpen, setFollowOpen] = useState(false)
+  const [followTab, setFollowTab] = useState<'followers' | 'following'>('followers')
 
   useEffect(() => {
     if (!userId) return
@@ -134,14 +137,20 @@ export default function PublicProfilePage() {
               )}
             </div>
             <div className="flex items-center gap-4">
-              <div className="text-center">
+              <button
+                onClick={() => { setFollowTab('followers'); setFollowOpen(true) }}
+                className="text-center hover:opacity-75 transition-opacity cursor-pointer"
+              >
                 <div className="text-lg font-extrabold text-primary">{targetProfile.followers_count}</div>
                 <div className="text-[10px] text-muted-foreground">Followers</div>
-              </div>
-              <div className="text-center">
+              </button>
+              <button
+                onClick={() => { setFollowTab('following'); setFollowOpen(true) }}
+                className="text-center hover:opacity-75 transition-opacity cursor-pointer"
+              >
                 <div className="text-lg font-extrabold text-primary">{targetProfile.following_count}</div>
                 <div className="text-[10px] text-muted-foreground">Following</div>
-              </div>
+              </button>
             </div>
           </CardContent>
         </Card>
@@ -185,6 +194,14 @@ export default function PublicProfilePage() {
           </div>
         )}
       </div>
+
+      <FollowListDialog
+        userId={targetProfile.id}
+        userName={targetProfile.display_name}
+        open={followOpen}
+        onOpenChange={setFollowOpen}
+        initialTab={followTab}
+      />
     </div>
   )
 }

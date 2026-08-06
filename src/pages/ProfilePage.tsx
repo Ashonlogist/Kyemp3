@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Heart, MessageCircle, Users, Edit3, Mail, Camera, Loader2 } from 'lucide-react'
+import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { uploadToStorage } from '@/lib/api'
 import type { PoolContribution, Profile, VerificationLevel } from '@/types'
@@ -14,9 +14,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
-import FollowButton from '@/components/FollowButton'
-import LikeButton from '@/components/LikeButton'
 import UserAvatar from '@/components/UserAvatar'
+import FollowListDialog from '@/components/FollowListDialog'
 
 const VERIFIED_BADGE: Record<Exclude<VerificationLevel, 'none'> | 'none', { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
   gray: { label: 'Top Verified', variant: 'destructive' },
@@ -45,6 +44,8 @@ export default function ProfilePage() {
   const [savingProfile, setSavingProfile] = useState(false)
   const avatarRef = useRef<HTMLInputElement>(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [followOpen, setFollowOpen] = useState(false)
+  const [followTab, setFollowTab] = useState<'followers' | 'following'>('followers')
 
   useEffect(() => {
     if (!profile) return
@@ -241,13 +242,31 @@ export default function ProfilePage() {
           ))}
         </div>
 
-        {/* Follow / Message actions */}
-        <div className="flex gap-3">
-          <FollowButton userId={profile.id} followersCount={profile.followers_count} />
-          <Button variant="outline" size="sm" className="flex-1" asChild>
-            <Link to="/messages"><Mail className="size-4 mr-1" />Message</Link>
-          </Button>
-        </div>
+        {/* Followers / Following */}
+        <Card>
+          <CardContent className="pt-5">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => { setFollowTab('followers'); setFollowOpen(true) }}
+                className="bg-muted/60 rounded-2xl p-4 text-center hover:bg-muted transition-colors cursor-pointer"
+              >
+                <div className="text-2xl font-extrabold text-primary">{profile.followers_count}</div>
+                <div className="text-xs text-muted-foreground">Followers</div>
+              </button>
+              <button
+                onClick={() => { setFollowTab('following'); setFollowOpen(true) }}
+                className="bg-muted/60 rounded-2xl p-4 text-center hover:bg-muted transition-colors cursor-pointer"
+              >
+                <div className="text-2xl font-extrabold text-primary">{profile.following_count}</div>
+                <div className="text-xs text-muted-foreground">Following</div>
+              </button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Button variant="outline" size="sm" className="w-full" asChild>
+          <Link to="/messages"><Mail className="size-4 mr-1" />Messages</Link>
+        </Button>
 
         {/* Transaction history */}
         <Card>
@@ -319,6 +338,14 @@ export default function ProfilePage() {
           </Button>
         )}
       </div>
+
+      <FollowListDialog
+        userId={profile.id}
+        userName={profile.display_name}
+        open={followOpen}
+        onOpenChange={setFollowOpen}
+        initialTab={followTab}
+      />
     </div>
   )
 }
