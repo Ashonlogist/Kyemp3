@@ -71,18 +71,11 @@ export default function Navbar() {
           )}
         </nav>
 
-        <div className="hidden md:block ml-auto">
+        <div className="ml-auto">
           <SearchBar />
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
-            onClick={openSearch}
-            className="md:hidden size-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all cursor-pointer"
-            aria-label="Search"
-          >
-            <Search className="size-5" />
-          </button>
           <NotificationBell />
           {profile ? (
             <>
