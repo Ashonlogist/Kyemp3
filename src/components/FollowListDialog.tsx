@@ -30,12 +30,22 @@ export default function FollowListDialog({
   const [tab, setTab] = useState<'followers' | 'following'>(initialTab)
   const [followers, setFollowers] = useState<Profile[]>([])
   const [following, setFollowing] = useState<Profile[]>([])
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (!open) return
     setLoading(true)
     setTab(initialTab)
+    if (profile) {
+      supabase
+        .from('follows')
+        .select('following_id')
+        .eq('follower_id', profile.id)
+        .then(({ data }) => {
+          setFollowingIds(new Set((data ?? []).map((r: { following_id: string }) => r.following_id)))
+        })
+    }
     Promise.all([
       supabase
         .from('follows')
@@ -56,7 +66,18 @@ export default function FollowListDialog({
       )
       setLoading(false)
     })
-  }, [open, userId, initialTab])
+  }, [open, userId, initialTab, profile?.id])
+
+  function refreshFollowingIds() {
+    if (!profile) return
+    supabase
+      .from('follows')
+      .select('following_id')
+      .eq('follower_id', profile.id)
+      .then(({ data }) => {
+        setFollowingIds(new Set((data ?? []).map((r: { following_id: string }) => r.following_id)))
+      })
+  }
 
   function renderRow(p: Profile) {
     const isSelf = profile?.id === p.id
@@ -94,7 +115,7 @@ export default function FollowListDialog({
                 <MessageCircle className="size-3.5" />
               </Button>
             )}
-            <FollowButton userId={p.id} followersCount={p.followers_count ?? 0} />
+            <FollowButton userId={p.id} followersCount={p.followers_count ?? 0} initialFollowing={followingIds.has(p.id)} onFollowChange={refreshFollowingIds} />
           </div>
         )}
       </div>

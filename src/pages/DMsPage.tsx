@@ -194,8 +194,8 @@ export default function DMsPage() {
       </div>
 
       <div className="grid sm:grid-cols-3 gap-4">
-        <div className="sm:col-span-1 border rounded-xl bg-card overflow-hidden">
-          <div className="h-[60vh] overflow-y-auto">
+        <div className={`${selectedId ? 'hidden sm:block' : ''} sm:col-span-1 border rounded-xl bg-card overflow-hidden`}>
+          <div className="h-[70vh] sm:h-[60vh] overflow-y-auto">
             {loading ? (
               <div className="p-4 space-y-3">
                 {Array.from({ length: 4 }).map((_, i) => (
@@ -247,12 +247,19 @@ export default function DMsPage() {
           </div>
         </div>
 
-        <div className="sm:col-span-2 border rounded-xl bg-card flex flex-col" style={{ height: '60vh' }}>
+        <div className={`${selectedId ? 'flex' : 'hidden sm:flex'} sm:col-span-2 border rounded-xl bg-card flex-col sm:flex h-[70vh] sm:h-[60vh]`}>
           {selectedId ? (() => {
             const otherName = selectedContact?.profile.display_name ?? 'this user'
             return (
               <>
                 <div className="px-4 py-3 border-b flex items-center gap-2">
+                  <button
+                    onClick={() => { setSelectedId(null); setReply(''); setSearchParams({}, { replace: true }) }}
+                    className="sm:hidden -ml-1 p-1.5 rounded-full hover:bg-muted transition-colors"
+                    aria-label="Back to conversations"
+                  >
+                    <ArrowLeft className="size-5" />
+                  </button>
                   <UserAvatar
                     avatar_url={selectedContact?.profile.avatar_url}
                     display_name={selectedContact?.profile.display_name}
