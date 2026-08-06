@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { sendEmail } from "../_shared/email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -143,6 +144,20 @@ Deno.serve(async (req: Request) => {
           p_type: "pool_failed",
           p_pool_id: pool.id,
         });
+
+        // Email participant about the refund
+        await sendEmail(supabase, {
+          userId: contrib.user_id,
+          type: "pool_failed",
+          subject: `"${pool.title}" didn't fill — refund on the way`,
+          title: "Pool failed — refund initiated",
+          body: `Unfortunately "${pool.title}" didn't reach its target before the deadline. Your contribution is being refunded.`,
+          rows: [
+            { label: "Amount", value: `GHS ${contrib.amount.toLocaleString()}` },
+            { label: "Status", value: refundStatus === "pending" ? "Refund initiated" : "Refund failed — contact support" },
+          ],
+          action: { label: "View pools", url: "/pools" },
+        });
       }
 
       // Also refund pending contributions (cancel them)
@@ -159,6 +174,16 @@ Deno.serve(async (req: Request) => {
         p_body: `"${pool.title}" expired without reaching its target. All confirmed contributions are being refunded.`,
         p_type: "pool_failed",
         p_pool_id: pool.id,
+      });
+
+      // Email organizer
+      await sendEmail(supabase, {
+        userId: pool.organizer_id,
+        type: "pool_failed",
+        subject: `"${pool.title}" didn't fill`,
+        title: "Your pool did not fill",
+        body: `"${pool.title}" expired without reaching its target. All confirmed contributions are being refunded to participants.`,
+        action: { label: "View pools", url: "/pools" },
       });
 
       results.push({ pool_id: pool.id, refunds_initiated: refundsInitiated, already_full: false });

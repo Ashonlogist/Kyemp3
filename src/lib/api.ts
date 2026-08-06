@@ -81,6 +81,40 @@ export async function uploadToStorage(folder: string, file: File): Promise<strin
   return `${SUPABASE_URL}/storage/v1/object/public/uploads/${path}`
 }
 
+interface NotificationEmailPayload {
+  userId: string
+  type: string
+  subject: string
+  title: string
+  body: string
+  rows?: { label: string; value: string }[]
+  action?: { label: string; url: string } | null
+}
+
+export async function sendNotificationEmail(payload: NotificationEmailPayload): Promise<void> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    const res = await fetch('/api/send-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session?.access_token ?? ''}`,
+      },
+      body: JSON.stringify({ ...payload, action: payload.action ?? null }),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => null)
+      console.warn('Email not sent:', data?.error ?? res.status)
+    }
+  } catch (err) {
+    console.warn('Email send failed (non-fatal):', err)
+  }
+}
+
+export function siteUrl(path = '/'): string {
+  return `${window.location.origin}${path}`
+}
+
 // ── Social / KYC API ──
 
 export async function followUser(userId: string) {

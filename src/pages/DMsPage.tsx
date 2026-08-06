@@ -9,6 +9,7 @@ import { Send, Inbox, ArrowLeft, MessageCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
+import { sendNotificationEmail, siteUrl } from '@/lib/api'
 import type { DM, Profile } from '@/types'
 
 export default function DMsPage() {
@@ -58,6 +59,14 @@ export default function DMsPage() {
       })
       if (error) throw error
       setReply('')
+      void sendNotificationEmail({
+        userId: recipientId,
+        type: 'dm',
+        subject: `New message from ${profile.display_name ?? 'a Kyemp3 user'}`,
+        title: `New message from ${profile.display_name ?? 'a Kyemp3 user'}`,
+        body: reply.trim().slice(0, 200),
+        action: { label: 'Open messages', url: siteUrl('/messages') },
+      })
       toast.success('Message sent')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to send'

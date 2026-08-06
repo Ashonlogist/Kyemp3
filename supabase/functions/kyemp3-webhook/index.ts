@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createHmac } from "node:crypto";
+import { sendEmail } from "../_shared/email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -106,6 +107,19 @@ async function handleChargeSuccess(supabase: ReturnType<typeof createClient>, da
     p_pool_id: pool_id,
   });
 
+  // 3b. Email the participant
+  await sendEmail(supabase, {
+    userId: user_id,
+    type: "payment_confirmed",
+    subject: "Your pool contribution is confirmed",
+    title: "Payment confirmed",
+    body: "Your contribution has been confirmed and you're now officially in the pool.",
+    rows: [
+      { label: "Reference", value: reference },
+      { label: "Amount", value: `GHS ${amount.toLocaleString()}` },
+    ],
+  });
+
   // 4. Check if pool is now full → lock it
   await checkAndLockPool(supabase, pool_id);
 }
@@ -160,6 +174,14 @@ async function checkAndLockPool(supabase: ReturnType<typeof createClient>, pool_
       p_type: "pool_confirmed",
       p_pool_id: pool_id,
     });
+
+    await sendEmail(supabase, {
+      userId: c.user_id,
+      type: "pool_confirmed",
+      subject: `"${pool.title}" is full!`,
+      title: "Pool is full — purchase underway",
+      body: `The pool "${pool.title}" has reached its target. The organizer is now executing the purchase on your behalf.`,
+    });
   }
 
   // Notify organizer
@@ -169,6 +191,15 @@ async function checkAndLockPool(supabase: ReturnType<typeof createClient>, pool_
     p_body: `All participants have paid. Log in to confirm you've executed the purchase.`,
     p_type: "pool_confirmed",
     p_pool_id: pool_id,
+  });
+
+  await sendEmail(supabase, {
+    userId: pool.organizer_id,
+    type: "pool_confirmed",
+    subject: `"${pool.title}" is full — time to purchase!`,
+    title: "Your pool is full",
+    body: `All participants in "${pool.title}" have paid. Log in to confirm you've executed the purchase.`,
+    action: { label: "Open pools", url: "/pools" },
   });
 }
 
@@ -200,6 +231,14 @@ async function handleRefundProcessed(supabase: ReturnType<typeof createClient>, 
       p_body: "Your contribution refund has been processed. Funds will return to your account within 3–5 business days.",
       p_type: "refund_processed",
       p_pool_id: contrib.pool_id,
+    });
+
+    await sendEmail(supabase, {
+      userId: contrib.user_id,
+      type: "refund_processed",
+      subject: "Your Kyemp3 refund has been processed",
+      title: "Refund processed",
+      body: "Your contribution refund has been processed. The money will return to your payment method within 3–5 business days.",
     });
   }
 }

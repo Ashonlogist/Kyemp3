@@ -7,7 +7,7 @@ import {
   FileText, MessageSquare, Trash2, UserPlus, UserMinus, Mail, Search, Star
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { processDeadlines } from '@/lib/api'
+import { processDeadlines, sendNotificationEmail, siteUrl } from '@/lib/api'
 import type { Pool, DisputeFlag, PoolContribution, VerificationRequest, Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -126,6 +126,25 @@ export default function AdminDashboard() {
               type: 'role_change',
             },
       )
+      if (makeAdmin) {
+        void sendNotificationEmail({
+          userId: target.id,
+          type: 'role_change',
+          subject: "You're now an admin on Kyemp3",
+          title: "You're now an admin",
+          body: `${profile?.display_name ?? 'An admin'} promoted you to administrator on Kyemp3. You now have full platform control and an admin badge on your profile.`,
+          action: { label: 'Open Kyemp3', url: siteUrl() },
+        })
+      } else {
+        void sendNotificationEmail({
+          userId: target.id,
+          type: 'role_change',
+          subject: 'Admin access removed on Kyemp3',
+          title: 'Admin access removed',
+          body: `Your administrator access on Kyemp3 was removed by ${profile?.display_name ?? 'an admin'}.`,
+          action: { label: 'Open Kyemp3', url: siteUrl() },
+        })
+      }
       toast.success(`${target.display_name ?? 'User'} is now ${makeAdmin ? 'an admin' : 'a member'}`)
       fetchUsers()
     } catch (err: unknown) {
@@ -158,6 +177,29 @@ export default function AdminDashboard() {
               title: `You're now ${TIER_LABELS[level]} on Kyemp3`,
               body: `${profile?.display_name ?? 'An admin'} approved your verification at the ${level} tier. Your badge now shows on your profile and across the platform.`,
               type: 'verification_tier',
+            },
+      )
+      void sendNotificationEmail(
+        level === 'none'
+          ? {
+              userId: target.id,
+              type: 'verification_tier',
+              subject: 'Your Kyemp3 verification badge was removed',
+              title: 'Verification removed',
+              body: `Your Kyemp3 verification badge was removed by ${profile?.display_name ?? 'an admin'}. You can request verification again from your account settings.`,
+              action: { label: 'Open Kyemp3', url: siteUrl() },
+            }
+          : {
+              userId: target.id,
+              type: 'verification_tier',
+              subject: `You're now ${TIER_LABELS[level]} on Kyemp3`,
+              title: `You're now ${TIER_LABELS[level]} on Kyemp3`,
+              body: `${profile?.display_name ?? 'An admin'} verified your account at the ${level} tier. Your badge now shows next to your name across the platform.`,
+              rows: [
+                { label: 'Verification tier', value: TIER_LABELS[level] },
+                { label: 'Level', value: level === 'gray' ? '1 (Top)' : level === 'green' ? '2' : '3' },
+              ],
+              action: { label: 'View your profile', url: siteUrl(`/profile/${target.id}`) },
             },
       )
       toast.success(`${target.display_name ?? 'User'} set to ${level === 'none' ? 'unverified' : `verified (${level})`}`)
@@ -364,9 +406,40 @@ export default function AdminDashboard() {
           body: `${profile?.display_name ?? 'An admin'} approved your KYC verification at the blue tier. Your badge now shows on your profile and across the platform.`,
           type: 'verification_tier',
         })
+        void sendNotificationEmail({
+          userId: req.user_id,
+          type: 'verification_tier',
+          subject: "You're now Verified (Blue) on Kyemp3",
+          title: "You're now Verified (Blue) on Kyemp3",
+          body: `${profile?.display_name ?? 'An admin'} approved your KYC verification. Your badge now shows next to your name across the platform.`,
+          rows: [
+            { label: 'Verification tier', value: 'Verified (Blue)' },
+            { label: 'Level', value: '3' },
+          ],
+          action: { label: 'View your profile', url: siteUrl('/profile') },
+        })
       }
       toast.success('Verification approved — user is now verified')
     } else {
+      if (reqId) {
+        const req = verificationRequests.find(r => r.id === reqId)
+        if (req) {
+          await supabase.from('notifications').insert({
+            user_id: req.user_id,
+            title: 'Verification rejected',
+            body: `Your KYC verification was rejected${notes ? `: ${notes}` : ''}. You can resubmit from your account settings.`,
+            type: 'verification_rejected',
+          })
+          void sendNotificationEmail({
+            userId: req.user_id,
+            type: 'verification_rejected',
+            subject: 'Your Kyemp3 verification was rejected',
+            title: 'Verification rejected',
+            body: `Your KYC verification was rejected${notes ? `: ${notes}` : ' by an admin'}. You can resubmit your documents from your account settings.`,
+            action: { label: 'Open Kyemp3', url: siteUrl() },
+          })
+        }
+      }
       toast.success('Verification rejected')
     }
     fetchVerifications()
