@@ -104,7 +104,7 @@ export default function NotificationBell() {
       </Button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 max-h-[420px] rounded-xl border bg-card shadow-lg z-50 flex flex-col overflow-hidden">
+        <div className="fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-xl border bg-card shadow-lg flex flex-col overflow-hidden sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <span className="font-semibold text-sm">Notifications</span>
             {unreadCount > 0 && (
