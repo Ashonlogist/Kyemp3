@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import NotificationBell from '@/components/NotificationBell'
 import SearchBar, { openSearch } from '@/components/SearchBar'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import { cn } from '@/lib/utils'
 
 export default function Navbar() {
@@ -109,7 +110,13 @@ export default function Navbar() {
               {menuOpen && (
                 <div className="absolute right-4 top-16 z-50 w-56 rounded-2xl glass border border-border/60 shadow-2xl shadow-black/10 overflow-hidden animate-scale-in">
                   <div className="px-4 py-3 border-b border-border/50">
-                    <p className="font-bold text-sm truncate">{profile.display_name}</p>
+                    <p className="font-bold text-sm">
+                      <DisplayName
+                        name={profile.display_name}
+                        level={profile.verification_level}
+                        isVerified={profile.is_verified}
+                      />
+                    </p>
                     <p className="text-xs text-muted-foreground truncate">{profile.phone}</p>
                   </div>
                   <MenuItem onClick={() => navigate('/profile')} icon={<Settings className="size-4" />} label="Account Settings" />

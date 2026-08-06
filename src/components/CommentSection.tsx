@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import { timeAgo } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import type { Comment, Profile } from '@/types'
@@ -129,7 +130,11 @@ export default function CommentSection({
                   onClick={() => navigate(`/profile/${c.user_id}`)}
                   className="text-sm font-semibold hover:underline truncate"
                 >
-                  {c.user?.display_name ?? 'Unknown'}
+                  <DisplayName
+                    name={c.user?.display_name}
+                    level={c.user?.verification_level}
+                    isVerified={c.user?.is_verified}
+                  />
                 </button>
                 <span className="text-[11px] text-muted-foreground shrink-0">{timeAgo(c.created_at)}</span>
               </div>

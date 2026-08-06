@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import FollowListDialog from '@/components/FollowListDialog'
 
 const VERIFIED_BADGE: Record<Exclude<VerificationLevel, 'none'> | 'none', { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
@@ -193,7 +194,14 @@ export default function ProfilePage() {
               </button>
             </div>
             <div className="min-w-0">
-              <h1 className="text-xl font-black text-white truncate">{profile.display_name}</h1>
+              <h1 className="text-xl font-black text-white">
+                <DisplayName
+                  name={profile.display_name}
+                  level={profile.verification_level}
+                  isVerified={profile.is_verified}
+                  badgeClassName="size-[1.3em]"
+                />
+              </h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {profile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
                 {profile.is_verified && (

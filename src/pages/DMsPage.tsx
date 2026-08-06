@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom'
 import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import type { DM, Profile } from '@/types'
 
 interface Contact {
@@ -230,8 +231,12 @@ export default function DMsPage() {
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-sm truncate">
-                            {contact.profile.display_name ?? 'Unknown'}
+                          <span className="font-semibold text-sm">
+                            <DisplayName
+                              name={contact.profile.display_name}
+                              level={contact.profile.verification_level}
+                              isVerified={contact.profile.is_verified}
+                            />
                           </span>
                           {isUnread && <span className="size-2 rounded-full bg-primary shrink-0" />}
                         </div>
@@ -267,7 +272,13 @@ export default function DMsPage() {
                     is_verified={selectedContact?.profile.is_verified}
                     className="size-8"
                   />
-                  <span className="font-semibold text-sm">{otherName}</span>
+                  <span className="font-semibold text-sm">
+                    <DisplayName
+                      name={otherName}
+                      level={selectedContact?.profile.verification_level}
+                      isVerified={selectedContact?.profile.is_verified}
+                    />
+                  </span>
                 </div>
                 <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 chat-wallpaper">
                   {threadDms.length === 0 ? (

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import FollowButton from '@/components/FollowButton'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import FollowListDialog from '@/components/FollowListDialog'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
@@ -91,7 +92,14 @@ export default function PublicProfilePage() {
               />
             </div>
             <div className="min-w-0">
-              <h1 className="text-2xl font-black text-white truncate">{targetProfile.display_name}</h1>
+              <h1 className="text-2xl font-black text-white">
+                <DisplayName
+                  name={targetProfile.display_name}
+                  level={targetProfile.verification_level}
+                  isVerified={targetProfile.is_verified}
+                  badgeClassName="size-[1.3em]"
+                />
+              </h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {targetProfile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
                 {targetProfile.is_verified && (

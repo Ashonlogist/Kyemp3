@@ -9,6 +9,7 @@ import { Send, MessageSquare, X } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import type { Message, Profile } from '@/types'
+import { DisplayName } from '@/components/VerifiedBadge'
 
 interface Props {
   poolId: string
@@ -54,7 +55,7 @@ export default function PoolChatRoom({ poolId, onClose }: Props) {
 
       const { data: msgs } = await supabase
         .from('messages')
-        .select('*, sender:profiles!sender_id(id, display_name, avatar_url)')
+        .select('*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified)')
         .eq('chat_room_id', roomId)
         .order('created_at', { ascending: true })
         .limit(200)
@@ -145,7 +146,11 @@ export default function PoolChatRoom({ poolId, onClose }: Props) {
               }`}>
                 {msg.sender_id !== profile.id && (
                   <span className="text-[10px] font-semibold block mb-0.5 opacity-70">
-                    {(msg.sender as Profile)?.display_name ?? 'Member'}
+                    <DisplayName
+                      name={(msg.sender as Profile)?.display_name}
+                      level={(msg.sender as Profile)?.verification_level}
+                      isVerified={(msg.sender as Profile)?.is_verified}
+                    />
                   </span>
                 )}
                 {msg.content}

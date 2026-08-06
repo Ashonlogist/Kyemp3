@@ -25,6 +25,7 @@ import { toast } from 'sonner'
 import { format } from 'date-fns'
 import type { VerificationLevel } from '@/types'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 
 interface LedgerRow {
   pool_id: string
@@ -844,7 +845,13 @@ export default function AdminDashboard() {
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm">{u.display_name ?? 'Unknown'}</span>
+                          <span className="font-semibold text-sm">
+                            <DisplayName
+                              name={u.display_name}
+                              level={u.verification_level}
+                              isVerified={u.is_verified}
+                            />
+                          </span>
                           <Badge variant={u.role === 'admin' ? 'destructive' : 'secondary'} className="text-[10px]">
                             {u.role}
                           </Badge>

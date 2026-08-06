@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { formatCount, timeAgo } from '@/lib/utils'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import CommentSection from '@/components/CommentSection'
 import type { PollVote, Post, Profile } from '@/types'
 
@@ -106,7 +107,11 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
               onClick={() => navigate(`/profile/${post.user_id}`)}
               className="font-semibold text-[15px] hover:underline"
             >
-              {author?.display_name ?? 'Unknown'}
+              <DisplayName
+                name={author?.display_name}
+                level={author?.verification_level}
+                isVerified={author?.is_verified}
+              />
             </button>
             <span className="text-xs text-muted-foreground">{timeAgo(post.created_at)}</span>
             {canDelete && (

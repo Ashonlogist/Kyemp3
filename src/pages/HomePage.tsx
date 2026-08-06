@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import ComposePost from '@/components/ComposePost'
 import PostCard from '@/components/PostCard'
 import FollowButton from '@/components/FollowButton'
@@ -236,8 +237,12 @@ export default function HomePage() {
                       />
                     </Link>
                     <div className="flex-1 min-w-0">
-                      <Link to={`/profile/${p.id}`} className="text-sm font-semibold hover:underline block truncate">
-                        {p.display_name ?? 'Unknown'}
+                      <Link to={`/profile/${p.id}`} className="text-sm font-semibold hover:underline block">
+                        <DisplayName
+                          name={p.display_name}
+                          level={p.verification_level}
+                          isVerified={p.is_verified}
+                        />
                       </Link>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="flex items-center gap-0.5">

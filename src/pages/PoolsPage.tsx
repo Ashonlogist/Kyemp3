@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { DisplayName } from '@/components/VerifiedBadge'
 import FollowButton from '@/components/FollowButton'
 import LikeButton from '@/components/LikeButton'
 import { formatDistanceToNow, isPast } from 'date-fns'
@@ -71,7 +72,7 @@ export default function PoolsPage() {
   async function fetchPools() {
     let query = supabase
       .from('pools')
-      .select(`*, organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url)`)
+      .select(`*, organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url, verification_level, is_verified)`)
       .in('status', ['open', 'confirmed_purchasing', 'purchased', 'fulfilled'])
 
     if (typeFilter !== 'all') query = query.eq('pool_type', typeFilter)
@@ -367,7 +368,12 @@ export default function PoolsPage() {
                           <Users className="size-3 text-primary" />
                         </div>
                         <span className="text-xs text-muted-foreground">
-                          {pool.organizer?.display_name?.split(' ')[0] ?? 'Unknown'}
+                          <DisplayName
+                            name={pool.organizer?.display_name?.split(' ')[0]}
+                            level={pool.organizer?.verification_level}
+                            isVerified={pool.organizer?.is_verified}
+                            badgeClassName="size-[1.3em]"
+                          />
                         </span>
                         {(pool.organizer?.trust_score ?? 0) > 0 && (
                           <span className="flex items-center gap-0.5 text-xs text-amber-500 font-semibold">

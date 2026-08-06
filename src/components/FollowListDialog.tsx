@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import FollowButton from '@/components/FollowButton'
 
 interface FollowListDialogProps {
@@ -95,9 +96,13 @@ export default function FollowListDialog({
         <div className="flex-1 min-w-0">
           <button
             onClick={() => { onOpenChange(false); navigate(`/profile/${p.id}`) }}
-            className="font-semibold text-sm hover:underline block truncate"
+            className="font-semibold text-sm hover:underline block"
           >
-            {p.display_name ?? 'Unknown'}
+            <DisplayName
+              name={p.display_name}
+              level={p.verification_level}
+              isVerified={p.is_verified}
+            />
           </button>
           <p className="text-xs text-muted-foreground truncate">{p.followers_count ?? 0} followers</p>
         </div>

@@ -22,6 +22,7 @@ import PoolChatRoom from '@/components/PoolChatRoom'
 import FollowButton from '@/components/FollowButton'
 import LikeButton from '@/components/LikeButton'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import CommentSection from '@/components/CommentSection'
 import { formatDistanceToNow, format, isPast } from 'date-fns'
 import { toast } from 'sonner'
@@ -531,7 +532,13 @@ export default function PoolDetailPage() {
                 className="size-10"
               />
               <div className="flex-1 min-w-0">
-                <div className="font-semibold text-sm">{pool.organizer.display_name}</div>
+                <div className="font-semibold text-sm">
+                  <DisplayName
+                    name={pool.organizer.display_name}
+                    level={pool.organizer.verification_level}
+                    isVerified={pool.organizer.is_verified}
+                  />
+                </div>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                   <Star className="size-3 text-accent-foreground" />
                   <span>Trust score: {pool.organizer.trust_score?.toFixed(1) ?? 'New'}</span>

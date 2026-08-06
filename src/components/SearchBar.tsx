@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import UserAvatar from '@/components/UserAvatar'
+import { DisplayName } from '@/components/VerifiedBadge'
 import type { VerificationLevel } from '@/types'
 
 export function openSearch() {
@@ -194,7 +195,11 @@ export default function SearchBar() {
                         />
                         <div className="flex-1 min-w-0">
                           <span className="text-sm font-semibold flex items-center gap-1">
-                            <span className="truncate">{p.display_name ?? 'Unknown'}</span>
+                            <DisplayName
+                              name={p.display_name}
+                              level={p.verification_level}
+                              isVerified={p.is_verified}
+                            />
                           </span>
                           <span className="text-xs text-muted-foreground flex items-center gap-2">
                             <span className="flex items-center gap-0.5">
@@ -321,7 +326,11 @@ export default function SearchBar() {
                           />
                           <div className="flex-1 min-w-0">
                             <span className="font-semibold text-[15px] flex items-center gap-1.5">
-                              <span className="truncate">{p.display_name ?? 'Unknown'}</span>
+                              <DisplayName
+                                name={p.display_name}
+                                level={p.verification_level}
+                                isVerified={p.is_verified}
+                              />
                             </span>
                             {p.bio && <p className="text-sm text-muted-foreground truncate">{p.bio}</p>}
                             <span className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
