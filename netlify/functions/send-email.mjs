@@ -12,6 +12,22 @@ const SENDER = process.env.EMAIL_FROM ?? 'Kyemp3 <no-reply@ashonlogist.website>'
 
 let jwksCache = null
 
+function encodeDerInt(buf) {
+  let i = 0
+  while (i < buf.length - 1 && buf[i] === 0) i++
+  const b = buf.subarray(i)
+  if (b[0] & 0x80) return Buffer.concat([Buffer.from([0x02, b.length + 1, 0x00]), b])
+  return Buffer.concat([Buffer.from([0x02, b.length]), b])
+}
+
+function rawEcdsaSigToDer(sig) {
+  const half = sig.length / 2
+  const r = encodeDerInt(sig.subarray(0, half))
+  const s = encodeDerInt(sig.subarray(half))
+  const body = Buffer.concat([r, s])
+  return Buffer.concat([Buffer.from([0x30, body.length]), body])
+}
+
 async function verifyToken(token) {
   const [h, p, sig] = token.split('.')
   if (!h || !p || !sig) return { error: 'Malformed token' }
@@ -44,7 +60,8 @@ async function verifyToken(token) {
     const key = jwksCache.find(k => k.kid === header.kid)
     if (!key) return { error: `No JWKS key for kid ${header.kid}` }
     const publicKey = crypto.createPublicKey({ key, format: 'jwk' })
-    const valid = crypto.verify('sha256', Buffer.from(`${h}.${p}`), publicKey, Buffer.from(sig, 'base64url'))
+    const derSig = rawEcdsaSigToDer(Buffer.from(sig, 'base64url'))
+    const valid = crypto.verify('sha256', Buffer.from(`${h}.${p}`), publicKey, derSig)
     return valid ? { payload } : { error: 'JWKS signature verification failed' }
   } catch (e) {
     return { error: `JWKS verify error: ${e instanceof Error ? e.message : e}` }
