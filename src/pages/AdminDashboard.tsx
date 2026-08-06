@@ -48,6 +48,13 @@ const TIER_BADGE: Record<VerificationLevel, { label: string; variant: 'default' 
   gray: { label: 'Top Verified', variant: 'destructive' },
 }
 
+const TIER_LABELS: Record<VerificationLevel, string> = {
+  none: 'Unverified',
+  blue: 'Verified (Blue)',
+  green: 'Verified (Green)',
+  gray: 'Top Verified (Gray)',
+}
+
 const FULFILLMENT_OPTIONS = [
   { value: 'ready_pickup', label: 'Ready for Pickup', icon: MapPin },
   { value: 'out_for_delivery', label: 'Out for Delivery', icon: Truck },
@@ -104,6 +111,21 @@ export default function AdminDashboard() {
         .update({ role: makeAdmin ? 'admin' : 'member' })
         .eq('id', target.id)
       if (error) throw error
+      await supabase.from('notifications').insert(
+        makeAdmin
+          ? {
+              user_id: target.id,
+              title: "You're now an admin",
+              body: `${profile?.display_name ?? 'An admin'} promoted you to administrator on Kyemp3. You now have full platform control and a badge on your profile.`,
+              type: 'role_change',
+            }
+          : {
+              user_id: target.id,
+              title: 'Admin access removed',
+              body: `Your administrator access on Kyemp3 was removed by ${profile?.display_name ?? 'an admin'}.`,
+              type: 'role_change',
+            },
+      )
       toast.success(`${target.display_name ?? 'User'} is now ${makeAdmin ? 'an admin' : 'a member'}`)
       fetchUsers()
     } catch (err: unknown) {
@@ -123,6 +145,21 @@ export default function AdminDashboard() {
         .update(updates)
         .eq('id', target.id)
       if (error) throw error
+      await supabase.from('notifications').insert(
+        level === 'none'
+          ? {
+              user_id: target.id,
+              title: 'Verification removed',
+              body: `Your Kyemp3 verification badge was removed by ${profile?.display_name ?? 'an admin'}.`,
+              type: 'verification_tier',
+            }
+          : {
+              user_id: target.id,
+              title: `You're now ${TIER_LABELS[level]} on Kyemp3`,
+              body: `${profile?.display_name ?? 'An admin'} approved your verification at the ${level} tier. Your badge now shows on your profile and across the platform.`,
+              type: 'verification_tier',
+            },
+      )
       toast.success(`${target.display_name ?? 'User'} set to ${level === 'none' ? 'unverified' : `verified (${level})`}`)
       fetchUsers()
     } catch (err: unknown) {
@@ -321,6 +358,12 @@ export default function AdminDashboard() {
           kyc_status: 'verified',
           verification_level: 'blue',
         }).eq('id', req.user_id)
+        await supabase.from('notifications').insert({
+          user_id: req.user_id,
+          title: "You're now Verified (Blue) on Kyemp3",
+          body: `${profile?.display_name ?? 'An admin'} approved your KYC verification at the blue tier. Your badge now shows on your profile and across the platform.`,
+          type: 'verification_tier',
+        })
       }
       toast.success('Verification approved — user is now verified')
     } else {

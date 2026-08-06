@@ -21,6 +21,8 @@ const TYPE_COLORS: Record<string, string> = {
   dm: 'bg-accent/10 text-accent-foreground',
   verification_approved: 'bg-success/10 text-success',
   verification_rejected: 'bg-destructive/10 text-destructive',
+  role_change: 'bg-accent/10 text-accent-foreground',
+  verification_tier: 'bg-success/10 text-success',
 }
 
 export default function NotificationBell() {
