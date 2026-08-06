@@ -127,6 +127,12 @@ export default function Navbar() {
                   <MenuItem onClick={() => navigate('/profile')} icon={<Settings className="size-4" />} label="Account Settings" />
                   <MenuItem onClick={() => navigate('/verify')} icon={<ShieldCheck className="size-4" />} label="Verification" />
                   <MenuItem onClick={() => navigate('/pools/new')} icon={<Plus className="size-4" />} label="Create Pool" />
+                  {(profile.role === 'staff' || profile.role === 'admin') && (
+                    <MenuItem onClick={() => navigate('/staff')} icon={<Package className="size-4" />} label="Fulfillment" />
+                  )}
+                  {profile.role === 'admin' && (
+                    <MenuItem onClick={() => navigate('/admin')} icon={<ShieldCheck className="size-4" />} label="Admin" />
+                  )}
                   <MenuItem onClick={() => navigate('/messages')} icon={<MessageCircle className="size-4" />} label="Messages" />
                   <MenuItem
                     onClick={async () => { setMenuOpen(false); await signOut(); navigate('/pools') }}

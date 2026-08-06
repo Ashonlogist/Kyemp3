@@ -2,10 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Clock, Users, Star, Package, Stethoscope, BarChart3,
-  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2
+  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2, ShoppingBag
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { fulfillmentAction } from '@/lib/api'
+import { fulfillmentAction, poolStatusAction } from '@/lib/api'
 import type { Pool, PoolContribution } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -183,6 +183,9 @@ export default function PoolDetailPage() {
   const [activeContributionCount, setActiveContributionCount] = useState(0)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [closeOpen, setCloseOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [markingPurchased, setMarkingPurchased] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -256,6 +259,35 @@ export default function PoolDetailPage() {
     } finally {
       setDeleting(false)
       setDeleteOpen(false)
+    }
+  }
+
+  async function closePoolNow() {
+    if (!pool) return
+    setClosing(true)
+    try {
+      await poolStatusAction({ action: 'close', pool_id: pool.id })
+      toast.success('Pool closed — purchase starting!')
+      setCloseOpen(false)
+      await fetchPool()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to close pool')
+    } finally {
+      setClosing(false)
+    }
+  }
+
+  async function markPurchasedNow() {
+    if (!pool) return
+    setMarkingPurchased(true)
+    try {
+      await poolStatusAction({ action: 'mark_purchased', pool_id: pool.id })
+      toast.success('Pool marked as purchased — fulfillment starts now')
+      await fetchPool()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to mark purchased')
+    } finally {
+      setMarkingPurchased(false)
     }
   }
 
@@ -391,6 +423,27 @@ export default function PoolDetailPage() {
             <Clock className="size-3" />
             Deadline: {format(new Date(pool.deadline), 'PPP p')}
           </div>
+
+          {(isOrganizer || isAdmin) && pool.status === 'open' && (
+            <div className="border-t pt-3">
+              {prog.pct >= 100 ? (
+                <div className="flex items-center justify-between gap-3 flex-wrap bg-success/10 border border-success/20 rounded-lg p-3">
+                  <div className="text-sm text-success">
+                    <strong>Target met!</strong> You can close this pool now and start the purchase.
+                  </div>
+                  <Button size="sm" variant="success" disabled={closing} onClick={() => setCloseOpen(true)}>
+                    <ShoppingBag className="size-4" />
+                    Close Pool Now
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  You'll be able to close this pool once it reaches its target (
+                  {prog.filled.toLocaleString()} of {prog.total.toLocaleString()}).
+                </p>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -664,6 +717,30 @@ export default function PoolDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
 
+      <AlertDialog open={closeOpen} onOpenChange={setCloseOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <ShoppingBag className="size-5 text-primary" />Close this pool now?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-semibold text-foreground">{pool.title}</span> has met its target. Closing it
+              ends the opt-in phase — no new members can join — and starts the purchase. You can't undo this.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={closing}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={closePoolNow}
+              disabled={closing}
+              className="bg-success hover:bg-success/90"
+            >
+              {closing ? 'Closing…' : 'Close Pool & Start Purchase'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <div className="sticky bottom-4 space-y-2">
         {canJoin && (
           <Button size="lg" className="w-full shadow-lg" asChild>
@@ -693,6 +770,19 @@ export default function PoolDetailPage() {
         {pool.status === 'failed_refunded' && (
           <div className="bg-destructive/10 border border-destructive/20 rounded-xl p-3 text-sm text-center text-destructive">
             This pool didn't fill — all contributions have been refunded.
+          </div>
+        )}
+        {pool.status === 'confirmed_purchasing' && (
+          <div className="bg-accent/10 border border-accent/20 rounded-xl p-3 text-sm text-center text-accent-foreground">
+            <ShoppingBag className="inline size-4 mr-1" />
+            This pool is closed — the purchase is being arranged. Fulfilment updates will appear here.
+            {(isOrganizer || isAdmin) && (
+              <div className="mt-2">
+                <Button size="sm" variant="success" disabled={markingPurchased} onClick={markPurchasedNow}>
+                  {markingPurchased ? 'Marking…' : 'Mark as Purchased'}
+                </Button>
+              </div>
+            )}
           </div>
         )}
         {profile && pool.status === 'open' && (

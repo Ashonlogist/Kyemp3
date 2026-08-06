@@ -332,6 +332,17 @@ export default function AdminDashboard() {
     fetchAll()
   }
 
+  async function closePool(poolId: string) {
+    if (!window.confirm('Close this pool now? This ends the opt-in phase and starts the purchase. This cannot be undone.')) return
+    try {
+      await poolStatusAction({ action: 'close', pool_id: poolId })
+      toast.success('Pool closed — purchase starting')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to close pool')
+    }
+    fetchAll()
+  }
+
   async function markFulfilled(poolId: string) {
     try {
       await poolStatusAction({ action: 'mark_fulfilled', pool_id: poolId })
@@ -586,6 +597,11 @@ export default function AdminDashboard() {
                   </span>
                 </div>
                 <div className="flex gap-2 flex-wrap">
+                  {pool.status === 'open' && (
+                    <Button size="sm" variant="success" onClick={() => closePool(pool.id)}>
+                      <ShoppingBag className="size-4" />Close Pool
+                    </Button>
+                  )}
                   {pool.status === 'confirmed_purchasing' && (
                     <Button size="sm" variant="success" onClick={() => markPurchased(pool.id)}>
                       <ShoppingBag className="size-4" />Mark Purchased

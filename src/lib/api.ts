@@ -53,7 +53,7 @@ export async function checkPayment(reference: string) {
 }
 
 export async function poolStatusAction(params: {
-  action: 'approve' | 'cancel' | 'mark_purchased' | 'mark_fulfilled' | 'fail'
+  action: 'approve' | 'close' | 'cancel' | 'mark_purchased' | 'mark_fulfilled' | 'fail'
   pool_id: string
   reason?: string
 }) {

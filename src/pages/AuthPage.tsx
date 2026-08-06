@@ -109,8 +109,21 @@ export default function AuthPage() {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) throw error
       await refreshProfile()
+
+      const { data: { session } } = await supabase.auth.getSession()
+      const uid = session?.user?.id
+      let role: string | null = null
+      if (uid) {
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', uid)
+          .maybeSingle()
+        role = (prof as { role?: string } | null)?.role ?? null
+      }
+
       toast.success('Welcome back!')
-      navigate('/')
+      navigate(role === 'staff' ? '/staff' : role === 'admin' ? '/admin' : '/')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Sign in failed'
       toast.error(msg.includes('Invalid login') ? 'Wrong phone number/email or password' : msg)

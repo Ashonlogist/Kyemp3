@@ -56,7 +56,7 @@ export default function StaffDashboard() {
     const { data } = await supabase
       .from('pools')
       .select('*, organizer:profiles!organizer_id(display_name)')
-      .in('status', ['purchased', 'fulfilled'])
+      .in('status', ['confirmed_purchasing', 'purchased', 'fulfilled'])
       .order('deadline', { ascending: false })
     setPools((data ?? []) as unknown as Pool[])
     setLoading(false)
@@ -137,6 +137,21 @@ export default function StaffDashboard() {
                   <Badge variant={pool.status === 'fulfilled' ? 'success' : 'accent'} className="text-xs capitalize">
                     {pool.status.replace(/_/g, ' ')}
                   </Badge>
+                  {pool.status === 'confirmed_purchasing' && (
+                    <span className="text-xs text-muted-foreground">
+                      Closed — awaiting admin to mark as purchased.
+                    </span>
+                  )}
+                  {pool.status === 'purchased' && (
+                    <span className="text-xs text-muted-foreground">
+                      Purchase done — manage each member's pickup or delivery below.
+                    </span>
+                  )}
+                  {pool.status === 'fulfilled' && (
+                    <span className="text-xs text-muted-foreground">
+                      All items distributed.
+                    </span>
+                  )}
                 </div>
               </div>
               <Button

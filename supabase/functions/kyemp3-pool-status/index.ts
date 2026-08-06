@@ -8,16 +8,27 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-// The only legal pool transitions. Every change goes through this function
-// (admin-initiated); webhook/cron transitions (lock, fail) are guarded in their
-// own functions but all of them are recorded by the pool_status_history trigger.
+// The only legal pool transitions. Every change goes through this function;
+// webhook/cron transitions (lock, fail) are guarded in their own functions but
+// all of them are recorded by the pool_status_history trigger.
 const TRANSITIONS: Record<string, { from: string[]; to: string }> = {
   approve: { from: ["pending_approval"], to: "open" },
+  close: { from: ["open"], to: "confirmed_purchasing" },
   cancel: { from: ["pending_approval", "open"], to: "cancelled" },
   mark_purchased: { from: ["confirmed_purchasing"], to: "purchased" },
   mark_fulfilled: { from: ["purchased"], to: "fulfilled" },
   fail: { from: ["open"], to: "failed_refunded" },
 };
+
+function targetMet(pool: Record<string, unknown>, stats: Record<string, unknown> | null): boolean {
+  if (pool.pool_type === "product") {
+    return (stats?.contribution_count ?? 0) >= (pool.moq_units ?? Infinity);
+  }
+  if (pool.pool_type === "service") {
+    return (stats?.participant_count ?? 0) >= (pool.required_participants ?? Infinity);
+  }
+  return (stats?.total_raised ?? 0) >= (pool.total_amount_needed ?? Infinity);
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -30,7 +41,7 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Admin only
+    // Admin only (organizers may additionally close their own pool)
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) throw new Error("Unauthorized");
     const token = authHeader.replace("Bearer ", "");
@@ -41,7 +52,6 @@ Deno.serve(async (req: Request) => {
       .select("role")
       .eq("id", user.id)
       .maybeSingle();
-    if (profile?.role !== "admin") throw new Error("Admin only");
 
     const { action, pool_id, reason } = await req.json();
     if (!action || !pool_id) throw new Error("action and pool_id are required");
@@ -50,18 +60,41 @@ Deno.serve(async (req: Request) => {
 
     const { data: pool } = await supabase
       .from("pools")
-      .select("id, title, status, organizer_id, pool_type, purchased_at, fulfilled_at")
+      .select("id, title, status, organizer_id, pool_type, moq_units, required_participants, total_amount_needed")
       .eq("id", pool_id)
       .maybeSingle();
     if (!pool) throw new Error("Pool not found");
+
+    if (action === "close" || action === "mark_purchased") {
+      if (profile?.role !== "admin" && pool.organizer_id !== user.id) {
+        throw new Error("Organizer or admin only");
+      }
+    } else if (profile?.role !== "admin") {
+      throw new Error("Admin only");
+    }
+
     if (!transition.from.includes(pool.status)) {
       throw new Error(
         `Invalid transition: cannot move pool from '${pool.status}' to '${transition.to}'`
       );
     }
 
+    // Closing ends the opt-in phase and starts the purchase — only allowed once
+    // the pool has actually met its target (MOQ / participants / amount).
+    if (action === "close") {
+      const { data: stats } = await supabase
+        .from("pool_stats")
+        .select("contribution_count, participant_count, total_raised")
+        .eq("pool_id", pool_id)
+        .maybeSingle();
+      if (!targetMet(pool as Record<string, unknown>, stats as Record<string, unknown> | null)) {
+        throw new Error("Pool hasn't reached its target yet. It must fill before it can be closed.");
+      }
+    }
+
     const now = new Date().toISOString();
     const patch: Record<string, unknown> = { status: transition.to };
+    if (transition.to === "confirmed_purchasing") patch.confirmed_at = now;
     if (transition.to === "purchased") patch.purchased_at = now;
     if (transition.to === "fulfilled") patch.fulfilled_at = now;
 
@@ -132,6 +165,32 @@ Deno.serve(async (req: Request) => {
           p_body: `"${pool.title}" was cancelled. No funds were charged.`,
           p_type: "pool_cancelled",
           p_pool_id: pool_id,
+        });
+      }
+    }
+
+    if (action === "close") {
+      await supabase.rpc("create_notification", {
+        p_user_id: pool.organizer_id,
+        p_title: "Pool closed",
+        p_body: `"${pool.title}" reached its target and has been closed. The purchase is starting.`,
+        p_type: "pool_closed",
+        p_pool_id: pool_id,
+      });
+      for (const uid of members) {
+        await supabase.rpc("create_notification", {
+          p_user_id: uid,
+          p_title: "Pool closed",
+          p_body: `"${pool.title}" reached its target and has been closed. The purchase is starting.`,
+          p_type: "pool_closed",
+          p_pool_id: pool_id,
+        });
+        await sendEmail(supabase, {
+          userId: uid,
+          type: "pool_closed",
+          subject: `"${pool.title}" is closed — purchase starting`,
+          title: "Pool closed — purchase starting",
+          body: `"${pool.title}" reached its target and the group purchase is starting. You'll get your item via your chosen fulfilment method.`,
         });
       }
     }
