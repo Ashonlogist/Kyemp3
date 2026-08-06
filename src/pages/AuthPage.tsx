@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Mail, ArrowRight, Eye, EyeOff, User, Sparkles, ShieldCheck, TrendingUp, Users, Phone, MessageCircle, CheckCircle } from 'lucide-react'
+import { Mail, ArrowRight, Eye, EyeOff, User, Sparkles, ShieldCheck, TrendingUp, Users, Phone } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 
-type AuthMode = 'phone' | 'otp' | 'signup' | 'signin' | 'phone-signin'
+type AuthMode = 'signin' | 'signup'
 
 const TRUST_BADGES = [
   { icon: ShieldCheck, text: 'Escrow protected payments' },
@@ -19,93 +19,31 @@ const TRUST_BADGES = [
 export default function AuthPage() {
   const navigate = useNavigate()
   const { refreshProfile } = useAuth()
-  const [mode, setMode] = useState<AuthMode>('phone')
+  const [mode, setMode] = useState<AuthMode>('signup')
   const [phone, setPhone] = useState('')
-  const [otp, setOtp] = useState('')
-  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [email, setEmail] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [otpSent, setOtpSent] = useState(false)
-  const [otpTimer, setOtpTimer] = useState(0)
 
-  async function handleSendOTP() {
-    if (!phone.trim()) { toast.error('Enter your phone number'); return }
-    setLoading(true)
-    try {
-      const formattedPhone = '+233' + phone.replace(/\D/g, '').replace(/^0/, '')
-      await supabase.auth.signInWithOtp({
-        phone: formattedPhone,
-        options: { shouldCreateUser: true, channel: 'sms' },
-      })
-      setOtpSent(true)
-      setOtpTimer(60)
-      toast.success('OTP sent to your phone')
-      const interval = setInterval(() => {
-        setOtpTimer(prev => {
-          if (prev <= 1) { clearInterval(interval); return 0 }
-          return prev - 1
-        })
-      }, 1000)
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to send OTP'
-      toast.error(msg.toLowerCase().includes('sms') || msg.toLowerCase().includes('provider')
-        ? 'SMS is not enabled yet — try again shortly.'
-        : msg)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function handleVerifyOTP() {
-    if (!otp.trim()) { toast.error('Enter the OTP'); return }
-    setLoading(true)
-    try {
-      const formattedPhone = '+233' + phone.replace(/\D/g, '').replace(/^0/, '')
-      const { data, error } = await supabase.auth.verifyOtp({
-        phone: formattedPhone,
-        token: otp.trim(),
-        type: 'sms',
-      })
-      if (error) throw error
-
-      if (data.session) {
-        const { data: existing } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('id', data.session.user.id)
-          .maybeSingle()
-        if (existing) {
-          await refreshProfile()
-          toast.success('Welcome back!')
-          navigate('/')
-          return
-        }
-      }
-
-      setMode('signup')
-      toast.success('Phone verified! Complete your profile.')
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'OTP verification failed'
-      toast.error(msg)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const formattedPhone = '+233' + phone.replace(/\D/g, '').replace(/^0/, '')
 
   async function handleSignUp(e: React.FormEvent) {
     e.preventDefault()
     if (!displayName.trim()) { toast.error('Please enter your name'); return }
+    if (!phone.trim()) { toast.error('Please enter your phone number'); return }
     if (password.length < 8) { toast.error('Password must be at least 8 characters'); return }
     setLoading(true)
     try {
-      const formattedPhone = '+233' + phone.replace(/\D/g, '').replace(/^0/, '')
-      const { data, error } = await supabase.auth.updateUser({
+      const { data, error } = await supabase.auth.signUp({
+        phone: formattedPhone,
         password,
-        data: {
-          display_name: displayName.trim(),
-          email: email.trim() || undefined,
+        options: {
+          data: {
+            display_name: displayName.trim(),
+            email: email.trim() || undefined,
+          },
         },
       })
       if (error) throw error
@@ -117,7 +55,6 @@ export default function AuthPage() {
           email: email.trim() || null,
           phone: formattedPhone,
           role: 'member',
-          phone_verified: true,
         })
       }
 
@@ -134,9 +71,9 @@ export default function AuthPage() {
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault()
+    if (!phone.trim() || !password) { toast.error('Enter your phone number and password'); return }
     setLoading(true)
     try {
-      const formattedPhone = '+233' + phone.replace(/\D/g, '').replace(/^0/, '')
       const { error } = await supabase.auth.signInWithPassword({
         phone: formattedPhone,
         password,
@@ -238,14 +175,14 @@ export default function AuthPage() {
 
           {/* Mode indicator */}
           <div className="bg-muted rounded-2xl p-1 flex">
-            {(['phone', 'otp', 'signup', 'signin'] as const).map(m => {
+            {(['signup', 'signin'] as const).map(m => {
               const isActive = mode === m
-              const labels = { phone: 'Phone', otp: 'Verify', signup: 'Sign Up', signin: 'Sign In' }
+              const labels = { signup: 'Create Account', signin: 'Sign In' }
               return (
                 <button
                   key={m}
                   type="button"
-                  onClick={() => { setMode(m); setOtpSent(false); setOtp('') }}
+                  onClick={() => setMode(m)}
                   className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 cursor-pointer ${
                     isActive
                       ? 'bg-card text-foreground shadow-sm shadow-black/10'
@@ -258,131 +195,9 @@ export default function AuthPage() {
             })}
           </div>
 
-          {/* ── Phone Step ── */}
-          {mode === 'phone' && (
-            <form onSubmit={e => { e.preventDefault(); handleSendOTP() }} className="space-y-4">
-              <div className="space-y-1.5 animate-slide-up">
-                <Label htmlFor="phone" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Phone Number
-                </Label>
-                <div className="flex">
-                  <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-11 shrink-0">
-                    🇬🇭 +233
-                  </span>
-                  <Input
-                    id="phone"
-                    type="tel"
-                    placeholder="0244 000 000"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    className="rounded-l-none h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
-                    required
-                  />
-                </div>
-              </div>
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 shadow-xl shadow-primary/30 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-3"
-                disabled={loading}
-              >
-                {loading ? (
-                  <div className="flex items-center gap-2">
-                    <div className="size-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                    Sending OTP…
-                  </div>
-                ) : (
-                  <>
-                    <MessageCircle className="size-4" />
-                    Continue with Phone
-                    <ArrowRight className="size-4 ml-1" />
-                  </>
-                )}
-              </Button>
-
-              <p className="text-xs text-center text-muted-foreground">
-                We'll send a verification code via SMS
-              </p>
-            </form>
-          )}
-
-          {/* ── OTP Step ── */}
-          {mode === 'otp' && (
-            <form onSubmit={e => { e.preventDefault(); handleVerifyOTP() }} className="space-y-4">
-              <div className="text-center space-y-2">
-                <div className="size-12 mx-auto rounded-full bg-primary/10 flex items-center justify-center animate-pulse-glow">
-                  <MessageCircle className="size-6 text-primary" />
-                </div>
-                <h3 className="text-lg font-extrabold">Check your phone</h3>
-                <p className="text-sm text-muted-foreground">
-                  We sent a 6-digit code to <strong>+233 {phone}</strong>
-                </p>
-              </div>
-
-              <div className="space-y-1.5 animate-slide-up">
-                <Label htmlFor="otp" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider text-center block">
-                  Enter OTP
-                </Label>
-                <Input
-                  id="otp"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="000000"
-                  value={otp}
-                  onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="h-12 text-center text-2xl font-bold tracking-widest bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
-                  required
-                />
-              </div>
-
-              {otpTimer > 0 && (
-                <p className="text-xs text-center text-muted-foreground">
-                  Resend in {otpTimer}s
-                </p>
-              )}
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 shadow-xl shadow-primary/30 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base"
-                disabled={loading || otp.length < 6}
-              >
-                {loading ? (
-                  <div className="flex items-center gap-2">
-                    <div className="size-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                    Verifying…
-                  </div>
-                ) : (
-                  <>
-                    <CheckCircle className="size-4" />
-                    Verify & Continue
-                  </>
-                )}
-              </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full text-muted-foreground"
-                onClick={() => { setMode('phone'); setOtpSent(false); setOtp('') }}
-              >
-                Change phone number
-              </Button>
-            </form>
-          )}
-
-          {/* ── Sign Up Step ── */}
+          {/* ── Sign Up ── */}
           {mode === 'signup' && (
             <form onSubmit={handleSignUp} className="space-y-4">
-              <div className="text-center space-y-2">
-                <CheckCircle className="size-12 text-success mx-auto" />
-                <h3 className="text-lg font-extrabold">Phone Verified!</h3>
-                <p className="text-sm text-muted-foreground">Create your account to continue</p>
-              </div>
-
               <div className="space-y-1.5 animate-slide-up">
                 <Label htmlFor="name" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Your Name</Label>
                 <div className="relative">
@@ -400,6 +215,24 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5 animate-slide-up stagger-1">
+                <Label htmlFor="signup-phone" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Phone Number</Label>
+                <div className="flex">
+                  <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-11 shrink-0">
+                    🇬🇭 +233
+                  </span>
+                  <Input
+                    id="signup-phone"
+                    type="tel"
+                    placeholder="0244 000 000"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                    className="rounded-l-none h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 animate-slide-up stagger-2">
                 <Label htmlFor="signup-email" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Email (optional)</Label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -414,7 +247,7 @@ export default function AuthPage() {
                 </div>
               </div>
 
-              <div className="space-y-1.5 animate-slide-up stagger-2">
+              <div className="space-y-1.5 animate-slide-up stagger-3">
                 <Label htmlFor="signup-password" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Password</Label>
                 <div className="relative">
                   <Input
@@ -441,7 +274,7 @@ export default function AuthPage() {
               <Button
                 type="submit"
                 size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 shadow-xl shadow-primary/30 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-3"
+                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 shadow-xl shadow-primary/30 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-4"
                 disabled={loading}
               >
                 {loading ? (
@@ -460,7 +293,7 @@ export default function AuthPage() {
             </form>
           )}
 
-          {/* ── Sign In Step ── */}
+          {/* ── Sign In ── */}
           {mode === 'signin' && (
             <form onSubmit={handleSignIn} className="space-y-4">
               <div className="space-y-1.5 animate-slide-up">
@@ -518,7 +351,7 @@ export default function AuthPage() {
                   </div>
                 ) : (
                   <>
-                    <Sparkles className="size-4" />
+                    <Phone className="size-4" />
                     Sign In
                     <ArrowRight className="size-4 ml-1" />
                   </>

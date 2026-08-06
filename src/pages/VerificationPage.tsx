@@ -2,20 +2,17 @@ import React, { useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
   ShieldCheck, CheckCircle2, AlertCircle, ArrowLeft, ArrowRight,
-  Phone, IdCard, Camera, UploadCloud, X, Eye, Lock, BadgeCheck, Hourglass, FileWarning,
+  IdCard, Camera, UploadCloud, X, Eye, Lock, BadgeCheck, Hourglass, FileWarning,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
-type Step = 'phone' | 'docs' | 'review'
+type Step = 'docs' | 'review'
 
-const STEPS: { id: Step; label: string; icon: typeof Phone }[] = [
-  { id: 'phone', label: 'Phone', icon: Phone },
+const STEPS: { id: Step; label: string; icon: typeof IdCard }[] = [
   { id: 'docs', label: 'Documents', icon: IdCard },
   { id: 'review', label: 'Review', icon: BadgeCheck },
 ]
@@ -28,69 +25,12 @@ interface Upload {
 export default function VerificationPage() {
   const { profile, refreshProfile } = useAuth()
   const navigate = useNavigate()
-  const [step, setStep] = useState<Step>(profile?.phone_verified ? 'docs' : 'phone')
-  const [phone, setPhone] = useState('')
-  const [otp, setOtp] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
-  const [otpTimer, setOtpTimer] = useState(0)
-  const [loading, setLoading] = useState(false)
+  const [step, setStep] = useState<Step>('docs')
   const [submitting, setSubmitting] = useState(false)
   const [idUpload, setIdUpload] = useState<Upload | null>(null)
   const [selfieUpload, setSelfieUpload] = useState<Upload | null>(null)
   const idInputRef = useRef<HTMLInputElement>(null)
   const selfieInputRef = useRef<HTMLInputElement>(null)
-
-  const formattedPhone = '+233' + phone.replace(/\D/g, '').replace(/^0/, '')
-
-  function handlePhone(e: React.FormEvent) {
-    e.preventDefault()
-    sendOtp()
-  }
-
-  async function sendOtp() {
-    if (!phone.trim()) { toast.error('Enter your phone number'); return }
-    setLoading(true)
-    try {
-      await supabase.auth.signInWithOtp({
-        phone: formattedPhone,
-        options: { shouldCreateUser: true, channel: 'sms' },
-      })
-      setOtpSent(true)
-      setOtpTimer(60)
-      toast.success('OTP sent to your phone')
-      const interval = setInterval(() => {
-        setOtpTimer(prev => {
-          if (prev <= 1) { clearInterval(interval); return 0 }
-          return prev - 1
-        })
-      }, 1000)
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send OTP')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function verifyOtp() {
-    if (!otp.trim()) { toast.error('Enter the OTP'); return }
-    setLoading(true)
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        phone: formattedPhone,
-        token: otp.trim(),
-        type: 'sms',
-      })
-      if (error) throw error
-      await supabase.from('profiles').update({ phone_verified: true }).eq('id', profile!.id)
-      await refreshProfile()
-      toast.success('Phone number verified!')
-      setStep('docs')
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'OTP verification failed')
-    } finally {
-      setLoading(false)
-    }
-  }
 
   function pickUpload(e: React.ChangeEvent<HTMLInputElement>, setter: (u: Upload) => void) {
     const file = e.target.files?.[0]
@@ -214,7 +154,7 @@ export default function VerificationPage() {
       <div className="flex items-center gap-2">
         {STEPS.map((s, i) => {
           const current = s.id === step
-          const done = (step === 'docs' && s.id === 'phone') || (step === 'review' && i < STEPS.length - 1)
+          const done = step === 'review' && i < STEPS.length - 1
           return (
             <React.Fragment key={s.id}>
               {i > 0 && <div className={cn('h-0.5 flex-1 rounded-full', done ? 'bg-primary' : 'bg-border')} />}
@@ -232,83 +172,7 @@ export default function VerificationPage() {
         })}
       </div>
 
-      {/* ── Step 1: Phone ── */}
-      {step === 'phone' && (
-        <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden animate-slide-up">
-          <div className="p-6 space-y-5">
-            <div className="flex items-center gap-4">
-              <div className="size-12 rounded-2xl bg-primary/10 flex items-center justify-center shrink-0">
-                <Phone className="size-6 text-primary" />
-              </div>
-              <div>
-                <h2 className="font-extrabold text-lg">Verify your phone number</h2>
-                <p className="text-sm text-muted-foreground">We'll send a one-time code to confirm it's really you.</p>
-              </div>
-            </div>
-
-            {!otpSent ? (
-              <form onSubmit={handlePhone} className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="verify-phone" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Phone Number
-                  </Label>
-                  <div className="flex">
-                    <span className="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-12 shrink-0">
-                      🇬🇭 +233
-                    </span>
-                    <Input
-                      id="verify-phone"
-                      type="tel"
-                      placeholder="0244 000 000"
-                      value={phone}
-                      onChange={e => setPhone(e.target.value)}
-                      className="rounded-l-none h-12 bg-muted/50 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
-                      required
-                    />
-                  </div>
-                </div>
-                <Button type="submit" size="lg" className="w-full h-12" disabled={loading}>
-                  {loading ? 'Sending…' : <><MessageIcon /> Send Code</>}
-                </Button>
-              </form>
-            ) : (
-              <div className="space-y-4">
-                <div className="text-center space-y-1">
-                  <p className="text-sm text-muted-foreground">Enter the 6-digit code sent to</p>
-                  <p className="font-bold">{formattedPhone}</p>
-                </div>
-                <div className="space-y-1.5">
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="000000"
-                    value={otp}
-                    onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className="h-14 text-center text-2xl font-bold tracking-widest bg-muted/50 focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
-                    autoFocus
-                  />
-                </div>
-                {otpTimer > 0 && (
-                  <p className="text-xs text-center text-muted-foreground">Resend in {otpTimer}s</p>
-                )}
-                <Button size="lg" className="w-full h-12" onClick={verifyOtp} disabled={loading || otp.length < 6}>
-                  {loading ? 'Verifying…' : <><BadgeCheck className="size-4" /> Verify Phone</>}
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => { setOtpSent(false); setOtp('') }}
-                  className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  Change phone number
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── Step 2: Documents ── */}
+      {/* ── Step 1: Documents ── */}
       {step === 'docs' && (
         <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden animate-slide-up">
           <div className="p-6 space-y-6">
@@ -399,10 +263,6 @@ export default function VerificationPage() {
       )}
     </div>
   )
-}
-
-function MessageIcon() {
-  return <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
 }
 
 function UploadBox({ title, hint, upload, inputRef, onPick, onRemove, accent }: {
