@@ -10,19 +10,44 @@ const headers = {
 
 const SENDER = process.env.EMAIL_FROM ?? 'Kyemp3 <no-reply@ashonlogist.website>'
 
-function verifyToken(token) {
-  const secret = process.env.SUPABASE_JWT_SECRET
-  if (!secret) return { error: 'SUPABASE_JWT_SECRET not configured on the server' }
+let jwksCache = null
+
+async function verifyToken(token) {
+  const [h, p, sig] = token.split('.')
+  if (!h || !p || !sig) return { error: 'Malformed token' }
+
+  let header, payload
   try {
-    const [h, p, sig] = token.split('.')
-    if (!h || !p || !sig) return { error: 'Malformed token' }
-    const expected = crypto.createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url')
-    if (expected !== sig) return { error: 'Token signature mismatch (wrong SUPABASE_JWT_SECRET)' }
-    const payload = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'))
-    if (payload.exp && payload.exp * 1000 < Date.now()) return { error: 'Token expired' }
-    return { payload }
+    header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'))
+    payload = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'))
   } catch {
     return { error: 'Token parse error' }
+  }
+  if (payload.exp && payload.exp * 1000 < Date.now()) return { error: 'Token expired' }
+
+  // Path 1: legacy HS256 projects with SUPABASE_JWT_SECRET
+  const secret = process.env.SUPABASE_JWT_SECRET
+  if (secret && header.alg === 'HS256') {
+    const expected = crypto.createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url')
+    return expected === sig
+      ? { payload }
+      : { error: 'Token signature mismatch (wrong SUPABASE_JWT_SECRET)' }
+  }
+
+  // Path 2: ES256 projects via the public JWKS endpoint
+  try {
+    if (!jwksCache) {
+      const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/.well-known/jwks.json`)
+      if (!res.ok) return { error: `JWKS fetch failed (HTTP ${res.status})` }
+      jwksCache = (await res.json()).keys ?? []
+    }
+    const key = jwksCache.find(k => k.kid === header.kid)
+    if (!key) return { error: `No JWKS key for kid ${header.kid}` }
+    const publicKey = crypto.createPublicKey({ key, format: 'jwk' })
+    const valid = crypto.verify('sha256', Buffer.from(`${h}.${p}`), publicKey, Buffer.from(sig, 'base64url'))
+    return valid ? { payload } : { error: 'JWKS signature verification failed' }
+  } catch (e) {
+    return { error: `JWKS verify error: ${e instanceof Error ? e.message : e}` }
   }
 }
 
@@ -73,7 +98,7 @@ export async function handler(event) {
   try {
     const authHeader = event.headers?.authorization ?? ''
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
-    const result = verifyToken(token)
+    const result = await verifyToken(token)
     if (!result?.payload?.sub) {
       const reason = result?.error ?? 'Missing authorization header'
       return { statusCode: 401, headers, body: JSON.stringify({ error: `Unauthorized: ${reason}` }) }
