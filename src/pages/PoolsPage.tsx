@@ -1,14 +1,13 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Search, SlidersHorizontal, Plus, Clock, TrendingUp, Users,
-  Package, Stethoscope, BarChart3, Sparkles, ArrowRight, Star, Heart, MessageCircle, Search as SearchIcon
+  SlidersHorizontal, Plus, Clock, TrendingUp, Users,
+  Package, Stethoscope, BarChart3, Sparkles, ArrowRight, Star, Heart, MessageCircle
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -60,7 +59,6 @@ export default function PoolsPage() {
   const { profile } = useAuth()
   const [pools, setPools] = useState<Pool[]>([])
   const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('all')
   const [sortBy, setSortBy] = useState<string>('deadline')
 
@@ -94,8 +92,6 @@ export default function PoolsPage() {
     }
     setLoading(false)
   }
-
-  const filtered = pools.filter(p => !search || p.title.toLowerCase().includes(search.toLowerCase()))
 
   return (
     <div className="min-h-screen bg-background">
@@ -238,15 +234,6 @@ export default function PoolsPage() {
       <div id="pools-grid" className="max-w-6xl mx-auto px-4 py-8 space-y-8">
 
         <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <Input
-              placeholder="Search pools..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="pl-9 bg-card border-border/60 focus:border-primary/50 focus:ring-2 focus:ring-primary/15 transition-all"
-            />
-          </div>
           <Select value={sortBy} onValueChange={setSortBy}>
             <SelectTrigger className="w-full sm:w-44 bg-card">
               <SlidersHorizontal className="size-4 mr-1 text-muted-foreground" />
@@ -284,7 +271,7 @@ export default function PoolsPage() {
               </div>
             ))}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : pools.length === 0 ? (
           <div className="text-center py-24 space-y-4 animate-fade-in">
             <div className="size-20 mx-auto rounded-3xl hero-gradient flex items-center justify-center shadow-2xl shadow-primary/30 animate-bounce-subtle">
               <span className="text-3xl">🫙</span>
@@ -303,7 +290,7 @@ export default function PoolsPage() {
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filtered.map((pool, idx) => {
+            {pools.map((pool, idx) => {
               const prog = poolProgress(pool)
               const Icon = POOL_TYPE_ICONS[pool.pool_type]
               const gradientClass = POOL_TYPE_COLORS[pool.pool_type]
