@@ -58,7 +58,7 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
       if (imageFile) {
         const { data: { session } } = await supabase.auth.getSession()
         if (!session?.user) throw new Error('Not authenticated')
-        imageUrl = await uploadToStorage(`posts/${session.user.id}`, imageFile)
+        imageUrl = await uploadToStorage(`${session.user.id}/posts`, imageFile)
       }
       const { error: err } = await supabase.from('posts').insert({
         user_id: profile.id,

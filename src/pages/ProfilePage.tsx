@@ -32,12 +32,16 @@ const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'defau
 }
 
 export default function ProfilePage() {
-  const { profile, signOut } = useAuth()
+  const { profile, signOut, refreshProfile } = useAuth()
   const [contributions, setContributions] = useState<PoolContribution[]>([])
   const [loading, setLoading] = useState(true)
   const [totalContributed, setTotalContributed] = useState(0)
   const [totalRefunded, setTotalRefunded] = useState(0)
   const [editingBio, setEditingBio] = useState(false)
+  const [displayName, setDisplayName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [socialHandle, setSocialHandle] = useState('')
   const [bio, setBio] = useState('')
   const [location, setLocation] = useState('')
   const [website, setWebsite] = useState('')
@@ -63,21 +67,56 @@ export default function ProfilePage() {
       })
   }, [profile])
 
+  function startEditing() {
+    if (!profile) return
+    setDisplayName(profile.display_name ?? '')
+    setEmail(profile.email ?? '')
+    setPhone(profile.phone ?? '')
+    setSocialHandle(profile.social_handle ?? '')
+    setBio(profile.bio ?? '')
+    setLocation(profile.location ?? '')
+    setWebsite(profile.website ?? '')
+    setEditingBio(true)
+  }
+
   async function handleSaveProfile() {
     if (!profile) return
     setSavingProfile(true)
     try {
-      const { error } = await supabase.from('profiles').update({
+      const updates: Record<string, string | boolean | null> = {
+        display_name: displayName.trim() || profile.display_name,
         bio: bio.trim() || null,
         location: location.trim() || null,
         website: website.trim() || null,
-      }).eq('id', profile.id)
+        social_handle: socialHandle.trim() || null,
+      }
+
+      if (phone.trim()) {
+        updates.phone = phone.trim()
+        if (phone.trim() !== profile.phone) {
+          updates.phone_verified = false
+          updates.otp_secret = null
+        }
+      }
+
+      const emailChanged = email.trim() && email.trim() !== profile.email
+      if (emailChanged) {
+        const { error: authErr } = await supabase.auth.updateUser({ email: email.trim() })
+        if (authErr) throw authErr
+        updates.email = email.trim()
+      }
+
+      const { error } = await supabase.from('profiles').update(updates).eq('id', profile.id)
       if (error) throw error
+
+      await refreshProfile()
       setEditingBio(false)
-      toast.success('Profile updated')
+      toast.success(emailChanged
+        ? 'Profile updated — check your inbox to confirm the new email'
+        : 'Profile updated')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update profile'
-      toast.error(msg)
+      toast.error(msg.includes('already been registered') ? 'That email is already in use' : msg)
     } finally {
       setSavingProfile(false)
     }
@@ -91,9 +130,10 @@ export default function ProfilePage() {
     }
     setUploadingAvatar(true)
     try {
-      const url = await uploadToStorage(`avatars/${profile.id}`, file)
+      const url = await uploadToStorage(`${profile.id}/avatars`, file)
       const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', profile.id)
       if (error) throw error
+      await refreshProfile()
       toast.success('Profile picture updated')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Upload failed'
@@ -188,6 +228,26 @@ export default function ProfilePage() {
           <CardContent className="pt-5 space-y-4">
             {editingBio ? (
               <div className="space-y-3">
+                <div>
+                  <Label htmlFor="pf-username">Username</Label>
+                  <Input id="pf-username" placeholder="Your username" value={displayName} onChange={e => setDisplayName(e.target.value)} className="mt-1" />
+                </div>
+                <div>
+                  <Label htmlFor="pf-email">Email</Label>
+                  <Input id="pf-email" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} className="mt-1" />
+                  <p className="text-[11px] text-muted-foreground mt-1">You'll need to confirm a new email before it takes effect.</p>
+                </div>
+                <div>
+                  <Label htmlFor="pf-phone">Phone number</Label>
+                  <Input id="pf-phone" placeholder="+233..." value={phone} onChange={e => setPhone(e.target.value)} className="mt-1" />
+                  {profile.phone_verified && (
+                    <p className="text-[11px] text-muted-foreground mt-1">Changing your phone will unmark it as verified.</p>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="pf-social">Social handle</Label>
+                  <Input id="pf-social" placeholder="@yourhandle" value={socialHandle} onChange={e => setSocialHandle(e.target.value)} className="mt-1" />
+                </div>
                 <Textarea
                   placeholder="Tell people about yourself…"
                   value={bio}
@@ -219,7 +279,7 @@ export default function ProfilePage() {
                   )}
                 </div>
                 <div className="flex items-center gap-3">
-                  <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setEditingBio(true)}>
+                  <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={startEditing}>
                     <Edit3 className="size-3" /> Edit profile
                   </Button>
                 </div>
