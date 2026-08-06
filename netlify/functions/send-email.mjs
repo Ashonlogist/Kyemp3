@@ -192,7 +192,8 @@ export async function handler(event) {
     const data = await res.json()
     if (!res.ok) {
       console.error('Resend error:', JSON.stringify(data))
-      return { statusCode: 502, headers, body: JSON.stringify({ error: 'Email provider error' }) }
+      const detail = data?.message ?? data?.name ?? res.status
+      return { statusCode: 502, headers, body: JSON.stringify({ error: `Email provider error: ${detail}` }) }
     }
 
     return { statusCode: 200, headers, body: JSON.stringify({ ok: true, id: data.id }) }
