@@ -108,7 +108,7 @@ export default function PublicProfilePage() {
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 -mt-6 pb-8 space-y-5">
+      <div className="max-w-2xl mx-auto px-4 pt-4 pb-8 space-y-5">
         <Card>
           <CardContent className="pt-5 space-y-4">
             {targetProfile.bio ? (

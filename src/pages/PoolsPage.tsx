@@ -96,8 +96,9 @@ export default function PoolsPage() {
   return (
     <div className="min-h-screen bg-background">
 
-      {/* ── Hero ─────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden hero-gradient">
+      {/* ── Hero (logged-out visitors only) ───────────────────── */}
+      {!profile && (
+        <div className="relative overflow-hidden hero-gradient">
         <FloatingOrb className="size-96 bg-green-400/20 -top-24 -right-24 animate-float-slow" />
         <FloatingOrb className="size-64 bg-yellow-400/15 top-8 -left-16 animate-float" />
         <FloatingOrb className="size-48 bg-emerald-300/20 bottom-0 right-1/3 animate-float-delayed" />
@@ -204,6 +205,7 @@ export default function PoolsPage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* ── Category tabs ───────────────────────────────────────── */}
       <div className="sticky top-16 z-30 bg-background/90 backdrop-blur-xl border-b border-border shadow-sm">

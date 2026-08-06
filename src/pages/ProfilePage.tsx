@@ -92,9 +92,9 @@ export default function ProfilePage() {
       <div className="relative hero-gradient overflow-hidden">
         <div className="absolute size-64 rounded-full bg-white/10 blur-3xl -top-16 -right-16 animate-float-slow" />
         <div className="absolute size-48 rounded-full bg-yellow-400/10 blur-3xl bottom-0 -left-12 animate-float" />
-        <div className="max-w-2xl mx-auto px-4 py-10 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="relative animate-float-slow">
+        <div className="max-w-2xl mx-auto px-4 py-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="relative shrink-0 animate-float-slow">
               <Avatar className="size-16 ring-4 ring-white/20 shadow-xl">
                 <AvatarFallback className="bg-white/20 text-white text-2xl font-black backdrop-blur-sm">
                   {profile.display_name?.charAt(0)?.toUpperCase() ?? '?'}
@@ -102,8 +102,8 @@ export default function ProfilePage() {
               </Avatar>
               <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-success border-2 border-white" />
             </div>
-            <div className="flex-1 min-w-0">
-              <h1 className="text-xl font-black text-white">{profile.display_name}</h1>
+            <div className="min-w-0">
+              <h1 className="text-xl font-black text-white truncate">{profile.display_name}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {profile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
                 {profile.is_verified && (
@@ -133,7 +133,7 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 -mt-6 pb-8 space-y-5">
+      <div className="max-w-2xl mx-auto px-4 pt-4 pb-8 space-y-5">
         {/* Bio & social */}
         <Card>
           <CardContent className="pt-5 space-y-4">
