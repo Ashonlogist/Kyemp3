@@ -132,8 +132,8 @@ export default function AuthPage() {
 
         <div className="relative z-10 flex items-center gap-3">
           <Link to="/pools" className="flex items-center gap-3">
-            <div className="size-10 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center">
-              <span className="text-sm font-black text-white">K3</span>
+            <div className="size-10 rounded-xl overflow-hidden shadow-lg shadow-black/30 border border-white/20">
+              <img src="/favicon.svg" alt="Kyemp3" className="size-full object-cover" />
             </div>
             <span className="text-xl font-black text-white">Kyemp3</span>
           </Link>
@@ -187,8 +187,8 @@ export default function AuthPage() {
           {/* Mobile logo */}
           <div className="lg:hidden text-center space-y-2">
             <Link to="/pools" className="inline-block">
-              <div className="size-14 mx-auto rounded-2xl hero-gradient flex items-center justify-center shadow-xl shadow-primary/30 mb-2">
-                <span className="text-lg font-black text-white">K3</span>
+              <div className="size-14 mx-auto rounded-2xl overflow-hidden shadow-xl shadow-primary/30 mb-2">
+                <img src="/favicon.svg" alt="Kyemp3" className="size-full object-cover" />
               </div>
             </Link>
             <h1 className="text-2xl font-black tracking-tight gradient-text">Kyemp3</h1>

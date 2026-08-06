@@ -38,16 +38,10 @@ export default function Navbar() {
     >
       <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         <Link to="/" className="flex items-center gap-3 group shrink-0">
-          <div className="relative size-9 rounded-xl overflow-hidden">
-            <div className="absolute inset-0 hero-gradient animate-gradient-shift" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-xs font-black text-white tracking-tighter relative z-10">K3</span>
-            </div>
-            <div className="absolute inset-0 bg-gradient-to-br from-white/30 to-transparent" />
+          <div className="relative size-9 rounded-xl overflow-hidden shadow-lg shadow-primary/20 sm:hidden">
+            <img src="/favicon.svg" alt="Kyemp3" className="size-full object-cover" />
           </div>
-          <div className="hidden sm:block">
-            <span className="font-black text-xl tracking-tight gradient-text">Kyemp3</span>
-          </div>
+          <img src="/logo.svg" alt="Kyemp3" className="hidden sm:block h-9 w-auto transition-transform duration-200 group-hover:scale-105" />
         </Link>
 
         <nav className="hidden lg:flex items-center gap-1">
