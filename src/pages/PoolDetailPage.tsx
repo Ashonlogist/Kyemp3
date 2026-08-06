@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Clock, Users, Star, Package, Stethoscope, BarChart3,
-  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, MessageCircle, Heart
+  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, MessageCircle, Heart, Trash2
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool, PoolContribution } from '@/types'
@@ -14,6 +14,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import OrganizerRating from '@/components/OrganizerRating'
 import PoolChatRoom from '@/components/PoolChatRoom'
 import FollowButton from '@/components/FollowButton'
@@ -54,6 +58,9 @@ export default function PoolDetailPage() {
   const [showChat, setShowChat] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
   const [liked, setLiked] = useState(false)
+  const [activeContributionCount, setActiveContributionCount] = useState(0)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -99,11 +106,35 @@ export default function PoolDetailPage() {
     setPool({ ...poolData, total_raised: totalRaised, participant_count: participantCount, contribution_count: contributionCount } as Pool)
     setContributions(contribs)
 
+    const { count } = await supabase
+      .from('pool_contributions')
+      .select('id', { count: 'exact', head: true })
+      .eq('pool_id', id)
+      .in('status', ['pending', 'confirmed'])
+    setActiveContributionCount(count ?? 0)
+
     if (profile) {
       const myContrib = contribs.find(c => c.user_id === profile.id) ?? null
       setUserContribution(myContrib)
     }
     setLoading(false)
+  }
+
+  async function deletePool() {
+    if (!pool) return
+    setDeleting(true)
+    try {
+      const { error } = await supabase.from('pools').delete().eq('id', pool.id)
+      if (error) throw error
+      toast.success('Pool deleted')
+      navigate('/pools')
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete pool'
+      toast.error(msg.includes('policy') ? 'This pool has active contributions — only an admin can delete it.' : msg)
+    } finally {
+      setDeleting(false)
+      setDeleteOpen(false)
+    }
   }
 
   async function flagDispute() {
@@ -141,6 +172,8 @@ export default function PoolDetailPage() {
   const deadlinePast = isPast(new Date(pool.deadline))
   const canJoin = profile && !userContribution && pool.status === 'open' && !deadlinePast
   const isOrganizer = profile?.id === pool.organizer_id
+  const isAdmin = profile?.role === 'admin'
+  const canDelete = isAdmin || (isOrganizer && activeContributionCount === 0)
 
   const statusBg: Record<string, string> = {
     open: 'bg-success/10 text-success border-success/20',
@@ -405,6 +438,62 @@ export default function PoolDetailPage() {
       {showChat && (
         <PoolChatRoom poolId={pool.id} onClose={() => setShowChat(false)} />
       )}
+
+      {(isOrganizer || isAdmin) && (
+        <Card className="border-destructive/20">
+          <CardContent className="pt-5 pb-4 space-y-3">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <p className="text-sm font-bold text-destructive flex items-center gap-1.5">
+                  <AlertTriangle className="size-4" />Danger Zone
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {isAdmin
+                    ? 'Admins can delete any pool. This permanently removes it and all its contribution records.'
+                    : activeContributionCount > 0
+                      ? 'This pool has active contributions, so you can\u2019t delete it. Ask an admin for help.'
+                      : 'Delete this pool permanently. This cannot be undone.'}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setDeleteOpen(true)}
+                disabled={!canDelete}
+              >
+                <Trash2 className="size-4" />
+                Delete Pool
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Trash2 className="size-5 text-destructive" />Delete this pool?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-semibold text-foreground">{pool.title}</span> will be permanently deleted.
+              {isAdmin && activeContributionCount > 0
+                ? ' There are active contributions on this pool — deleting will also remove those escrow records. This cannot be undone.'
+                : ' This cannot be undone.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={deletePool}
+              disabled={deleting}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              {deleting ? 'Deleting…' : 'Delete Pool'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="sticky bottom-4 space-y-2">
         {canJoin && (

@@ -4,11 +4,11 @@ import {
   CheckCircle, XCircle, ShoppingBag, BarChart3, Clock,
   Users, AlertOctagon, Package, DollarSign, RefreshCw,
   Truck, MapPin, PackageCheck, ShieldCheck, BadgeCheck,
-  FileText, MessageSquare
+  FileText, MessageSquare, Trash2, UserPlus, UserMinus, Mail, Search, Star
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { processDeadlines } from '@/lib/api'
-import type { Pool, DisputeFlag, PoolContribution, VerificationRequest } from '@/types'
+import type { Pool, DisputeFlag, PoolContribution, VerificationRequest, Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +16,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Separator } from '@/components/ui/separator'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 
@@ -46,6 +51,11 @@ export default function AdminDashboard() {
   const [poolContribs, setPoolContribs] = useState<Record<string, PoolContribution[]>>({})
   const [verificationRequests, setVerificationRequests] = useState<VerificationRequest[]>([])
   const [activeTab, setActiveTab] = useState('pending')
+  const [users, setUsers] = useState<Profile[]>([])
+  const [userSearch, setUserSearch] = useState('')
+  const [roleUpdating, setRoleUpdating] = useState<string | null>(null)
+  const [deletePoolId, setDeletePoolId] = useState<string | null>(null)
+  const [deletingPool, setDeletingPool] = useState(false)
 
   useEffect(() => {
     if (profile?.role === 'admin') fetchAll()
@@ -53,8 +63,51 @@ export default function AdminDashboard() {
 
   async function fetchAll() {
     setLoading(true)
-    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications()])
+    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications(), fetchUsers()])
     setLoading(false)
+  }
+
+  async function fetchUsers() {
+    const { data } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false })
+    setUsers((data ?? []) as Profile[])
+  }
+
+  async function changeRole(target: Profile, makeAdmin: boolean) {
+    if (target.id === profile?.id) {
+      toast.error("You can't change your own role")
+      return
+    }
+    setRoleUpdating(target.id)
+    try {
+      const { error } = await supabase.from('profiles')
+        .update({ role: makeAdmin ? 'admin' : 'member' })
+        .eq('id', target.id)
+      if (error) throw error
+      toast.success(`${target.display_name ?? 'User'} is now ${makeAdmin ? 'an admin' : 'a member'}`)
+      fetchUsers()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update role')
+    } finally {
+      setRoleUpdating(null)
+    }
+  }
+
+  async function deletePool(poolId: string) {
+    setDeletingPool(true)
+    try {
+      const { error } = await supabase.from('pools').delete().eq('id', poolId)
+      if (error) throw error
+      toast.success('Pool deleted')
+      setDeletePoolId(null)
+      fetchAll()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete pool')
+    } finally {
+      setDeletingPool(false)
+    }
   }
 
   async function fetchVerifications() {
@@ -246,7 +299,7 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { icon: DollarSign, value: `GHS ${ledgerTotals.totalHeld.toLocaleString()}`, label: 'Total Held (Escrow)', color: 'text-primary' },
-          { icon: Clock, value: ledgerTotals.pendingCount, label: 'Pending Payments', color: 'text-warning-foreground' },
+          { icon: Users, value: users.length, label: 'Total Members', color: 'text-foreground' },
           { icon: Package, value: pendingPools.length, label: 'Awaiting Approval', color: 'text-foreground' },
           { icon: AlertOctagon, value: disputes.length, label: 'Open Disputes', color: 'text-destructive' },
         ].map(({ icon: Icon, value, label, color }) => (
@@ -276,6 +329,7 @@ export default function AdminDashboard() {
             <ShieldCheck className="size-3.5 mr-1" />Verification
             {verificationRequests.filter(r => r.status === 'pending').length > 0 && <Badge variant="destructive" className="text-[10px] px-1 py-0 ml-0.5">{verificationRequests.filter(r => r.status === 'pending').length}</Badge>}
           </TabsTrigger>
+          <TabsTrigger value="users"><Users className="size-3.5 mr-1" />Users</TabsTrigger>
           <TabsTrigger value="ledger"><DollarSign className="size-3.5 mr-1" />Ledger</TabsTrigger>
         </TabsList>
 
@@ -309,6 +363,9 @@ export default function AdminDashboard() {
                   </Button>
                   <Button size="sm" variant="destructive" onClick={() => rejectPool(pool.id)}>
                     <XCircle className="size-4" />Reject
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setDeletePoolId(pool.id)}>
+                    <Trash2 className="size-4" />Delete
                   </Button>
                   <Button size="sm" variant="outline" asChild>
                     <Link to={`/pools/${pool.id}`}>View Details</Link>
@@ -353,6 +410,9 @@ export default function AdminDashboard() {
                       <CheckCircle className="size-4" />Mark Fulfilled
                     </Button>
                   )}
+                  <Button size="sm" variant="outline" onClick={() => setDeletePoolId(pool.id)}>
+                    <Trash2 className="size-4" />Delete
+                  </Button>
                   <Button size="sm" variant="outline" asChild>
                     <Link to={`/pools/${pool.id}`}>View</Link>
                   </Button>
@@ -508,6 +568,90 @@ export default function AdminDashboard() {
           ))}
         </TabsContent>
 
+        {/* Users */}
+        <TabsContent value="users" className="space-y-3 mt-4">
+          <div className="flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              Manage staff roles and review member status. Admins have full platform control.
+            </p>
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <Input
+                placeholder="Search members…"
+                value={userSearch}
+                onChange={e => setUserSearch(e.target.value)}
+                className="pl-9 h-9 bg-card"
+              />
+            </div>
+          </div>
+
+          {users.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <Users className="size-10 mx-auto mb-2 opacity-30" />
+              <p>No members found</p>
+            </div>
+          ) : (
+            users
+              .filter(u => !userSearch
+                || (u.display_name ?? '').toLowerCase().includes(userSearch.toLowerCase())
+                || (u.email ?? '').toLowerCase().includes(userSearch.toLowerCase())
+                || (u.phone ?? '').toLowerCase().includes(userSearch.toLowerCase()))
+              .map(u => (
+                <Card key={u.id}>
+                  <CardContent className="pt-5 space-y-3">
+                    <div className="flex items-start gap-3 flex-wrap">
+                      <div className="size-10 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center shrink-0">
+                        {(u.display_name ?? '?').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-sm">{u.display_name ?? 'Unknown'}</span>
+                          <Badge variant={u.role === 'admin' ? 'destructive' : 'secondary'} className="text-[10px]">
+                            {u.role}
+                          </Badge>
+                          {u.is_verified && (
+                            <Badge variant="success" className="text-[10px] flex items-center gap-0.5">
+                              <BadgeCheck className="size-3" />Verified
+                            </Badge>
+                          )}
+                          {u.kyc_status === 'pending' && (
+                            <Badge variant="warning" className="text-[10px]">KYC pending</Badge>
+                          )}
+                          {u.kyc_status === 'rejected' && (
+                            <Badge variant="destructive" className="text-[10px]">KYC rejected</Badge>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-1 flex items-center gap-3 flex-wrap">
+                          <span className="flex items-center gap-1"><Mail className="size-3" />{u.email || 'no email'}</span>
+                          <span>{u.phone}</span>
+                          <span className="flex items-center gap-0.5">
+                            <Star className="size-3 fill-amber-500 text-amber-500" />
+                            {u.trust_score?.toFixed(1) ?? '—'}
+                          </span>
+                          <span>Joined {format(new Date(u.created_at), 'PP')}</span>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={u.role === 'admin' ? 'outline' : 'default'}
+                        disabled={roleUpdating === u.id || u.id === profile?.id}
+                        onClick={() => changeRole(u, u.role !== 'admin')}
+                      >
+                        {roleUpdating === u.id ? (
+                          'Saving…'
+                        ) : u.role === 'admin' ? (
+                          <><UserMinus className="size-4" />Demote</>
+                        ) : (
+                          <><UserPlus className="size-4" />Make Admin</>
+                        )}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+          )}
+        </TabsContent>
+
         {/* Ledger */}
         <TabsContent value="ledger" className="mt-4 space-y-4">
           <Card>
@@ -572,6 +716,29 @@ export default function AdminDashboard() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <AlertDialog open={deletePoolId !== null} onOpenChange={open => { if (!open) setDeletePoolId(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Trash2 className="size-5 text-destructive" />Delete this pool?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the pool and all of its contribution and escrow records. Consider cancelling and refunding first. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingPool}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deletePoolId && deletePool(deletePoolId)}
+              disabled={deletingPool}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              {deletingPool ? 'Deleting…' : 'Delete Pool'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
