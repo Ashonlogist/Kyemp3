@@ -87,7 +87,7 @@ export default function FollowListDialog({
                 variant="outline"
                 size="sm"
                 className="h-8 px-2.5"
-                onClick={() => navigate('/messages')}
+                onClick={() => { onOpenChange(false); navigate(`/messages?user=${p.id}`) }}
                 title="Message"
                 aria-label={`Message ${p.display_name ?? 'user'}`}
               >

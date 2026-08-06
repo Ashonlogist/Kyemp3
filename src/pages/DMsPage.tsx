@@ -1,21 +1,33 @@
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
+import { sendNotificationEmail, siteUrl } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { Send, Inbox, ArrowLeft, MessageCircle } from 'lucide-react'
+import { Send, Inbox, ArrowLeft, MessageCircle, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
-import { sendNotificationEmail, siteUrl } from '@/lib/api'
+import UserAvatar from '@/components/UserAvatar'
 import type { DM, Profile } from '@/types'
+
+interface Contact {
+  profile: Profile
+  lastContent?: string
+  lastTime?: string
+  hasThread: boolean
+}
+
+const PROFILE_SELECT = 'id, display_name, avatar_url, verification_level, is_verified, followers_count'
 
 export default function DMsPage() {
   const { profile } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [dms, setDms] = useState<(DM & { sender: Profile; recipient: Profile })[]>([])
-  const [selectedDm, setSelectedDm] = useState<string | null>(null)
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('user'))
   const [reply, setReply] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
@@ -31,33 +43,98 @@ export default function DMsPage() {
         table: 'dms',
         filter: `recipient_id=eq.${profile.id}`,
       }, payload => {
-        setDms(prev => [payload.new as (DM & { sender: Profile; recipient: Profile }), ...prev])
+        const dm = payload.new as DM & { sender: Profile; recipient: Profile }
+        setDms(prev => [dm, ...prev])
       })
       .subscribe()
     return () => { supabase.removeChannel(channel) }
   }, [profile])
 
+  useEffect(() => {
+    if (!profile) return
+    Promise.all([
+      supabase
+        .from('follows')
+        .select(`follower:profiles!follows_follower_id_fkey(${PROFILE_SELECT})`)
+        .eq('following_id', profile.id),
+      supabase
+        .from('follows')
+        .select(`following:profiles!follows_following_id_fkey(${PROFILE_SELECT})`)
+        .eq('follower_id', profile.id),
+    ]).then(([f, g]) => {
+      const followers = ((f.data ?? []) as unknown as { follower: Profile | null }[])
+        .map(r => r.follower).filter((p): p is Profile => !!p)
+      const following = ((g.data ?? []) as unknown as { following: Profile | null }[])
+        .map(r => r.following).filter((p): p is Profile => !!p)
+      const merged = [...new Map([...followers, ...following].map(p => [p.id, p])).values()]
+        .filter(p => p.id !== profile.id)
+      setContacts(prev => mergeContacts(prev, merged, dms))
+    })
+  }, [profile])
+
   async function fetchDMs() {
     const { data } = await supabase
       .from('dms')
-      .select('*, sender:profiles!sender_id(id, display_name, avatar_url), recipient:profiles!recipient_id(id, display_name, avatar_url)')
+      .select('*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified), recipient:profiles!recipient_id(id, display_name, avatar_url, verification_level, is_verified)')
       .or(`sender_id.eq.${profile?.id},recipient_id.eq.${profile?.id}`)
       .order('created_at', { ascending: false })
-      .limit(100)
-    setDms((data ?? []) as (DM & { sender: Profile; recipient: Profile })[])
+      .limit(200)
+    const list = (data ?? []) as (DM & { sender: Profile; recipient: Profile })[]
+    setDms(list)
+    setContacts(prev => mergeContacts(prev, [], list))
     setLoading(false)
   }
 
-  async function handleReply(dmId: string, recipientId: string) {
+  function mergeContacts(prev: Contact[], newProfiles: Profile[], dmList: typeof dms): Contact[] {
+    const map = new Map<string, Contact>()
+    for (const c of prev) map.set(c.profile.id, c)
+    for (const p of newProfiles) {
+      if (!map.has(p.id)) map.set(p.id, { profile: p, hasThread: false })
+    }
+    for (const dm of dmList) {
+      const other = dm.sender_id === profile?.id ? dm.recipient : dm.sender
+      if (!other) continue
+      const existing = map.get(other.id)
+      if (existing) {
+        existing.hasThread = true
+        if (!existing.lastTime || new Date(dm.created_at).getTime() > new Date(existing.lastTime).getTime()) {
+          existing.lastContent = dm.content
+          existing.lastTime = dm.created_at
+        }
+      } else {
+        map.set(other.id, { profile: other, hasThread: true, lastContent: dm.content, lastTime: dm.created_at })
+      }
+    }
+    return [...map.values()].sort((a, b) =>
+      (b.lastTime ?? '').localeCompare(a.lastTime ?? '') ||
+      (a.profile.display_name ?? '').localeCompare(b.profile.display_name ?? '')
+    )
+  }
+
+  function selectConversation(userId: string) {
+    setSelectedId(userId)
+    setSearchParams(userId ? { user: userId } : {}, { replace: true })
+    const unread = dms.find(d => d.sender_id === userId && d.recipient_id === profile?.id && !d.read)
+    if (unread) markRead(unread.id)
+  }
+
+  async function handleReply(recipientId: string) {
     if (!reply.trim() || !profile) return
     setSending(true)
     try {
-      const { error } = await supabase.from('dms').insert({
+      const { data, error } = await supabase.from('dms').insert({
         sender_id: profile.id,
         recipient_id: recipientId,
         content: reply.trim(),
-      })
+      }).select('*, sender:profiles!sender_id(id, display_name, avatar_url), recipient:profiles!recipient_id(id, display_name, avatar_url)').single()
       if (error) throw error
+      setDms(prev => [data, ...prev])
+      setContacts(prev => {
+        const other = data.recipient
+        const map = new Map(prev.map(c => [c.profile.id, c]))
+        map.set(other.id, { profile: other, hasThread: true, lastContent: data.content, lastTime: data.created_at })
+        return [...map.values()]
+      })
       setReply('')
       void sendNotificationEmail({
         userId: recipientId,
@@ -67,7 +144,6 @@ export default function DMsPage() {
         body: reply.trim().slice(0, 200),
         action: { label: 'Open messages', url: siteUrl('/messages') },
       })
-      toast.success('Message sent')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to send'
       toast.error(msg)
@@ -91,6 +167,16 @@ export default function DMsPage() {
   }
 
   const unreadCount = dms.filter(d => !d.read && d.recipient_id === profile.id).length
+  const selectedContact = contacts.find(c => c.profile.id === selectedId) ?? null
+
+  const threadDms = selectedId
+    ? dms
+        .filter(d =>
+          (d.sender_id === profile.id && d.recipient_id === selectedId) ||
+          (d.recipient_id === profile.id && d.sender_id === selectedId)
+        )
+        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    : []
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
@@ -116,40 +202,42 @@ export default function DMsPage() {
                   <div key={i} className="h-12 shimmer-bg rounded-lg" />
                 ))}
               </div>
-            ) : dms.length === 0 ? (
+            ) : contacts.length === 0 ? (
               <div className="p-8 text-center text-muted-foreground text-sm">
-                <MessageCircle className="size-8 mx-auto mb-2 opacity-30" />
-                No messages yet
+                <Users className="size-8 mx-auto mb-2 opacity-30" />
+                No conversations yet.
+                <br />Follow people or check who follows you to start messaging.
               </div>
             ) : (
               <div className="divide-y">
-                {dms.map(dm => {
-                  const otherParty = dm.sender_id === profile.id ? dm.recipient : dm.sender
-                  const isUnread = !dm.read && dm.recipient_id === profile.id
+                {contacts.map(contact => {
+                  const isUnread = dms.some(d => d.sender_id === contact.profile.id && d.recipient_id === profile.id && !d.read)
+                  const isSelected = contact.profile.id === selectedId
                   return (
                     <button
-                      key={dm.id}
-                      onClick={() => {
-                        setSelectedDm(dm.id)
-                        if (isUnread) markRead(dm.id)
-                      }}
+                      key={contact.profile.id}
+                      onClick={() => selectConversation(contact.profile.id)}
                       className={`w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-muted/40 transition-colors ${
-                        isUnread ? 'bg-primary/5' : ''
+                        isSelected ? 'bg-primary/5' : isUnread ? 'bg-primary/5' : ''
                       }`}
                     >
-                      <Avatar className="size-9 shrink-0">
-                        <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
-                          {(otherParty as Profile)?.display_name?.charAt(0)?.toUpperCase() ?? '?'}
-                        </AvatarFallback>
-                      </Avatar>
+                      <UserAvatar
+                        avatar_url={contact.profile.avatar_url}
+                        display_name={contact.profile.display_name}
+                        verification_level={contact.profile.verification_level}
+                        is_verified={contact.profile.is_verified}
+                        className="size-9 shrink-0"
+                      />
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-sm truncate">
-                            {(otherParty as Profile)?.display_name ?? 'Unknown'}
+                            {contact.profile.display_name ?? 'Unknown'}
                           </span>
                           {isUnread && <span className="size-2 rounded-full bg-primary shrink-0" />}
                         </div>
-                        <p className="text-xs text-muted-foreground truncate">{dm.content}</p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {contact.lastContent ?? 'Send a message…'}
+                        </p>
                       </div>
                     </button>
                   )
@@ -160,30 +248,28 @@ export default function DMsPage() {
         </div>
 
         <div className="sm:col-span-2 border rounded-xl bg-card flex flex-col" style={{ height: '60vh' }}>
-          {selectedDm ? (() => {
-            const dm = dms.find(d => d.id === selectedDm)
-            if (!dm) return <div className="flex items-center justify-center h-full text-muted-foreground text-sm">Select a conversation</div>
-            const other = dm.sender_id === profile.id ? dm.recipient : dm.sender
-            const otherProfile = other as Profile
-
+          {selectedId ? (() => {
+            const otherName = selectedContact?.profile.display_name ?? 'this user'
             return (
               <>
                 <div className="px-4 py-3 border-b flex items-center gap-2">
-                  <Avatar className="size-8">
-                    <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
-                      {otherProfile?.display_name?.charAt(0)?.toUpperCase() ?? '?'}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="font-semibold text-sm">{otherProfile?.display_name ?? 'Unknown'}</span>
+                  <UserAvatar
+                    avatar_url={selectedContact?.profile.avatar_url}
+                    display_name={selectedContact?.profile.display_name}
+                    verification_level={selectedContact?.profile.verification_level}
+                    is_verified={selectedContact?.profile.is_verified}
+                    className="size-8"
+                  />
+                  <span className="font-semibold text-sm">{otherName}</span>
                 </div>
                 <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
-                  {dms
-                    .filter(d =>
-                      (d.sender_id === profile.id && d.recipient_id === dm.recipient_id) ||
-                      (d.recipient_id === profile.id && d.sender_id === dm.sender_id)
-                    )
-                    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
-                    .map(d => (
+                  {threadDms.length === 0 ? (
+                    <div className="flex items-center justify-center h-full text-muted-foreground text-sm text-center px-6">
+                      You're connected with {otherName}.
+                      <br />Start the conversation below.
+                    </div>
+                  ) : (
+                    threadDms.map(d => (
                       <div key={d.id} className={`flex gap-2 ${d.sender_id === profile.id ? 'justify-end' : ''}`}>
                         <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm ${
                           d.sender_id === profile.id
@@ -196,26 +282,30 @@ export default function DMsPage() {
                           </span>
                         </div>
                       </div>
-                    ))}
+                    ))
+                  )}
                 </div>
                 <div className="px-4 py-3 border-t flex gap-2">
                   <Input
-                    placeholder="Reply…"
+                    placeholder={`Send ${otherName} a message…`}
                     value={reply}
                     onChange={e => setReply(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleReply(selectedDm, dm.sender_id))}
+                    onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleReply(selectedId))}
                     disabled={sending}
                     className="flex-1"
                   />
-                  <Button size="sm" onClick={() => handleReply(selectedDm, dm.sender_id)} disabled={sending || !reply.trim()}>
+                  <Button size="sm" onClick={() => handleReply(selectedId)} disabled={sending || !reply.trim()}>
                     <Send className="size-4" />
                   </Button>
                 </div>
               </>
             )
           })() : (
-            <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-              Select a conversation to start messaging
+            <div className="flex items-center justify-center h-full text-muted-foreground text-sm px-6 text-center">
+              <div>
+                <MessageCircle className="size-8 mx-auto mb-2 opacity-30" />
+                Select a person to start messaging
+              </div>
             </div>
           )}
         </div>

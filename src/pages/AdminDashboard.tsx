@@ -81,6 +81,8 @@ export default function AdminDashboard() {
   const [scoreUpdating, setScoreUpdating] = useState<string | null>(null)
   const [deletePoolId, setDeletePoolId] = useState<string | null>(null)
   const [deletingPool, setDeletingPool] = useState(false)
+  const [forceFollowTarget, setForceFollowTarget] = useState<string | null>(null)
+  const [forceFollowing, setForceFollowing] = useState(false)
 
   useEffect(() => {
     if (profile?.role === 'admin') fetchAll()
@@ -377,6 +379,33 @@ export default function AdminDashboard() {
       toast.error(err instanceof Error ? err.message : 'Failed')
     } finally {
       setProcessingDeadlines(false)
+    }
+  }
+
+  async function forceFollow() {
+    if (!forceFollowTarget) {
+      toast.error('Select a target account first')
+      return
+    }
+    setForceFollowing(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/.netlify/functions/force-follow', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token ?? ''}`,
+        },
+        body: JSON.stringify({ targetId: forceFollowTarget }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`)
+      toast.success(`All ${data.total} users now follow this account`)
+      fetchUsers()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to force follow')
+    } finally {
+      setForceFollowing(false)
     }
   }
 
@@ -745,6 +774,37 @@ export default function AdminDashboard() {
 
         {/* Users */}
         <TabsContent value="users" className="space-y-3 mt-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <UserPlus className="size-4" /> Force Follow (Company Account)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Every existing member will be made to follow the chosen account automatically (new signups are not affected).
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Select value={forceFollowTarget ?? undefined} onValueChange={setForceFollowTarget}>
+                  <SelectTrigger className="w-full sm:flex-1">
+                    <SelectValue placeholder="Select the account to follow" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {users.map(u => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.display_name ?? 'Unknown'} ({u.email ?? u.phone})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button onClick={forceFollow} disabled={forceFollowing || users.length === 0}>
+                  <RefreshCw className={`size-4 mr-1.5 ${forceFollowing ? 'animate-spin' : ''}`} />
+                  Make all users follow
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
             <p className="text-sm text-muted-foreground">
               Manage staff roles and review member status. Admins have full platform control.
