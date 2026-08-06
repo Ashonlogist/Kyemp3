@@ -69,9 +69,9 @@ export default function PublicProfilePage() {
       <div className="relative hero-gradient overflow-hidden">
         <div className="absolute size-64 rounded-full bg-white/10 blur-3xl -top-16 -right-16 animate-float-slow" />
         <div className="absolute size-48 rounded-full bg-yellow-400/10 blur-3xl bottom-0 -left-12 animate-float" />
-        <div className="max-w-2xl mx-auto px-4 py-10 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="relative">
+        <div className="max-w-2xl mx-auto px-4 py-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="relative shrink-0">
               <Avatar className="size-20 ring-4 ring-white/20 shadow-xl">
                 <AvatarFallback className="bg-white/20 text-white text-3xl font-black backdrop-blur-sm">
                   {targetProfile.display_name?.charAt(0)?.toUpperCase() ?? '?'}
@@ -79,8 +79,8 @@ export default function PublicProfilePage() {
               </Avatar>
               <div className="absolute -bottom-1 -right-1 size-6 rounded-full bg-success border-2 border-white" />
             </div>
-            <div>
-              <h1 className="text-2xl font-black text-white">{targetProfile.display_name}</h1>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-black text-white truncate">{targetProfile.display_name}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {targetProfile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
                 {targetProfile.is_verified && (
@@ -96,7 +96,7 @@ export default function PublicProfilePage() {
             </div>
           </div>
           {profile && profile.id !== targetProfile.id && (
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <FollowButton userId={targetProfile.id} followersCount={targetProfile.followers_count} />
               <Button variant="outline" size="sm" className="border-white/30 text-white bg-white/10 hover:bg-white/20 backdrop-blur-sm" asChild>
                 <Link to="/messages">

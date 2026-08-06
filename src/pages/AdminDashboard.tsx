@@ -54,6 +54,7 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState<Profile[]>([])
   const [userSearch, setUserSearch] = useState('')
   const [roleUpdating, setRoleUpdating] = useState<string | null>(null)
+  const [verifying, setVerifying] = useState<string | null>(null)
   const [deletePoolId, setDeletePoolId] = useState<string | null>(null)
   const [deletingPool, setDeletingPool] = useState(false)
 
@@ -92,6 +93,22 @@ export default function AdminDashboard() {
       toast.error(err instanceof Error ? err.message : 'Failed to update role')
     } finally {
       setRoleUpdating(null)
+    }
+  }
+
+  async function verifyUser(target: Profile) {
+    setVerifying(target.id)
+    try {
+      const { error } = await supabase.from('profiles')
+        .update({ is_verified: true, kyc_status: 'verified' })
+        .eq('id', target.id)
+      if (error) throw error
+      toast.success(`${target.display_name ?? 'User'} is now verified`)
+      fetchUsers()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to verify user')
+    } finally {
+      setVerifying(null)
     }
   }
 
@@ -631,20 +648,36 @@ export default function AdminDashboard() {
                           <span>Joined {format(new Date(u.created_at), 'PP')}</span>
                         </div>
                       </div>
-                      <Button
-                        size="sm"
-                        variant={u.role === 'admin' ? 'outline' : 'default'}
-                        disabled={roleUpdating === u.id || u.id === profile?.id}
-                        onClick={() => changeRole(u, u.role !== 'admin')}
-                      >
-                        {roleUpdating === u.id ? (
-                          'Saving…'
-                        ) : u.role === 'admin' ? (
-                          <><UserMinus className="size-4" />Demote</>
-                        ) : (
-                          <><UserPlus className="size-4" />Make Admin</>
+                      <div className="flex flex-wrap gap-2">
+                        {!u.is_verified && (
+                          <Button
+                            size="sm"
+                            variant="success"
+                            disabled={verifying === u.id}
+                            onClick={() => verifyUser(u)}
+                          >
+                            {verifying === u.id ? (
+                              <><CheckCircle className="size-4 animate-spin" />Saving…</>
+                            ) : (
+                              <><BadgeCheck className="size-4" />Verify</>
+                            )}
+                          </Button>
                         )}
-                      </Button>
+                        <Button
+                          size="sm"
+                          variant={u.role === 'admin' ? 'outline' : 'default'}
+                          disabled={roleUpdating === u.id || u.id === profile?.id}
+                          onClick={() => changeRole(u, u.role !== 'admin')}
+                        >
+                          {roleUpdating === u.id ? (
+                            'Saving…'
+                          ) : u.role === 'admin' ? (
+                            <><UserMinus className="size-4" />Demote</>
+                          ) : (
+                            <><UserPlus className="size-4" />Make Admin</>
+                          )}
+                        </Button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

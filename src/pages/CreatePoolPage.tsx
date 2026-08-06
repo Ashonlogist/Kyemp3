@@ -161,7 +161,7 @@ export default function CreatePoolPage() {
     )
   }
 
-  if (profile.kyc_status !== 'verified') {
+  if (profile.role !== 'admin' && profile.kyc_status !== 'verified') {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
         <ShieldCheck className="size-16 text-warning mx-auto" />
