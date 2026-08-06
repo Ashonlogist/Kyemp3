@@ -166,3 +166,60 @@ export async function getMessages(chatRoomId: string) {
     .limit(200)
   return (data ?? []) as unknown as Array<{ id: string; chat_room_id: string; sender_id: string; content: string; created_at: string; sender: { id: string; display_name: string | null; avatar_url: string | null } }>
 }
+
+// ── Phone OTP ──
+
+export async function sendPhoneOTP(phone: string) {
+  const { data, error } = await supabase.auth.signInWithOtp({
+    phone,
+    options: {
+      shouldCreateUser: true,
+      channel: 'sms',
+    },
+  })
+  if (error) throw error
+  return data
+}
+
+export async function verifyPhoneOTP(phone: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    phone,
+    token,
+    type: 'sms',
+  })
+  if (error) throw error
+  return data
+}
+
+export async function signUpWithPhone(phone: string, password: string, display_name: string, email: string) {
+  const { data, error } = await supabase.auth.signUp({
+    phone,
+    password,
+    options: {
+      data: {
+        display_name,
+        email,
+      },
+    },
+  })
+  if (error) throw error
+  return data
+}
+
+export async function signInWithPhoneOTP(phone: string) {
+  const { data, error } = await supabase.auth.signInWithOtp({
+    phone,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function verifyPhoneOTPForLogin(phone: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    phone,
+    token,
+    type: 'sms',
+  })
+  if (error) throw error
+  return data
+}

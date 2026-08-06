@@ -161,6 +161,11 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -197,6 +202,7 @@
 .animate-spin-slow { animation: spin 20s linear infinite; }
 .animate-bounce-subtle { animation: bounce-subtle 3s ease-in-out infinite; }
 .animate-slide-up { animation: slide-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-slide-down { animation: slide-down 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .animate-fade-in { animation: fade-in 0.4s ease forwards; }
 .animate-scale-in { animation: scale-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .animate-gradient-x { animation: gradient-x 4s ease infinite; }
@@ -320,3 +326,21 @@ html {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: oklch(0.34 0.13 147 / 0.3); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: oklch(0.34 0.13 147 / 0.5); }
+
+/* Hide horizontal scrollbars on carousels/tab strips */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+
+/* Mobile tap feedback + safe areas */
+html { -webkit-tap-highlight-color: transparent; }
+
+body {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@media (hover: hover) {
+  .tap-none { -webkit-tap-highlight-color: transparent; }
+}

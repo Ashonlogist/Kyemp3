@@ -1,21 +1,29 @@
-import { useState, useEffect } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { LayoutGrid, User, ShieldCheck, Plus, Sparkles, MessageCircle, Mail, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import NotificationBell from '@/components/NotificationBell'
+import SearchBar, { openSearch } from '@/components/SearchBar'
 import { cn } from '@/lib/utils'
 
 export default function Navbar() {
-  const { profile } = useAuth()
+  const { profile, signOut } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
   const [scrolled, setScrolled] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
+
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [location.pathname])
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/')
 
@@ -28,8 +36,8 @@ export default function Navbar() {
           : 'bg-transparent border-b border-transparent'
       )}
     >
-      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3 group">
+      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <Link to="/" className="flex items-center gap-3 group shrink-0">
           <div className="relative size-9 rounded-xl overflow-hidden">
             <div className="absolute inset-0 hero-gradient animate-gradient-shift" />
             <div className="absolute inset-0 flex items-center justify-center">
@@ -42,37 +50,82 @@ export default function Navbar() {
           </div>
         </Link>
 
-        <nav className="hidden sm:flex items-center gap-1">
-          <NavLink to="/pools" active={isActive('/pools')}>Pools</NavLink>
-          <NavLink to="/search" active={isActive('/search')}>
-            <Search className="size-4 mr-1" />Search
+        <nav className="hidden lg:flex items-center gap-1">
+          <NavLink to="/pools" active={isActive('/pools')}>
+            <LayoutGrid className="size-4 mr-1.5" />Pools
           </NavLink>
           {profile && (
             <>
               <NavLink to="/messages" active={isActive('/messages')}>
-                <MessageCircle className="size-4 mr-1" />Messages
+                <MessageCircle className="size-4 mr-1.5" />Messages
               </NavLink>
-              <NavLink to="/profile" active={isActive('/profile')}>My Account</NavLink>
+              <NavLink to="/profile" active={isActive('/profile')}>
+                <User className="size-4 mr-1.5" />My Account
+              </NavLink>
               {profile.role === 'admin' && (
-                <NavLink to="/admin" active={isActive('/admin')}>Admin</NavLink>
+                <NavLink to="/admin" active={isActive('/admin')}>
+                  <ShieldCheck className="size-4 mr-1.5" />Admin
+                </NavLink>
               )}
             </>
           )}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="hidden md:block ml-auto">
+          <SearchBar />
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={openSearch}
+            className="md:hidden size-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all cursor-pointer"
+            aria-label="Search"
+          >
+            <Search className="size-5" />
+          </button>
           <NotificationBell />
           {profile ? (
-            <Button
-              size="sm"
-              asChild
-              className="relative overflow-hidden bg-primary hover:bg-primary/90 shadow-lg shadow-primary/25 transition-all duration-200 hover:shadow-primary/40 hover:-translate-y-0.5"
-            >
-              <Link to="/pools/new">
-                <Plus className="size-4" />
-                <span className="hidden sm:inline">Create Pool</span>
-              </Link>
-            </Button>
+            <>
+              <Button
+                size="sm"
+                asChild
+                className="relative overflow-hidden bg-primary hover:bg-primary/90 shadow-lg shadow-primary/25 transition-all duration-200 hover:shadow-primary/40 hover:-translate-y-0.5"
+              >
+                <Link to="/pools/new">
+                  <Plus className="size-4" />
+                  <span className="hidden sm:inline">Create Pool</span>
+                </Link>
+              </Button>
+              <button
+                onClick={() => setMenuOpen(o => !o)}
+                className="relative size-10 rounded-xl flex items-center justify-center hover:bg-muted/70 transition-all cursor-pointer"
+                aria-label="Account menu"
+              >
+                <Avatar className="size-8">
+                  <AvatarFallback className="bg-primary/15 text-primary font-bold text-sm">
+                    {(profile.display_name ?? '?').charAt(0).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+              </button>
+              {menuOpen && (
+                <div className="absolute right-4 top-16 z-50 w-56 rounded-2xl glass border border-border/60 shadow-2xl shadow-black/10 overflow-hidden animate-scale-in">
+                  <div className="px-4 py-3 border-b border-border/50">
+                    <p className="font-bold text-sm truncate">{profile.display_name}</p>
+                    <p className="text-xs text-muted-foreground truncate">{profile.phone}</p>
+                  </div>
+                  <MenuItem onClick={() => navigate('/profile')} icon={<Settings className="size-4" />} label="Account Settings" />
+                  <MenuItem onClick={() => navigate('/verify')} icon={<ShieldCheck className="size-4" />} label="Verification" />
+                  <MenuItem onClick={() => navigate('/pools/new')} icon={<Plus className="size-4" />} label="Create Pool" />
+                  <MenuItem onClick={() => navigate('/messages')} icon={<MessageCircle className="size-4" />} label="Messages" />
+                  <MenuItem
+                    onClick={async () => { setMenuOpen(false); await signOut(); navigate('/pools') }}
+                    icon={<LogOut className="size-4" />}
+                    label="Sign Out"
+                    danger
+                  />
+                </div>
+              )}
+            </>
           ) : (
             <Button
               size="sm"
@@ -81,7 +134,7 @@ export default function Navbar() {
             >
               <Link to="/auth">
                 <Sparkles className="size-4" />
-                Sign In
+                <span className="hidden sm:inline">Sign In</span>
               </Link>
             </Button>
           )}
@@ -91,12 +144,32 @@ export default function Navbar() {
   )
 }
 
+function MenuItem({ onClick, icon, label, danger }: {
+  onClick: () => void
+  icon: React.ReactNode
+  label: string
+  danger?: boolean
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        'w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold transition-colors cursor-pointer',
+        danger ? 'text-destructive hover:bg-destructive/10' : 'hover:bg-muted/70'
+      )}
+    >
+      {icon}
+      {label}
+    </button>
+  )
+}
+
 function NavLink({ to, active, children }: { to: string; active: boolean; children: React.ReactNode }) {
   return (
     <Link
       to={to}
       className={cn(
-        'relative px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200',
+        'relative px-4 py-2 rounded-lg text-sm font-semibold flex items-center transition-all duration-200',
         active
           ? 'text-primary bg-primary/10'
           : 'text-muted-foreground hover:text-foreground hover:bg-muted/80'
@@ -111,58 +184,81 @@ function NavLink({ to, active, children }: { to: string; active: boolean; childr
 }
 
 export function BottomNav() {
-  const { profile } = useAuth()
+  const { profile, signOut } = useAuth()
   const location = useLocation()
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/')
 
   if (location.pathname === '/auth') return null
 
   return (
-    <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t border-white/20 shadow-2xl">
-      <div className="flex items-center justify-around h-16 px-2">
-        <BottomNavItem to="/pools" icon={<LayoutGrid className="size-5" />} label="Pools" active={isActive('/pools')} />
-        <BottomNavItem to="/search" icon={<Search className="size-5" />} label="Search" active={isActive('/search')} />
-        {profile ? (
-          <>
-            <Link
-              to="/pools/new"
-              className="flex flex-col items-center gap-0.5 px-3 py-1 -mt-6"
-            >
-              <div className="size-12 rounded-2xl hero-gradient flex items-center justify-center shadow-xl shadow-primary/40 animate-pulse-glow">
-                <Plus className="size-6 text-white" />
-              </div>
-              <span className="text-[10px] font-semibold text-muted-foreground mt-0.5">Create</span>
-            </Link>
-            <BottomNavItem to="/messages" icon={<MessageCircle className="size-5" />} label="Messages" active={isActive('/messages')} />
-            <BottomNavItem to="/profile" icon={<User className="size-5" />} label="Profile" active={isActive('/profile')} />
-          </>
-        ) : (
-          <BottomNavItem to="/auth" icon={<ShieldCheck className="size-5" />} label="Sign In" active={false} />
-        )}
+    <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom)]">
+      <div className="mx-4 mb-4">
+        <div className="relative glass border border-white/20 shadow-2xl shadow-black/20 rounded-[1.75rem] px-2 flex items-center justify-around h-[4.25rem]">
+          {profile ? (
+            <>
+              <BottomNavItem to="/pools" icon={<LayoutGrid className="size-[22px]" />} label="Pools" active={isActive('/pools')} />
+              <BottomNavItem onClick={openSearch} icon={<Search className="size-[22px]" />} label="Search" active={false} />
+              <Link to="/pools/new" className="flex flex-col items-center -mt-7 shrink-0" aria-label="Create pool">
+                <div className="size-14 rounded-full hero-gradient flex items-center justify-center shadow-xl shadow-primary/40 border-4 border-background active:scale-95 transition-transform animate-pulse-glow">
+                  <Plus className="size-7 text-white" />
+                </div>
+                <span className="text-[10px] font-semibold text-muted-foreground mt-0.5">Create</span>
+              </Link>
+              <BottomNavItem to="/messages" icon={<MessageCircle className="size-[22px]" />} label="Messages" active={isActive('/messages')} />
+              <BottomNavItem to="/profile" icon={<User className="size-[22px]" />} label="Profile" active={isActive('/profile')} />
+            </>
+          ) : (
+            <>
+              <BottomNavItem to="/pools" icon={<LayoutGrid className="size-[22px]" />} label="Pools" active={isActive('/pools')} />
+              <BottomNavItem onClick={openSearch} icon={<Search className="size-[22px]" />} label="Search" active={false} />
+              <BottomNavItem to="/auth" icon={<Home className="size-[22px]" />} label="Home" active={isActive('/')} />
+            </>
+          )}
+        </div>
       </div>
     </nav>
   )
 }
 
-function BottomNavItem({ to, icon, label, active }: {
-  to: string; icon: React.ReactNode; label: string; active: boolean
+function BottomNavItem({ to, onClick, icon, label, active }: {
+  to?: string
+  onClick?: () => void
+  icon: React.ReactNode
+  label: string
+  active: boolean
 }) {
-  return (
-    <Link
-      to={to}
-      className={cn(
-        'flex flex-col items-center gap-0.5 px-4 py-2 rounded-xl transition-all duration-200',
-        active ? 'text-primary' : 'text-muted-foreground'
-      )}
-    >
+  const content = (
+    <>
       <div className={cn(
-        'transition-transform duration-200',
-        active ? 'scale-110' : 'scale-100'
+        'flex flex-col items-center justify-center gap-0.5 h-full transition-all duration-200',
+        active && '-translate-y-0.5'
       )}>
-        {icon}
+        <div className={cn(
+          'relative flex items-center justify-center size-9 rounded-full transition-all duration-200',
+          active && 'bg-primary/15 text-primary scale-110'
+        )}>
+          {icon}
+          {active && (
+            <span className="absolute -bottom-1 size-1 rounded-full bg-primary animate-fade-in" />
+          )}
+        </div>
+        <span className={cn('text-[10px] font-semibold', active ? 'text-primary' : 'text-muted-foreground')}>
+          {label}
+        </span>
       </div>
-      <span className="text-[10px] font-semibold">{label}</span>
-      {active && <span className="w-1 h-1 rounded-full bg-primary" />}
+    </>
+  )
+  const cls = 'flex flex-col items-center justify-center h-full min-w-14 transition-colors'
+  if (onClick) {
+    return (
+      <button onClick={onClick} className={cn(cls, 'cursor-pointer')} aria-label={label}>
+        {content}
+      </button>
+    )
+  }
+  return (
+    <Link to={to!} className={cls} aria-label={label}>
+      {content}
     </Link>
   )
 }

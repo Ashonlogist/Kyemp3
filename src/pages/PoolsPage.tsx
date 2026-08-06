@@ -115,9 +115,9 @@ export default function PoolsPage() {
           }}
         />
 
-        <div className="relative max-w-6xl mx-auto px-4 py-16 lg:py-20">
-          <div className="flex flex-col lg:flex-row items-center gap-10 lg:gap-16">
-            <div className="flex-1 text-center lg:text-left space-y-6">
+        <div className="relative max-w-6xl mx-auto px-4 py-12 lg:py-20">
+          <div className="flex flex-col lg:flex-row items-center gap-8 lg:gap-16">
+            <div className="flex-1 text-center lg:text-left space-y-5">
               <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-full px-4 py-1.5 text-xs font-semibold text-white/90 animate-fade-in">
                 <Sparkles className="size-3.5 text-gold" />
                 Ghana's Social Group-Buying Platform

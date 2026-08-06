@@ -20,7 +20,6 @@ export interface Profile {
   trust_score: number
   avatar_url: string | null
   created_at: string
-  // social / kyc fields
   is_verified: boolean
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected'
   kyc_data: Record<string, unknown> | null
@@ -30,6 +29,8 @@ export interface Profile {
   social_handle: string | null
   followers_count: number
   following_count: number
+  phone_verified: boolean
+  otp_secret: string | null
 }
 
 export interface Follow {
