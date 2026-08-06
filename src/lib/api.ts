@@ -94,7 +94,7 @@ interface NotificationEmailPayload {
 export async function sendNotificationEmail(payload: NotificationEmailPayload): Promise<void> {
   try {
     const { data: { session } } = await supabase.auth.getSession()
-    const res = await fetch('/api/send-email', {
+    const res = await fetch('/.netlify/functions/send-email', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -103,8 +103,8 @@ export async function sendNotificationEmail(payload: NotificationEmailPayload): 
       body: JSON.stringify({ ...payload, action: payload.action ?? null }),
     })
     if (!res.ok) {
-      const data = await res.json().catch(() => null)
-      console.warn('Email not sent:', data?.error ?? res.status)
+      const text = await res.text().catch(() => '')
+      console.warn(`Email send failed (${res.status}):`, text.slice(0, 500))
     }
   } catch (err) {
     console.warn('Email send failed (non-fatal):', err)

@@ -91,14 +91,35 @@ export async function handler(event) {
     }
 
     const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
+
+    let email = null
+    let displayName = null
+
     const { data: profile } = await supabase
       .from('profiles')
       .select('email, display_name')
       .eq('id', userId)
       .maybeSingle()
 
-    if (!profile?.email) {
-      return { statusCode: 200, headers, body: JSON.stringify({ skipped: true, reason: 'recipient has no email' }) }
+    email = profile?.email ?? null
+    displayName = profile?.display_name ?? null
+
+    // Fall back to auth.users email (always populated at signup)
+    if (!email) {
+      try {
+        const { data: authUser } = await supabase
+          .from('auth.users')
+          .select('email')
+          .eq('id', userId)
+          .maybeSingle()
+        email = authUser?.email ?? null
+      } catch (e) {
+        console.warn('auth.users lookup failed:', e instanceof Error ? e.message : e)
+      }
+    }
+
+    if (!email) {
+      return { statusCode: 200, headers, body: JSON.stringify({ skipped: true, reason: 'recipient has no email on file' }) }
     }
 
     const html = buildHtml({
@@ -107,6 +128,8 @@ export async function handler(event) {
       rows,
       action: action ? { ...action, url: (action.url ?? '').replace(/\/$/, '') } : null,
     })
+
+    console.log(`[send-email] sending "${subject}" to ${email} (display=${displayName})`)
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
