@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Bell, Mail, Trash2, ArrowLeft, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
@@ -130,7 +131,7 @@ export default function NotificationBell() {
       </Button>
 
       {open && (
-        <div className="fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-xl border bg-card shadow-lg flex flex-col overflow-hidden sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
+        <div className="fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-xl border bg-card shadow-lg flex flex-col overflow-hidden sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <span className="font-semibold text-sm">Notifications</span>
             <div className="flex items-center gap-1">
@@ -189,7 +190,7 @@ export default function NotificationBell() {
         </div>
       )}
 
-      {reading && (
+      {reading && createPortal(
         <div
           className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center sm:justify-center"
           onClick={() => setReading(null)}
@@ -235,7 +236,8 @@ export default function NotificationBell() {
               <Button size="sm" className="flex-1" onClick={() => setReading(null)}>Done</Button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
