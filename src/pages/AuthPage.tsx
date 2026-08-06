@@ -21,6 +21,7 @@ export default function AuthPage() {
   const { refreshProfile } = useAuth()
   const [mode, setMode] = useState<AuthMode>('signup')
   const [phone, setPhone] = useState('')
+  const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
@@ -33,26 +34,32 @@ export default function AuthPage() {
     e.preventDefault()
     if (!displayName.trim()) { toast.error('Please enter your name'); return }
     if (!phone.trim()) { toast.error('Please enter your phone number'); return }
+    if (!email.trim()) { toast.error('Please enter your email'); return }
     if (password.length < 8) { toast.error('Password must be at least 8 characters'); return }
     setLoading(true)
     try {
       const { data, error } = await supabase.auth.signUp({
-        phone: formattedPhone,
+        email: email.trim(),
         password,
         options: {
           data: {
             display_name: displayName.trim(),
-            email: email.trim() || undefined,
+            phone: formattedPhone,
           },
         },
       })
       if (error) throw error
 
+      if (!data.session) {
+        toast.info('Account created! Check your email to confirm, then sign in.')
+        return
+      }
+
       if (data.user) {
         await supabase.from('profiles').upsert({
           id: data.user.id,
           display_name: displayName.trim(),
-          email: email.trim() || null,
+          email: email.trim(),
           phone: formattedPhone,
           role: 'member',
         })
@@ -63,7 +70,7 @@ export default function AuthPage() {
       navigate('/')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Sign up failed'
-      toast.error(msg.includes('already registered') ? 'That phone number is already in use.' : msg)
+      toast.error(msg.includes('already registered') ? 'That email is already in use.' : msg)
     } finally {
       setLoading(false)
     }
@@ -71,20 +78,35 @@ export default function AuthPage() {
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault()
-    if (!phone.trim() || !password) { toast.error('Enter your phone number and password'); return }
+    if (!login.trim() || !password) { toast.error('Enter your phone number or email and password'); return }
     setLoading(true)
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        phone: formattedPhone,
-        password,
-      })
+      let email: string | null = null
+
+      if (login.includes('@')) {
+        email = login.trim()
+      } else {
+        const p = '+233' + login.replace(/\D/g, '').replace(/^0/, '')
+        try {
+          const res = await fetch(`${window.location.origin}/.netlify/functions/resolve-email?phone=${encodeURIComponent(p)}`)
+          if (res.ok) {
+            const data = await res.json()
+            email = data.email ?? null
+          }
+        } catch {
+          email = null
+        }
+        if (!email) { toast.error('No account found with that phone number.'); return }
+      }
+
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) throw error
       await refreshProfile()
       toast.success('Welcome back!')
       navigate('/')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Sign in failed'
-      toast.error(msg.includes('Invalid login') ? 'Wrong phone number or password' : msg)
+      toast.error(msg.includes('Invalid login') ? 'Wrong phone number/email or password' : msg)
     } finally {
       setLoading(false)
     }
@@ -233,7 +255,7 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5 animate-slide-up stagger-2">
-                <Label htmlFor="signup-email" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Email (optional)</Label>
+                <Label htmlFor="signup-email" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Email</Label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                   <Input
@@ -243,6 +265,7 @@ export default function AuthPage() {
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     className="pl-10 h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
+                    required
                   />
                 </div>
               </div>
@@ -297,21 +320,22 @@ export default function AuthPage() {
           {mode === 'signin' && (
             <form onSubmit={handleSignIn} className="space-y-4">
               <div className="space-y-1.5 animate-slide-up">
-                <Label htmlFor="signin-phone" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Phone Number</Label>
+                <Label htmlFor="signin-login" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Phone Number or Email</Label>
                 <div className="flex">
                   <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-11 shrink-0">
-                    🇬🇭 +233
+                    🇬🇭
                   </span>
                   <Input
-                    id="signin-phone"
-                    type="tel"
-                    placeholder="0244 000 000"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
+                    id="signin-login"
+                    type="text"
+                    placeholder="0244 000 000 or you@example.com"
+                    value={login}
+                    onChange={e => setLogin(e.target.value)}
                     className="rounded-l-none h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
                     required
                   />
                 </div>
+                <p className="text-xs text-muted-foreground">Use the phone number or email you signed up with.</p>
               </div>
 
               <div className="space-y-1.5 animate-slide-up stagger-1">
