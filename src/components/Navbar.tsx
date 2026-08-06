@@ -41,7 +41,7 @@ export default function Navbar() {
           <div className="relative size-9 rounded-xl overflow-hidden shadow-lg shadow-primary/20 sm:hidden">
             <img src="/favicon.svg" alt="Kyemp3" className="size-full object-cover" />
           </div>
-          <img src="/logo.svg" alt="Kyemp3" className="hidden sm:block h-9 w-auto transition-transform duration-200 group-hover:scale-105" />
+          <img src="/logo.svg" alt="Kyemp3" className="hidden sm:block h-12 w-auto transition-transform duration-200 group-hover:scale-105" />
         </Link>
 
         <nav className="hidden lg:flex items-center gap-1">
