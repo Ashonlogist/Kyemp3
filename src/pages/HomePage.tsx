@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BarChart3, Clock, Package, RefreshCw, Search, Star, Stethoscope, TrendingUp, Users } from 'lucide-react'
+import { ArrowRight, BarChart3, Clock, Package, RefreshCw, Star, Stethoscope, TrendingUp, Users } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool, Post, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { openSearch } from '@/components/SearchBar'
 import UserAvatar from '@/components/UserAvatar'
 import ComposePost from '@/components/ComposePost'
 import PostCard from '@/components/PostCard'
@@ -134,14 +133,6 @@ export default function HomePage() {
               {refreshing && <RefreshCw className="size-4 text-primary animate-spin" />}
             </h1>
             <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={openSearch}
-                className="text-muted-foreground gap-1.5 md:hidden"
-              >
-                <Search className="size-4" /> Search
-              </Button>
               <Button variant="ghost" size="sm" onClick={() => void loadFeed()} className="text-muted-foreground gap-1.5">
                 <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} /> Refresh
               </Button>

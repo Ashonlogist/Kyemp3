@@ -79,6 +79,13 @@ export default function Navbar() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            onClick={openSearch}
+            className="md:hidden size-10 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-all cursor-pointer"
+            aria-label="Search"
+          >
+            <Search className="size-5" />
+          </button>
           <NotificationBell />
           {profile ? (
             <>
