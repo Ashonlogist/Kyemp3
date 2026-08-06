@@ -29,7 +29,7 @@ export default function VerifiedBadge({
     <BadgeCheck
       className={cn('shrink-0', className)}
       style={{ fill: TICK_FILLS[lvl], color: '#ffffff' }}
-      strokeWidth={0}
+      strokeWidth={2}
       aria-label="Verified"
     />
   )
