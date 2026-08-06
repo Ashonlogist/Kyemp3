@@ -163,7 +163,7 @@ export default function HomePage() {
         </div>
 
         {/* ── Suggestions column ──────────────────────── */}
-        <div className="space-y-5 lg:sticky lg:top-20">
+        <div className="space-y-5 lg:sticky lg:top-20 min-w-0 max-w-full">
           {/* Suggested pools */}
           <section className="bg-card border border-border/60 rounded-2xl p-4">
             <h2 className="font-bold text-sm flex items-center gap-1.5 mb-3">
@@ -193,9 +193,9 @@ export default function HomePage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold truncate group-hover:text-primary transition-colors">{pool.title}</p>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                          <span className="flex items-center gap-1 truncate">
-                            <Users className="size-3" />
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5 min-w-0">
+                          <span className="flex items-center gap-1 truncate min-w-0">
+                            <Users className="size-3 shrink-0" />
                             {pool.organizer?.display_name?.split(' ')[0] ?? 'Unknown'}
                           </span>
                           <span className="flex items-center gap-1 shrink-0">

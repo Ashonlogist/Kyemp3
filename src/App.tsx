@@ -13,10 +13,11 @@ import AdminDashboard from '@/pages/AdminDashboard'
 import VerificationPage from '@/pages/VerificationPage'
 import DMsPage from '@/pages/DMsPage'
 import PublicProfilePage from '@/pages/PublicProfilePage'
+import PostDetailPage from '@/pages/PostDetailPage'
 
 function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col overflow-x-clip">
       <Navbar />
       <main className="flex-1 pb-32 sm:pb-0">
         {children}
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/verify" element={<VerificationPage />} />
           <Route path="/messages" element={<Layout><DMsPage /></Layout>} />
           <Route path="/profile/:userId" element={<Layout><PublicProfilePage /></Layout>} />
+          <Route path="/posts/:id" element={<Layout><PostDetailPage /></Layout>} />
           <Route path="/" element={<Layout><HomePage /></Layout>} />
           <Route path="/pools" element={<Layout><PoolsPage /></Layout>} />
           <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />

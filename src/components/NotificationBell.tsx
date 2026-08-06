@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Bell, Mail } from 'lucide-react'
+import { Bell, Mail, Trash2, ArrowLeft, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Notification } from '@/types'
@@ -29,6 +29,7 @@ export default function NotificationBell() {
   const { profile } = useAuth()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [open, setOpen] = useState(false)
+  const [reading, setReading] = useState<Notification | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
   const unreadCount = notifications.filter(n => !n.read).length
@@ -84,6 +85,31 @@ export default function NotificationBell() {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })))
   }
 
+  async function clearAll() {
+    if (!profile) return
+    await supabase.from('notifications').delete().eq('user_id', profile.id)
+    setNotifications([])
+    setOpen(false)
+  }
+
+  async function markRead(id: string) {
+    await supabase.from('notifications').update({ read: true }).eq('id', id)
+    setNotifications(prev => prev.map(x => x.id === id ? { ...x, read: true } : x))
+    if (reading?.id === id) setReading(prev => prev ? { ...prev, read: true } : prev)
+  }
+
+  async function openReader(n: Notification) {
+    setOpen(false)
+    setReading(n)
+    if (!n.read) void markRead(n.id)
+  }
+
+  async function deleteNotification(id: string) {
+    await supabase.from('notifications').delete().eq('id', id)
+    setNotifications(prev => prev.filter(x => x.id !== id))
+    setReading(null)
+  }
+
   if (!profile) return null
 
   return (
@@ -107,11 +133,18 @@ export default function NotificationBell() {
         <div className="fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-xl border bg-card shadow-lg flex flex-col overflow-hidden sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <span className="font-semibold text-sm">Notifications</span>
-            {unreadCount > 0 && (
-              <Button variant="ghost" size="sm" className="text-xs h-6 px-2" onClick={markAllRead}>
-                Mark all read
-              </Button>
-            )}
+            <div className="flex items-center gap-1">
+              {unreadCount > 0 && (
+                <Button variant="ghost" size="sm" className="text-xs h-6 px-2" onClick={markAllRead}>
+                  Mark all read
+                </Button>
+              )}
+              {notifications.length > 0 && (
+                <Button variant="ghost" size="icon" className="size-6 text-muted-foreground hover:text-destructive" onClick={() => void clearAll()} title="Clear all">
+                  <Trash2 className="size-3.5" />
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="overflow-y-auto flex-1">
@@ -125,12 +158,7 @@ export default function NotificationBell() {
                     'px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors',
                     !n.read && 'bg-primary/5'
                   )}
-                  onClick={async () => {
-                    if (!n.read) {
-                      await supabase.from('notifications').update({ read: true }).eq('id', n.id)
-                      setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))
-                    }
-                  }}
+                  onClick={() => openReader(n)}
                 >
                   <div className="flex items-start gap-2.5">
                     <span className={cn('mt-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold shrink-0', TYPE_COLORS[n.type] ?? TYPE_COLORS.info)}>
@@ -157,6 +185,55 @@ export default function NotificationBell() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {reading && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center sm:justify-center"
+          onClick={() => setReading(null)}
+        >
+          <div
+            className="bg-card w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b bg-background/60 backdrop-blur sticky top-0">
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="icon" className="size-8 sm:hidden" onClick={() => setReading(null)}>
+                  <ArrowLeft className="size-4" />
+                </Button>
+                <span className="font-bold text-sm">Notification</span>
+              </div>
+              <Button variant="ghost" size="icon" className="size-8" onClick={() => setReading(null)}>
+                <X className="size-4" />
+              </Button>
+            </div>
+
+            <div className="overflow-y-auto flex-1 p-4 space-y-4">
+              <span className={cn('inline-block rounded-full px-2 py-0.5 text-[10px] font-bold', TYPE_COLORS[reading.type] ?? TYPE_COLORS.info)}>
+                {reading.type.replace(/_/g, ' ')}
+              </span>
+              <div>
+                <h3 className="font-bold text-lg">{reading.title}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed mt-1 whitespace-pre-wrap">{reading.body}</p>
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                <span>{formatDistanceToNow(new Date(reading.created_at), { addSuffix: true })}</span>
+                {reading.pool_id && (
+                  <Link to={`/pools/${reading.pool_id}`} className="text-primary font-semibold hover:underline" onClick={() => setReading(null)}>
+                    View pool →
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            <div className="p-3 border-t flex gap-2">
+              <Button variant="outline" size="sm" className="flex-1 text-destructive" onClick={() => void deleteNotification(reading.id)}>
+                <Trash2 className="size-3.5" /> Clear this notification
+              </Button>
+              <Button size="sm" className="flex-1" onClick={() => setReading(null)}>Done</Button>
+            </div>
           </div>
         </div>
       )}

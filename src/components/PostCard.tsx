@@ -14,11 +14,13 @@ interface PostCardProps {
   currentUserId: string | null
   currentProfile?: Profile | null
   onDeleted?: (id: string) => void
+  expandComments?: boolean
+  autoFocusComments?: boolean
 }
 
-export default function PostCard({ post, currentUserId, currentProfile, onDeleted }: PostCardProps) {
+export default function PostCard({ post, currentUserId, currentProfile, onDeleted, expandComments, autoFocusComments }: PostCardProps) {
   const navigate = useNavigate()
-  const [showComments, setShowComments] = useState(false)
+  const [showComments, setShowComments] = useState(!!expandComments)
   const [commentCount, setCommentCount] = useState(0)
   const [votes, setVotes] = useState<PollVote[]>([])
   const [myVote, setMyVote] = useState<number | null>(null)
@@ -80,9 +82,15 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
   const author = post.user ?? (currentUserId === post.user_id ? currentProfile : undefined)
 
   return (
-    <article className="bg-card border border-border/60 rounded-2xl p-4 md:p-5">
+    <article
+      className="bg-card border border-border/60 rounded-2xl p-4 md:p-5"
+      onClick={e => {
+        if ((e.target as HTMLElement).closest('[data-nonav]')) return
+        navigate(`/posts/${post.id}`)
+      }}
+    >
       <div className="flex gap-3">
-        <button onClick={() => navigate(`/profile/${post.user_id}`)} className="shrink-0">
+        <button data-nonav onClick={() => navigate(`/profile/${post.user_id}`)} className="shrink-0">
           <UserAvatar
             avatar_url={author?.avatar_url}
             display_name={author?.display_name}
@@ -94,6 +102,7 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <button
+              data-nonav
               onClick={() => navigate(`/profile/${post.user_id}`)}
               className="font-semibold text-[15px] hover:underline"
             >
@@ -102,6 +111,7 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
             <span className="text-xs text-muted-foreground">{timeAgo(post.created_at)}</span>
             {canDelete && (
               <button
+                data-nonav
                 onClick={remove}
                 disabled={deleting}
                 className="ml-auto text-muted-foreground hover:text-destructive transition-colors"
@@ -119,7 +129,7 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
       )}
 
       {post.image_url && (
-        <button onClick={() => setImageOpen(o => !o)} className="mt-3 block w-full">
+        <button data-nonav onClick={() => setImageOpen(o => !o)} className="mt-3 block w-full">
           <img
             src={post.image_url}
             alt=""
@@ -132,7 +142,7 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
       )}
 
       {isPoll && (
-        <div className="mt-3 rounded-xl border border-border/60 bg-muted/30 p-3 space-y-2">
+        <div data-nonav className="mt-3 rounded-xl border border-border/60 bg-muted/30 p-3 space-y-2">
           <p className="text-sm font-semibold flex items-center gap-1.5">
             <BarChart3 className="size-4 text-primary" />
             {post.poll_question}
@@ -186,6 +196,7 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
 
       <div className="mt-3 flex items-center gap-1 border-t border-border/50 pt-2">
         <Button
+          data-nonav
           variant="ghost"
           size="sm"
           className={cn('text-muted-foreground gap-1.5', showComments && 'text-primary')}
@@ -202,12 +213,13 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
       </div>
 
       {showComments && (
-        <div className="mt-3 pt-3 border-t border-border/50">
+        <div data-nonav className="mt-3 pt-3 border-t border-border/50">
           <CommentSection
             postId={post.id}
             currentUserId={currentUserId}
             currentProfile={currentProfile}
             onCountChange={setCommentCount}
+            autoFocus={autoFocusComments}
           />
         </div>
       )}

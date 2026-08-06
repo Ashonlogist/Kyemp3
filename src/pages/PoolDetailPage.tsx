@@ -32,6 +32,19 @@ const POOL_TYPE_ICONS = {
   investment: BarChart3,
 }
 
+function linkify(text: string) {
+  return text.split(/(\s+)/).map((part, i) =>
+    /^https?:\/\/\S+$/i.test(part) ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer"
+        className="text-primary underline break-all">
+        {part}
+      </a>
+    ) : (
+      <span key={i}>{part}</span>
+    ),
+  )
+}
+
 function poolProgress(pool: Pool) {
   if (pool.pool_type === 'product') {
     const filled = pool.contribution_count ?? 0
@@ -272,7 +285,9 @@ export default function PoolDetailPage() {
           <CardTitle className="text-base">Pool Details</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground leading-relaxed">{pool.description}</p>
+          <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
+            {linkify(pool.description ?? '')}
+          </p>
 
           {pool.pool_type === 'product' && (
             <div className="grid grid-cols-2 gap-3 text-sm">
