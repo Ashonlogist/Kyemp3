@@ -99,7 +99,12 @@ Deno.serve(async (req: Request) => {
       if (normalizedPhone.startsWith("23320") || normalizedPhone.startsWith("23350")) provider = "tgo"; // AirtelTigo
       else if (normalizedPhone.startsWith("23357") || normalizedPhone.startsWith("23356")) provider = "vod"; // Telecel/Vodafone
 
-      paystackBody.mobile_money = { phone: normalizedPhone, provider };
+      // Paystack's /charge endpoint expects the phone in Ghanaian local format (0XXXXXXXXX).
+      // Accept either a local "0XXX…" number or an international "233/​+233XXX…" number
+      // and always normalise to the local form before sending to Paystack.
+      const paystackPhone = rawPhone.startsWith("0") ? rawPhone : "0" + rawPhone.slice(-9);
+
+      paystackBody.mobile_money = { phone: paystackPhone, provider };
     } else {
       // Card — use standard initialize
       paystackEndpoint = "https://api.paystack.co/transaction/initialize";
