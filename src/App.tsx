@@ -4,6 +4,7 @@ import { AuthProvider } from '@/contexts/AuthContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import Navbar, { BottomNav } from '@/components/Navbar'
 import AuthPage from '@/pages/AuthPage'
+import TermsPage from '@/pages/TermsPage'
 import PoolsPage from '@/pages/PoolsPage'
 import HomePage from '@/pages/HomePage'
 import PoolDetailPage from '@/pages/PoolDetailPage'
@@ -36,6 +37,7 @@ export default function App() {
           <Toaster position="top-center" richColors />
           <Routes>
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/terms" element={<TermsPage />} />
             <Route path="/verify" element={<VerificationPage />} />
             <Route path="/messages" element={<Layout><DMsPage /></Layout>} />
             <Route path="/profile/:userId" element={<Layout><PublicProfilePage /></Layout>} />
