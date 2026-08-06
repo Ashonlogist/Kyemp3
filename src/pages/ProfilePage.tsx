@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2 } from 'lucide-react'
+import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { uploadToStorage } from '@/lib/api'
 import type { PoolContribution, Profile, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
+import { useTheme } from '@/contexts/ThemeContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +34,7 @@ const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'defau
 
 export default function ProfilePage() {
   const { profile, signOut, refreshProfile } = useAuth()
+  const { theme, setTheme } = useTheme()
   const [contributions, setContributions] = useState<PoolContribution[]>([])
   const [loading, setLoading] = useState(true)
   const [totalContributed, setTotalContributed] = useState(0)
@@ -321,6 +323,43 @@ export default function ProfilePage() {
                 <div className="text-xs text-muted-foreground">Following</div>
               </button>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Appearance */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Sun className="size-4" />
+              Appearance
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="bg-muted rounded-2xl p-1 flex">
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                  theme === 'light' ? 'bg-background shadow-sm text-primary' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Sun className="size-4" />
+                Light
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                  theme === 'dark' ? 'bg-background shadow-sm text-primary' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Moon className="size-4" />
+                Dark
+              </button>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-2">
+              Dark mode uses the Kyemp3 midnight slate palette.
+            </p>
           </CardContent>
         </Card>
 

@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Clock, Users, Star, Package, Stethoscope, BarChart3,
-  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, MessageCircle, Heart, Trash2
+  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool, PoolContribution } from '@/types'
@@ -42,6 +42,112 @@ function linkify(text: string) {
     ) : (
       <span key={i}>{part}</span>
     ),
+  )
+}
+
+interface MediaItem {
+  type: 'image' | 'video'
+  src: string
+}
+
+function parseDescription(desc: string): { text: string; media: MediaItem[] } {
+  const urlRe = /https?:\/\/\S+/gi
+  const urls = desc.match(urlRe) ?? []
+  const media: MediaItem[] = []
+  const seen = new Set<string>()
+  for (const u of urls) {
+    if (seen.has(u)) continue
+    seen.add(u)
+    if (/\.mp4(\?|#|$)/i.test(u)) media.push({ type: 'video', src: u })
+    else if (/\.(webp|jpe?g|png|gif|avif|svg)(\?|#|$)/i.test(u)) media.push({ type: 'image', src: u })
+  }
+  const text = desc
+    .replace(urlRe, '')
+    .split('\n')
+    .map(line => line.replace(/^\s*[\d.)\-–—]+\s*$/, '').trim())
+    .filter(line => line && !/^(more\s*photos?|watch\s*(the\s*)?(product\s*)?video|photos?|gallery|videos?)\s*:?$/i.test(line))
+    .join('\n')
+  return { text: text.trim(), media }
+}
+
+function MediaSlider({ items }: { items: MediaItem[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [active, setActive] = useState(0)
+
+  const onScroll = () => {
+    const el = ref.current
+    if (!el) return
+    const idx = Math.round(el.scrollLeft / el.clientWidth)
+    setActive(Math.max(0, Math.min(items.length - 1, idx)))
+  }
+
+  const scrollTo = (i: number) => {
+    const el = ref.current
+    if (!el) return
+    el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
+  }
+
+  if (items.length === 0) return null
+
+  return (
+    <div className="space-y-2">
+      <div
+        ref={ref}
+        onScroll={onScroll}
+        className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide rounded-2xl"
+      >
+        {items.map((item, i) => (
+          <div
+            key={i}
+            className="shrink-0 w-full snap-center aspect-[4/3] rounded-2xl overflow-hidden bg-black"
+          >
+            {item.type === 'image' ? (
+              <img src={item.src} alt="" loading="lazy" className="w-full h-full object-cover" />
+            ) : (
+              <video src={item.src} controls preload="metadata" className="w-full h-full object-contain" />
+            )}
+          </div>
+        ))}
+      </div>
+
+      {items.length > 1 && (
+        <>
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => scrollTo(active - 1)}
+              disabled={active === 0}
+              className="size-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors disabled:opacity-30 cursor-pointer"
+              aria-label="Previous media"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+            <div className="flex items-center gap-1.5">
+              {items.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => scrollTo(i)}
+                  aria-label={`Go to media ${i + 1}`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    i === active ? 'w-5 bg-primary' : 'w-1.5 bg-muted-foreground/30 hover:bg-muted-foreground/60'
+                  }`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => scrollTo(active + 1)}
+              disabled={active === items.length - 1}
+              className="size-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors disabled:opacity-30 cursor-pointer"
+              aria-label="Next media"
+            >
+              <ChevronRight className="size-5" />
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -189,6 +295,12 @@ export default function PoolDetailPage() {
   const isAdmin = profile?.role === 'admin'
   const canDelete = isAdmin || (isOrganizer && activeContributionCount === 0)
 
+  const parsedDesc = parseDescription(pool.description ?? '')
+  if (pool.image_url) {
+    const hero = pool.image_url
+    parsedDesc.media = parsedDesc.media.filter(m => !(m.type === 'image' && m.src === hero))
+  }
+
   const statusBg: Record<string, string> = {
     open: 'bg-success/10 text-success border-success/20',
     confirmed_purchasing: 'bg-accent/10 text-accent-foreground border-accent/20',
@@ -222,7 +334,7 @@ export default function PoolDetailPage() {
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight">{pool.title}</h1>
         {pool.image_url && (
-          <div className="rounded-xl overflow-hidden h-52">
+          <div className="rounded-2xl overflow-hidden aspect-[16/9] shadow-lg shadow-black/5">
             <img src={pool.image_url} alt={pool.title} className="w-full h-full object-cover" />
           </div>
         )}
@@ -285,9 +397,21 @@ export default function PoolDetailPage() {
           <CardTitle className="text-base">Pool Details</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
-            {linkify(pool.description ?? '')}
-          </p>
+          {parsedDesc.media.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                {parsedDesc.media.some(m => m.type === 'video') ? 'Photos & Video' : 'Photos'}
+                <span className="text-muted-foreground/70 normal-case">({parsedDesc.media.length})</span>
+              </div>
+              <MediaSlider items={parsedDesc.media} />
+            </div>
+          )}
+
+          {parsedDesc.text && (
+            <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
+              {linkify(parsedDesc.text)}
+            </p>
+          )}
 
           {pool.pool_type === 'product' && (
             <div className="grid grid-cols-2 gap-3 text-sm">

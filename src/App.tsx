@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { ThemeProvider } from '@/contexts/ThemeContext'
 import Navbar, { BottomNav } from '@/components/Navbar'
 import AuthPage from '@/pages/AuthPage'
 import PoolsPage from '@/pages/PoolsPage'
@@ -30,24 +31,26 @@ function Layout({ children }: { children: React.ReactNode }) {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Toaster position="top-center" richColors />
-        <Routes>
-          <Route path="/auth" element={<AuthPage />} />
-          <Route path="/verify" element={<VerificationPage />} />
-          <Route path="/messages" element={<Layout><DMsPage /></Layout>} />
-          <Route path="/profile/:userId" element={<Layout><PublicProfilePage /></Layout>} />
-          <Route path="/posts/:id" element={<Layout><PostDetailPage /></Layout>} />
-          <Route path="/" element={<Layout><HomePage /></Layout>} />
-          <Route path="/pools" element={<Layout><PoolsPage /></Layout>} />
-          <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />
-          <Route path="/pools/:id" element={<Layout><PoolDetailPage /></Layout>} />
-          <Route path="/pools/:id/join" element={<Layout><JoinPoolPage /></Layout>} />
-          <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
-          <Route path="/admin" element={<Layout><AdminDashboard /></Layout>} />
-          <Route path="*" element={<Navigate to="/pools" replace />} />
-        </Routes>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <Toaster position="top-center" richColors />
+          <Routes>
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/verify" element={<VerificationPage />} />
+            <Route path="/messages" element={<Layout><DMsPage /></Layout>} />
+            <Route path="/profile/:userId" element={<Layout><PublicProfilePage /></Layout>} />
+            <Route path="/posts/:id" element={<Layout><PostDetailPage /></Layout>} />
+            <Route path="/" element={<Layout><HomePage /></Layout>} />
+            <Route path="/pools" element={<Layout><PoolsPage /></Layout>} />
+            <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />
+            <Route path="/pools/:id" element={<Layout><PoolDetailPage /></Layout>} />
+            <Route path="/pools/:id/join" element={<Layout><JoinPoolPage /></Layout>} />
+            <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
+            <Route path="/admin" element={<Layout><AdminDashboard /></Layout>} />
+            <Route path="*" element={<Navigate to="/pools" replace />} />
+          </Routes>
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   )
 }
