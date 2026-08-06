@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -22,6 +21,8 @@ import OrganizerRating from '@/components/OrganizerRating'
 import PoolChatRoom from '@/components/PoolChatRoom'
 import FollowButton from '@/components/FollowButton'
 import LikeButton from '@/components/LikeButton'
+import UserAvatar from '@/components/UserAvatar'
+import CommentSection from '@/components/CommentSection'
 import { formatDistanceToNow, format, isPast } from 'date-fns'
 import { toast } from 'sonner'
 
@@ -75,7 +76,7 @@ export default function PoolDetailPage() {
       .from('pools')
       .select(`
         *,
-        organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url, phone, created_at)
+        organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url, phone, created_at, is_verified, verification_level)
       `)
       .eq('id', id)
       .maybeSingle()
@@ -383,11 +384,13 @@ export default function PoolDetailPage() {
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-3">
-              <Avatar className="size-10">
-                <AvatarFallback className="bg-primary text-primary-foreground font-bold">
-                  {pool.organizer.display_name?.charAt(0)?.toUpperCase() ?? '?'}
-                </AvatarFallback>
-              </Avatar>
+              <UserAvatar
+                avatar_url={pool.organizer.avatar_url}
+                display_name={pool.organizer.display_name}
+                verification_level={pool.organizer.verification_level}
+                is_verified={pool.organizer.is_verified}
+                className="size-10"
+              />
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-sm">{pool.organizer.display_name}</div>
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -438,6 +441,25 @@ export default function PoolDetailPage() {
       {showChat && (
         <PoolChatRoom poolId={pool.id} onClose={() => setShowChat(false)} />
       )}
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <MessageCircle className="size-4" />
+            Discussion
+          </CardTitle>
+          <p className="text-xs text-muted-foreground -mt-1">
+            Open to everyone — read and join the conversation before you decide to join this pool.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <CommentSection
+            poolId={pool.id}
+            currentUserId={profile?.id ?? null}
+            currentProfile={profile}
+          />
+        </CardContent>
+      </Card>
 
       {(isOrganizer || isAdmin) && (
         <Card className="border-destructive/20">

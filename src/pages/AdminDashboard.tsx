@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
+import type { VerificationLevel } from '@/types'
+import UserAvatar from '@/components/UserAvatar'
 
 interface LedgerRow {
   pool_id: string
@@ -30,6 +32,20 @@ interface LedgerRow {
   total_held: number
   participant_count: number
   status: string
+}
+
+const VERIFY_TIERS: { value: VerificationLevel; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'blue', label: 'Blue (3rd)' },
+  { value: 'green', label: 'Green (2nd)' },
+  { value: 'gray', label: 'Gray (Top)' },
+]
+
+const TIER_BADGE: Record<VerificationLevel, { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
+  none: { label: 'Unverified', variant: 'secondary' },
+  blue: { label: 'Verified', variant: 'default' },
+  green: { label: 'Verified', variant: 'success' },
+  gray: { label: 'Top Verified', variant: 'destructive' },
 }
 
 const FULFILLMENT_OPTIONS = [
@@ -55,6 +71,7 @@ export default function AdminDashboard() {
   const [userSearch, setUserSearch] = useState('')
   const [roleUpdating, setRoleUpdating] = useState<string | null>(null)
   const [verifying, setVerifying] = useState<string | null>(null)
+  const [scoreUpdating, setScoreUpdating] = useState<string | null>(null)
   const [deletePoolId, setDeletePoolId] = useState<string | null>(null)
   const [deletingPool, setDeletingPool] = useState(false)
 
@@ -96,19 +113,43 @@ export default function AdminDashboard() {
     }
   }
 
-  async function verifyUser(target: Profile) {
+  async function setVerificationLevel(target: Profile, level: VerificationLevel) {
     setVerifying(target.id)
     try {
+      const updates = level === 'none'
+        ? { is_verified: false, verification_level: 'none' }
+        : { is_verified: true, verification_level: level }
       const { error } = await supabase.from('profiles')
-        .update({ is_verified: true, kyc_status: 'verified' })
+        .update(updates)
         .eq('id', target.id)
       if (error) throw error
-      toast.success(`${target.display_name ?? 'User'} is now verified`)
+      toast.success(`${target.display_name ?? 'User'} set to ${level === 'none' ? 'unverified' : `verified (${level})`}`)
       fetchUsers()
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to verify user')
+      toast.error(err instanceof Error ? err.message : 'Failed to update verification tier')
     } finally {
       setVerifying(null)
+    }
+  }
+
+  async function updateTrustScore(target: Profile, score: string) {
+    const value = Number(score)
+    if (Number.isNaN(value) || value < 0 || value > 5) {
+      toast.error('Enter a trust score between 0 and 5')
+      return
+    }
+    setScoreUpdating(target.id)
+    try {
+      const { error } = await supabase.from('profiles')
+        .update({ trust_score: value })
+        .eq('id', target.id)
+      if (error) throw error
+      toast.success(`Trust score updated for ${target.display_name ?? 'User'}`)
+      fetchUsers()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update trust score')
+    } finally {
+      setScoreUpdating(null)
     }
   }
 
@@ -278,6 +319,7 @@ export default function AdminDashboard() {
         await supabase.from('profiles').update({
           is_verified: true,
           kyc_status: 'verified',
+          verification_level: 'blue',
         }).eq('id', req.user_id)
       }
       toast.success('Verification approved — user is now verified')
@@ -617,18 +659,22 @@ export default function AdminDashboard() {
                 <Card key={u.id}>
                   <CardContent className="pt-5 space-y-3">
                     <div className="flex items-start gap-3 flex-wrap">
-                      <div className="size-10 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center shrink-0">
-                        {(u.display_name ?? '?').charAt(0).toUpperCase()}
-                      </div>
+                      <UserAvatar
+                        avatar_url={u.avatar_url}
+                        display_name={u.display_name}
+                        verification_level={u.verification_level}
+                        is_verified={u.is_verified}
+                        className="size-10"
+                      />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-sm">{u.display_name ?? 'Unknown'}</span>
                           <Badge variant={u.role === 'admin' ? 'destructive' : 'secondary'} className="text-[10px]">
                             {u.role}
                           </Badge>
-                          {u.is_verified && (
-                            <Badge variant="success" className="text-[10px] flex items-center gap-0.5">
-                              <BadgeCheck className="size-3" />Verified
+                          {u.verification_level && u.verification_level !== 'none' && (
+                            <Badge variant={TIER_BADGE[u.verification_level].variant} className="text-[10px] flex items-center gap-0.5">
+                              <BadgeCheck className="size-3" />{TIER_BADGE[u.verification_level].label}
                             </Badge>
                           )}
                           {u.kyc_status === 'pending' && (
@@ -649,20 +695,23 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {!u.is_verified && (
-                          <Button
-                            size="sm"
-                            variant="success"
-                            disabled={verifying === u.id}
-                            onClick={() => verifyUser(u)}
-                          >
-                            {verifying === u.id ? (
-                              <><CheckCircle className="size-4 animate-spin" />Saving…</>
-                            ) : (
-                              <><BadgeCheck className="size-4" />Verify</>
-                            )}
-                          </Button>
-                        )}
+                        <Select
+                          value={u.verification_level ?? 'none'}
+                          onValueChange={val => setVerificationLevel(u, val as VerificationLevel)}
+                          disabled={verifying === u.id}
+                        >
+                          <SelectTrigger className="h-8 w-40 text-xs">
+                            <BadgeCheck className="size-3.5 mr-1 text-muted-foreground shrink-0" />
+                            <SelectValue placeholder="Verify tier…" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {VERIFY_TIERS.map(t => (
+                              <SelectItem key={t.value} value={t.value} className="text-xs">
+                                {t.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         <Button
                           size="sm"
                           variant={u.role === 'admin' ? 'outline' : 'default'}
@@ -678,6 +727,30 @@ export default function AdminDashboard() {
                           )}
                         </Button>
                       </div>
+                      <form
+                        className="flex items-center gap-2 w-full sm:w-auto"
+                        onSubmit={e => {
+                          e.preventDefault()
+                          const form = e.currentTarget
+                          void updateTrustScore(u, (form.elements.namedItem('score') as HTMLInputElement).value)
+                        }}
+                      >
+                        <span className="text-xs text-muted-foreground flex items-center gap-0.5 shrink-0">
+                          <Star className="size-3.5 fill-amber-500 text-amber-500" />Rate
+                        </span>
+                        <Input
+                          name="score"
+                          type="number"
+                          min={0}
+                          max={5}
+                          step={0.1}
+                          defaultValue={u.trust_score ?? 0}
+                          className="w-20 h-8 text-xs bg-card"
+                        />
+                        <Button type="submit" size="sm" variant="outline" className="h-8 text-xs" disabled={scoreUpdating === u.id}>
+                          {scoreUpdating === u.id ? 'Saving…' : 'Save'}
+                        </Button>
+                      </form>
                     </div>
                   </CardContent>
                 </Card>

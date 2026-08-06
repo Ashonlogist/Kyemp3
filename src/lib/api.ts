@@ -57,9 +57,28 @@ export async function processDeadlines() {
     method: 'POST',
     headers: await authHeaders(),
   })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Failed to process deadlines')
+  let data: Record<string, unknown> = {}
+  try {
+    data = await res.json()
+  } catch {
+    data = {}
+  }
+  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : `Failed to process deadlines (${res.status})`)
   return data
+}
+
+export async function uploadToStorage(folder: string, file: File): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const ext = file.name.split('.').pop() ?? 'jpg'
+  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const path = `${folder}/${name}`
+  const { error } = await supabase.storage.from('uploads').upload(path, file, {
+    cacheControl: '3600',
+    upsert: false,
+  })
+  if (error) throw error
+  return `${SUPABASE_URL}/storage/v1/object/public/uploads/${path}`
 }
 
 // ── Social / KYC API ──

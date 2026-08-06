@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Users, Package, X, Star, ShieldCheck, TrendingUp, ChevronRight } from 'lucide-react'
+import { Search, Users, Package, X, Star, TrendingUp, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import UserAvatar from '@/components/UserAvatar'
+import type { VerificationLevel } from '@/types'
 
 export function openSearch() {
   window.dispatchEvent(new CustomEvent('kyemp3:open-search'))
@@ -18,6 +19,7 @@ interface PersonResult {
   trust_score: number | null
   followers_count: number | null
   is_verified: boolean
+  verification_level: VerificationLevel | null
 }
 
 interface PoolResult {
@@ -62,7 +64,7 @@ export default function SearchBar() {
     Promise.all([
       supabase
         .from('profiles')
-        .select('id, display_name, avatar_url, bio, trust_score, followers_count, is_verified')
+        .select('id, display_name, avatar_url, bio, trust_score, followers_count, is_verified, verification_level')
         .or(`display_name.ilike.%${debounced}%,bio.ilike.%${debounced}%`)
         .limit(overlay ? 8 : 5),
       supabase
@@ -183,15 +185,16 @@ export default function SearchBar() {
                         onClick={() => go(`/profile/${p.id}`)}
                         className="w-full flex items-center gap-3 px-3 py-2 hover:bg-primary/5 transition-colors text-left"
                       >
-                        <Avatar className="size-8 shrink-0">
-                          <AvatarFallback className="bg-primary/15 text-primary text-xs font-bold">
-                            {(p.display_name ?? '?').charAt(0).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
+                        <UserAvatar
+                          avatar_url={p.avatar_url}
+                          display_name={p.display_name}
+                          verification_level={p.verification_level}
+                          is_verified={p.is_verified}
+                          className="size-8"
+                        />
                         <div className="flex-1 min-w-0">
                           <span className="text-sm font-semibold flex items-center gap-1">
                             <span className="truncate">{p.display_name ?? 'Unknown'}</span>
-                            {p.is_verified && <ShieldCheck className="size-3.5 text-success shrink-0" />}
                           </span>
                           <span className="text-xs text-muted-foreground flex items-center gap-2">
                             <span className="flex items-center gap-0.5">
@@ -309,15 +312,16 @@ export default function SearchBar() {
                           onClick={() => go(`/profile/${p.id}`)}
                           className="w-full flex items-center gap-3.5 px-1 py-2.5 hover:bg-muted/50 active:bg-muted/70 rounded-xl transition-colors text-left"
                         >
-                          <Avatar className="size-11 shrink-0">
-                            <AvatarFallback className="bg-primary/15 text-primary font-bold">
-                              {(p.display_name ?? '?').charAt(0).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
+                          <UserAvatar
+                            avatar_url={p.avatar_url}
+                            display_name={p.display_name}
+                            verification_level={p.verification_level}
+                            is_verified={p.is_verified}
+                            className="size-11"
+                          />
                           <div className="flex-1 min-w-0">
                             <span className="font-semibold text-[15px] flex items-center gap-1.5">
                               <span className="truncate">{p.display_name ?? 'Unknown'}</span>
-                              {p.is_verified && <ShieldCheck className="size-4 text-success shrink-0" />}
                             </span>
                             {p.bio && <p className="text-sm text-muted-foreground truncate">{p.bio}</p>}
                             <span className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">

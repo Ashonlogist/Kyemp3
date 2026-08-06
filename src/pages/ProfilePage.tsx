@@ -1,14 +1,14 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Heart, MessageCircle, Users, Edit3, Mail } from 'lucide-react'
+import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Heart, MessageCircle, Users, Edit3, Mail, Camera, Loader2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import type { PoolContribution, Profile } from '@/types'
+import { uploadToStorage } from '@/lib/api'
+import type { PoolContribution, Profile, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -16,6 +16,14 @@ import { format } from 'date-fns'
 import { toast } from 'sonner'
 import FollowButton from '@/components/FollowButton'
 import LikeButton from '@/components/LikeButton'
+import UserAvatar from '@/components/UserAvatar'
+
+const VERIFIED_BADGE: Record<Exclude<VerificationLevel, 'none'> | 'none', { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
+  gray: { label: 'Top Verified', variant: 'destructive' },
+  green: { label: 'Verified', variant: 'success' },
+  blue: { label: 'Verified', variant: 'default' },
+  none: { label: 'Verified', variant: 'success' },
+}
 
 const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
   confirmed: { label: 'Confirmed', variant: 'success' },
@@ -35,6 +43,8 @@ export default function ProfilePage() {
   const [location, setLocation] = useState('')
   const [website, setWebsite] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
+  const avatarRef = useRef<HTMLInputElement>(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
   useEffect(() => {
     if (!profile) return
@@ -72,6 +82,26 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleAvatarUpload(file: File | undefined) {
+    if (!file || !profile) return
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please choose an image file')
+      return
+    }
+    setUploadingAvatar(true)
+    try {
+      const url = await uploadToStorage(`avatars/${profile.id}`, file)
+      const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', profile.id)
+      if (error) throw error
+      toast.success('Profile picture updated')
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Upload failed'
+      toast.error(msg)
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
   async function handleSignOut() {
     await signOut()
     toast.success('Signed out')
@@ -94,21 +124,39 @@ export default function ProfilePage() {
         <div className="absolute size-48 rounded-full bg-yellow-400/10 blur-3xl bottom-0 -left-12 animate-float" />
         <div className="max-w-2xl mx-auto px-4 py-10 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="relative shrink-0 animate-float-slow">
-              <Avatar className="size-16 ring-4 ring-white/20 shadow-xl">
-                <AvatarFallback className="bg-white/20 text-white text-2xl font-black backdrop-blur-sm">
-                  {profile.display_name?.charAt(0)?.toUpperCase() ?? '?'}
-                </AvatarFallback>
-              </Avatar>
-              <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-success border-2 border-white" />
+            <div className="relative shrink-0">
+              <UserAvatar
+                avatar_url={profile.avatar_url}
+                display_name={profile.display_name}
+                verification_level={profile.verification_level}
+                is_verified={profile.is_verified}
+                className="size-16 rounded-full ring-4 ring-white/20 shadow-xl"
+              />
+              <input
+                ref={avatarRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={e => void handleAvatarUpload(e.target.files?.[0])}
+              />
+              <button
+                onClick={() => avatarRef.current?.click()}
+                disabled={uploadingAvatar}
+                className="absolute -bottom-1 -right-1 size-7 rounded-full bg-primary text-primary-foreground border-2 border-white flex items-center justify-center shadow-lg hover:bg-primary/90 transition-colors disabled:opacity-70"
+                aria-label="Upload profile picture"
+                title="Upload profile picture"
+              >
+                {uploadingAvatar ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}
+              </button>
             </div>
             <div className="min-w-0">
               <h1 className="text-xl font-black text-white truncate">{profile.display_name}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {profile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
                 {profile.is_verified && (
-                  <Badge variant="success" className="text-xs flex items-center gap-0.5">
-                    <ShieldCheck className="size-3" />Verified
+                  <Badge variant={VERIFIED_BADGE[profile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">
+                    <ShieldCheck className="size-3" />
+                    {VERIFIED_BADGE[profile.verification_level ?? 'none'].label}
                   </Badge>
                 )}
                 {profile.kyc_status === 'pending' && (

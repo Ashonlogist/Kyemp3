@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import NotificationBell from '@/components/NotificationBell'
 import SearchBar, { openSearch } from '@/components/SearchBar'
+import UserAvatar from '@/components/UserAvatar'
 import { cn } from '@/lib/utils'
 
 export default function Navbar() {
@@ -51,6 +51,9 @@ export default function Navbar() {
         </Link>
 
         <nav className="hidden lg:flex items-center gap-1">
+          <NavLink to="/" active={location.pathname === '/'}>
+            <Home className="size-4 mr-1.5" />Home
+          </NavLink>
           <NavLink to="/pools" active={isActive('/pools')}>
             <LayoutGrid className="size-4 mr-1.5" />Pools
           </NavLink>
@@ -94,11 +97,13 @@ export default function Navbar() {
                 className="relative size-10 rounded-xl flex items-center justify-center hover:bg-muted/70 transition-all cursor-pointer"
                 aria-label="Account menu"
               >
-                <Avatar className="size-8">
-                  <AvatarFallback className="bg-primary/15 text-primary font-bold text-sm">
-                    {(profile.display_name ?? '?').charAt(0).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+                <UserAvatar
+                  avatar_url={profile.avatar_url}
+                  display_name={profile.display_name}
+                  verification_level={profile.verification_level}
+                  is_verified={profile.is_verified}
+                  className="size-8"
+                />
               </button>
               {menuOpen && (
                 <div className="absolute right-4 top-16 z-50 w-56 rounded-2xl glass border border-border/60 shadow-2xl shadow-black/10 overflow-hidden animate-scale-in">
@@ -189,6 +194,7 @@ export function BottomNav() {
         <div className="relative glass border border-white/20 shadow-2xl shadow-black/20 rounded-[1.75rem] px-2 flex items-center justify-around h-[4.25rem]">
           {profile ? (
             <>
+              <BottomNavItem to="/" icon={<Home className="size-[22px]" />} label="Home" active={isActive('/')} />
               <BottomNavItem to="/pools" icon={<LayoutGrid className="size-[22px]" />} label="Pools" active={isActive('/pools')} />
               <BottomNavItem onClick={openSearch} icon={<Search className="size-[22px]" />} label="Search" active={false} />
               <Link to="/pools/new" className="flex flex-col items-center -mt-7 shrink-0" aria-label="Create pool">
@@ -241,7 +247,7 @@ function BottomNavItem({ to, onClick, icon, label, active }: {
       </div>
     </>
   )
-  const cls = 'flex flex-col items-center justify-center h-full min-w-14 transition-colors'
+  const cls = 'flex flex-col items-center justify-center h-full min-w-12 transition-colors'
   if (onClick) {
     return (
       <button onClick={onClick} className={cn(cls, 'cursor-pointer')} aria-label={label}>

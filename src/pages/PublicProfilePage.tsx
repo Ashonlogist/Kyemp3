@@ -2,15 +2,22 @@ import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Clock, ShieldCheck, Star, User, LogOut, Heart, MessageCircle, Users, Edit3, Mail } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import type { Profile, Pool } from '@/types'
+import type { Profile, Pool, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import FollowButton from '@/components/FollowButton'
+import UserAvatar from '@/components/UserAvatar'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
+
+const VERIFIED_BADGE: Record<VerificationLevel, { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
+  none: { label: 'Verified', variant: 'success' },
+  gray: { label: 'Top Verified', variant: 'destructive' },
+  green: { label: 'Verified', variant: 'success' },
+  blue: { label: 'Verified', variant: 'default' },
+}
 
 export default function PublicProfilePage() {
   const { userId } = useParams<{ userId: string }>()
@@ -72,20 +79,22 @@ export default function PublicProfilePage() {
         <div className="max-w-2xl mx-auto px-4 py-10 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
-              <Avatar className="size-20 ring-4 ring-white/20 shadow-xl">
-                <AvatarFallback className="bg-white/20 text-white text-3xl font-black backdrop-blur-sm">
-                  {targetProfile.display_name?.charAt(0)?.toUpperCase() ?? '?'}
-                </AvatarFallback>
-              </Avatar>
-              <div className="absolute -bottom-1 -right-1 size-6 rounded-full bg-success border-2 border-white" />
+              <UserAvatar
+                avatar_url={targetProfile.avatar_url}
+                display_name={targetProfile.display_name}
+                verification_level={targetProfile.verification_level}
+                is_verified={targetProfile.is_verified}
+                className="size-20 rounded-full ring-4 ring-white/20 shadow-xl"
+              />
             </div>
             <div className="min-w-0">
               <h1 className="text-2xl font-black text-white truncate">{targetProfile.display_name}</h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 {targetProfile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
                 {targetProfile.is_verified && (
-                  <Badge variant="success" className="text-xs flex items-center gap-0.5">
-                    <ShieldCheck className="size-3" />Verified
+                  <Badge variant={VERIFIED_BADGE[targetProfile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">
+                    <ShieldCheck className="size-3" />
+                    {VERIFIED_BADGE[targetProfile.verification_level ?? 'none'].label}
                   </Badge>
                 )}
                 <div className="flex items-center gap-1 bg-white/15 rounded-full px-2 py-0.5">

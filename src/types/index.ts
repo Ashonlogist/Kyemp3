@@ -11,6 +11,8 @@ export type PoolStatus =
 
 export type ContributionStatus = 'pending' | 'confirmed' | 'refunded' | 'failed'
 
+export type VerificationLevel = 'none' | 'blue' | 'green' | 'gray'
+
 export interface Profile {
   id: string
   phone: string
@@ -21,6 +23,7 @@ export interface Profile {
   avatar_url: string | null
   created_at: string
   is_verified: boolean
+  verification_level: VerificationLevel
   kyc_status: 'none' | 'pending' | 'verified' | 'rejected'
   kyc_data: Record<string, unknown> | null
   bio: string | null
@@ -169,6 +172,37 @@ export interface Notification {
   read: boolean
   pool_id: string | null
   created_at: string
+}
+
+export interface Post {
+  id: string
+  user_id: string
+  content: string | null
+  image_url: string | null
+  poll_question: string | null
+  poll_options: string[]
+  created_at: string
+  updated_at: string
+  user?: Profile
+}
+
+export interface PollVote {
+  id: string
+  post_id: string
+  user_id: string
+  option_index: number
+  created_at: string
+}
+
+export interface Comment {
+  id: string
+  post_id: string | null
+  pool_id: string | null
+  parent_id: string | null
+  user_id: string
+  content: string
+  created_at: string
+  user?: Profile
 }
 
 export interface OrganizerReview {

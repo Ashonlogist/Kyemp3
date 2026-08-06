@@ -4,6 +4,7 @@ import { AuthProvider } from '@/contexts/AuthContext'
 import Navbar, { BottomNav } from '@/components/Navbar'
 import AuthPage from '@/pages/AuthPage'
 import PoolsPage from '@/pages/PoolsPage'
+import HomePage from '@/pages/HomePage'
 import PoolDetailPage from '@/pages/PoolDetailPage'
 import CreatePoolPage from '@/pages/CreatePoolPage'
 import JoinPoolPage from '@/pages/JoinPoolPage'
@@ -35,7 +36,7 @@ export default function App() {
           <Route path="/verify" element={<VerificationPage />} />
           <Route path="/messages" element={<Layout><DMsPage /></Layout>} />
           <Route path="/profile/:userId" element={<Layout><PublicProfilePage /></Layout>} />
-          <Route path="/" element={<Layout><Navigate to="/pools" replace /></Layout>} />
+          <Route path="/" element={<Layout><HomePage /></Layout>} />
           <Route path="/pools" element={<Layout><PoolsPage /></Layout>} />
           <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />
           <Route path="/pools/:id" element={<Layout><PoolDetailPage /></Layout>} />
