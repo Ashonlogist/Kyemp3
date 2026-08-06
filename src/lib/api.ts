@@ -87,6 +87,17 @@ export async function fulfillmentAction(params: {
   return data
 }
 
+export async function deleteUser(userId: string) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-admin-delete-user`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ user_id: userId }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? `Delete user failed (${res.status})`)
+  return data as { ok: boolean; user_id: string }
+}
+
 export async function processDeadlines() {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-process-deadlines`, {
     method: 'POST',

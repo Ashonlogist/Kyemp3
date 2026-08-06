@@ -7,7 +7,7 @@ import {
   FileText, MessageSquare, Trash2, UserPlus, Mail, Search, Star
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl } from '@/lib/api'
+import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser } from '@/lib/api'
 import type { Pool, DisputeFlag, VerificationRequest, Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -74,6 +74,8 @@ export default function AdminDashboard() {
   const [scoreUpdating, setScoreUpdating] = useState<string | null>(null)
   const [deletePoolId, setDeletePoolId] = useState<string | null>(null)
   const [deletingPool, setDeletingPool] = useState(false)
+  const [deleteUserId, setDeleteUserId] = useState<string | null>(null)
+  const [deletingUser, setDeletingUser] = useState(false)
   const [forceFollowTarget, setForceFollowTarget] = useState<string | null>(null)
   const [forceFollowing, setForceFollowing] = useState(false)
 
@@ -241,6 +243,21 @@ export default function AdminDashboard() {
       toast.error(err instanceof Error ? err.message : 'Failed to delete pool')
     } finally {
       setDeletingPool(false)
+    }
+  }
+
+  async function removeUser(userId: string) {
+    setDeletingUser(true)
+    try {
+      await apiDeleteUser(userId)
+      toast.success('User deleted')
+      setDeleteUserId(null)
+      setUsers(prev => prev.filter(u => u.id !== userId))
+      fetchAll()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete user')
+    } finally {
+      setDeletingUser(false)
     }
   }
 
@@ -855,6 +872,17 @@ export default function AdminDashboard() {
                             <SelectItem value="admin" className="text-xs">Admin</SelectItem>
                           </SelectContent>
                         </Select>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs text-destructive hover:text-destructive"
+                          title={u.id === profile?.id ? "You can't delete your own account" : `Delete ${u.display_name ?? 'this user'} and all their data`}
+                          disabled={u.id === profile?.id}
+                          onClick={() => setDeleteUserId(u.id)}
+                        >
+                          <Trash2 className="size-3.5" />Remove
+                        </Button>
                       </div>
                       <form
                         className="flex items-center gap-2 w-full sm:w-auto"
@@ -970,6 +998,30 @@ export default function AdminDashboard() {
               className="bg-destructive hover:bg-destructive/90"
             >
               {deletingPool ? 'Deleting…' : 'Delete Pool'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteUserId !== null} onOpenChange={open => { if (!open) setDeleteUserId(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Trash2 className="size-5 text-destructive" />Delete this user?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently deletes the account and every record tied to it — profile, pools they organized,
+              contributions, payments, notifications, messages and disputes. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingUser}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteUserId && removeUser(deleteUserId)}
+              disabled={deletingUser}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              {deletingUser ? 'Deleting…' : 'Delete User'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
