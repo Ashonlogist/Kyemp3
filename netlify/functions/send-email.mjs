@@ -12,17 +12,17 @@ const SENDER = process.env.EMAIL_FROM ?? 'Kyemp3 <no-reply@ashonlogist.website>'
 
 function verifyToken(token) {
   const secret = process.env.SUPABASE_JWT_SECRET
-  if (!secret) return null
+  if (!secret) return { error: 'SUPABASE_JWT_SECRET not configured on the server' }
   try {
     const [h, p, sig] = token.split('.')
-    if (!h || !p || !sig) return null
+    if (!h || !p || !sig) return { error: 'Malformed token' }
     const expected = crypto.createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url')
-    if (expected !== sig) return null
+    if (expected !== sig) return { error: 'Token signature mismatch (wrong SUPABASE_JWT_SECRET)' }
     const payload = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'))
-    if (payload.exp && payload.exp * 1000 < Date.now()) return null
-    return payload
+    if (payload.exp && payload.exp * 1000 < Date.now()) return { error: 'Token expired' }
+    return { payload }
   } catch {
-    return null
+    return { error: 'Token parse error' }
   }
 }
 
@@ -73,9 +73,10 @@ export async function handler(event) {
   try {
     const authHeader = event.headers?.authorization ?? ''
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
-    const payload = verifyToken(token)
-    if (!payload?.sub) {
-      return { statusCode: 401, headers, body: JSON.stringify({ error: 'Unauthorized' }) }
+    const result = verifyToken(token)
+    if (!result?.payload?.sub) {
+      const reason = result?.error ?? 'Missing authorization header'
+      return { statusCode: 401, headers, body: JSON.stringify({ error: `Unauthorized: ${reason}` }) }
     }
 
     const body = JSON.parse(event.body ?? '{}')
