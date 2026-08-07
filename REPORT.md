@@ -49,3 +49,32 @@ Supabase project: `edehthykkcqcfxgqjjxk` — 6 edge functions deployed `--no-ver
 - Escrow money only ever sits in the platform's Paystack balance (test-mode project). Nothing is moved to any individual in tests.
 - Recommend a human sign-off on the admin-transfer trigger (who may initiate, OTP finalize flow, and the failed-transfer retry policy) before production.
 - Live `charge.success` will save cards only for members who explicitly opted in; verify the checkout checkbox copy with the product owner.
+
+---
+
+## Update — Notification overhaul (deployed `2026-08-07`)
+
+### What was delivered
+
+1. **Centralized dispatch layer** (`supabase/functions/_shared/notify.ts`)
+   - `notifyUser(supabase, userId, category, payload)` — single path for member notifications: always writes the in-app notification via the `create_notification` RPC, then gates email/SMS/web-push on `notification_preferences` (fallback `DEFAULT_PREFERENCES`). Payments→email is hard-locked on (never disableable).
+   - `notifyRole(supabase, "admin"|"staff", payload)` — ops path; always in-app + email, no preference UI (email address always available).
+   - `_shared/email.ts` (Resend), `_shared/sms.ts` (Hubtel), `_shared/push.ts` (VAPID) — each no-ops cleanly without its env keys, so the stack degrades gracefully.
+2. **Preferences + push schema** — migration `20260809000001_kyemp3_notification_preferences.sql`: `notification_preferences` (12 rows/user, composite key `user_id+category+channel`, own-row RLS, seeded by an AFTER INSERT trigger on `profiles`) and `push_subscriptions` (`endpoint` UNIQUE, own-row RLS). Category defaults: payments/fulfillment all-on, social all-off, account email+push on / sms off. In-app is never optional.
+3. **All legacy call sites refactored** — 10 `sendEmail` + 19 `create_notification` sites across `kyemp3-pool-status`, `kyemp3-process-deadlines`, `kyemp3-webhook`, `kyemp3-charge-card`, `kyemp3-payout-transfer`, `kyemp3-fulfillment` now route through the dispatch layer. Stuck-pool alert added to `process-deadlines` (`STUCK_POOL_DAYS=7`, dedupes on existing `pool_stuck`).
+4. **New admin-alert functions** — `kyemp3-pool-create` (organizer-submission alert) and `kyemp3-dispute-flag` (server-side dispute insert + admin alert) + `src/lib/api.ts` helpers wired into `CreatePoolPage`/`PoolDetailPage`.
+5. **Web push client** — `public/sw.js` + `src/lib/push.ts`; `ProfilePage` "Notifications" card: per-category/per-channel toggles (payments→email locked) and an enable/disable push button.
+
+### What was verified (live, project `edehthykkcqcfxgqjjxk`)
+
+- Seed trigger fires on real profile insert → exactly 12 rows with correct defaults.
+- `kyemp3-pool-create` and `kyemp3-dispute-flag` return `{"ok":true}` with a real user; dispute row written with `status=open`; admin alert dispatch ran.
+- `create_notification` RPC (204), preference toggle upsert (`resolution=merge-duplicates`, 200), push-subscription insert (201) + endpoint-duplicate guard (409) all pass REST + RLS.
+- `tsc -b` + `vite build` pass; Deno check clean (only benign webusn/DOM-lib noise matching baseline); all 8 functions deployed (new versions ACTIVE).
+- Secrets set on remote: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `RESEND_API_KEY`, `STUCK_POOL_DAYS`.
+
+### Notes / follow-ups
+
+- `auth.signup` does not create a `profiles` row in this project (no auth trigger), so the seed trigger only runs when the app inserts a profile — verified against a real profile insert, and the trigger coexists with any explicit seeding (ON CONFLICT DO NOTHING).
+- SMS and push are dormant until `HUBTEL_*` / VAPID keys are populated with production credentials; VAPID keys are generated and already set.
+- Push delivery uses web-push best-effort semantics: silent failure without VAPID keys, and 404/410 subscriptions are pruned on send.
