@@ -35,15 +35,15 @@ Deno.serve(async (req: Request) => {
     if (!user_id) throw new Error("user_id is required");
     if (user_id === user.id) throw new Error("You can't delete your own account");
 
+    // Never remove the last admin. Users with no profile are treated as
+    // members and can always be deleted.
     const { data: target } = await supabase
       .from("profiles")
       .select("id, role")
       .eq("id", user_id)
       .maybeSingle();
-    if (!target) throw new Error("User not found");
 
-    // Never remove the last admin.
-    if (target.role === "admin") {
+    if (target?.role === "admin") {
       const { count } = await supabase
         .from("profiles")
         .select("id", { count: "exact", head: true })
@@ -54,8 +54,18 @@ Deno.serve(async (req: Request) => {
     }
 
     // Deleting the auth user cascades the profile and every related record.
-    const { error } = await supabase.auth.admin.deleteUser(user_id);
-    if (error) throw new Error(error.message);
+    // The privileged SECURITY DEFINER RPC runs the delete so the cascade is not
+    // subject to the role restrictions that break GoTrue's admin delete.
+    const caller = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: `Bearer ${token}` } } }
+    );
+    const { error } = await caller.rpc("kyemp3_admin_delete_user", { uid: user_id });
+    if (error) {
+      console.error("kyemp3_admin_delete_user failed", JSON.stringify(error));
+      throw new Error(error.message);
+    }
 
     return new Response(
       JSON.stringify({ ok: true, user_id }),
