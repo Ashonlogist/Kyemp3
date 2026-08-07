@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home, Package, Wallet } from 'lucide-react'
+import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home, Package, Wallet, UserCog, ChevronDown } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import NotificationBell from '@/components/NotificationBell'
@@ -15,6 +15,8 @@ export default function Navbar() {
   const navigate = useNavigate()
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
+  const manageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -24,9 +26,19 @@ export default function Navbar() {
 
   useEffect(() => {
     setMenuOpen(false)
+    setManageOpen(false)
   }, [location.pathname])
 
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (manageRef.current && !manageRef.current.contains(e.target as Node)) setManageOpen(false)
+    }
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [])
+
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/')
+  const manageActive = isActive('/staff') || isActive('/admin')
 
   return (
     <header
@@ -45,7 +57,7 @@ export default function Navbar() {
           <img src="/logo.svg" alt="Kyemp3" className="hidden sm:block h-12 w-auto transition-transform duration-200 group-hover:scale-105" />
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide">
           <NavLink to="/" active={location.pathname === '/'}>
             <Home className="size-4 mr-1.5" />Home
           </NavLink>
@@ -63,15 +75,45 @@ export default function Navbar() {
               <NavLink to="/profile" active={isActive('/profile')}>
                 <User className="size-4 mr-1.5" />My Account
               </NavLink>
-              {(profile.role === 'admin' || profile.role === 'staff') && (
-                <NavLink to="/staff" active={isActive('/staff')}>
-                  <Package className="size-4 mr-1.5" />Fulfillment
-                </NavLink>
-              )}
-              {profile.role === 'admin' && (
-                <NavLink to="/admin" active={isActive('/admin')}>
-                  <ShieldCheck className="size-4 mr-1.5" />Admin
-                </NavLink>
+              {/*
+                Manage dropdown — the designated home for ALL admin/staff-only nav entries.
+                Add future admin surfaces (Payouts, etc.) as MenuItems here, NOT as new flat
+                top-level NavLinks, to avoid reintroducing desktop navbar overflow.
+              */}
+              {(profile.role === 'staff' || profile.role === 'admin') && (
+                <div className="relative" ref={manageRef}>
+                  <button
+                    type="button"
+                    onClick={() => setManageOpen(o => !o)}
+                    aria-expanded={manageOpen}
+                    className={cn(
+                      'relative px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap',
+                      manageActive
+                        ? 'text-primary bg-primary/10'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/80'
+                    )}
+                  >
+                    <UserCog className="size-4" />
+                    Manage
+                    <ChevronDown className={cn('size-3 transition-transform', manageOpen && 'rotate-180')} />
+                  </button>
+                  {manageOpen && (
+                    <div className="absolute left-0 top-full mt-2 w-56 rounded-2xl glass border border-border/60 shadow-2xl shadow-black/10 overflow-hidden animate-scale-in z-50">
+                      <MenuItem
+                        onClick={() => { setManageOpen(false); navigate('/staff') }}
+                        icon={<Package className="size-4" />}
+                        label="Fulfillment"
+                      />
+                      {profile.role === 'admin' && (
+                        <MenuItem
+                          onClick={() => { setManageOpen(false); navigate('/admin') }}
+                          icon={<ShieldCheck className="size-4" />}
+                          label="Admin Dashboard"
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
             </>
           )}

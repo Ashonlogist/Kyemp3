@@ -133,8 +133,8 @@ export default function SearchBar() {
           className={cn(
             'flex items-center rounded-xl border transition-all duration-300 ease-out bg-card',
             open
-              ? 'w-72 border-primary/40 shadow-lg shadow-primary/10 ring-2 ring-primary/10'
-              : 'w-44 border-border/70 hover:border-primary/40'
+              ? 'w-64 xl:w-72 border-primary/40 shadow-lg shadow-primary/10 ring-2 ring-primary/10'
+              : 'w-36 xl:w-44 border-border/70 hover:border-primary/40'
           )}
         >
           <Search className={cn('ml-3 size-4 shrink-0 transition-colors', open ? 'text-primary' : 'text-muted-foreground')} />
