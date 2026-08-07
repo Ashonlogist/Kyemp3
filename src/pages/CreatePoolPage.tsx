@@ -1,10 +1,10 @@
-import React, { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { useNavigate, Link, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck, RotateCcw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { notifyPoolSubmitted } from '@/lib/api'
-import type { PoolType } from '@/types'
+import type { Pool, PoolType } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -43,10 +43,13 @@ const POOL_TYPES = [
 
 export default function CreatePoolPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const repoolId = searchParams.get('repool')
   const { profile } = useAuth()
   const [poolType, setPoolType] = useState<PoolType>('product')
   const [loading, setLoading] = useState(false)
   const [agreedToTerms, setAgreedToTerms] = useState(false)
+  const [repoolTitle, setRepoolTitle] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     title: '',
@@ -68,6 +71,41 @@ export default function CreatePoolPage() {
     min_units_required: '',
     total_amount_needed: '',
   })
+
+  useEffect(() => {
+    if (!repoolId) return
+    ;(async () => {
+      const { data, error } = await supabase
+        .from('pools')
+        .select('*')
+        .eq('id', repoolId)
+        .maybeSingle()
+      if (error || !data) {
+        toast.error('Could not load the original pool for relaunch')
+        return
+      }
+      const src = data as Pool
+      setPoolType(src.pool_type)
+      setRepoolTitle(src.title ?? null)
+      setForm(f => ({
+        ...f,
+        title: src.title ?? '',
+        description: src.description ?? '',
+        image_url: src.image_url ?? '',
+        supplier_link: src.supplier_link ?? '',
+        unit_bulk_price: src.unit_bulk_price != null ? String(src.unit_bulk_price) : '',
+        moq_units: src.moq_units != null ? String(src.moq_units) : '',
+        provider_name: src.provider_name ?? '',
+        normal_price: src.normal_price != null ? String(src.normal_price) : '',
+        discounted_price: src.discounted_price != null ? String(src.discounted_price) : '',
+        required_participants: src.required_participants != null ? String(src.required_participants) : '',
+        instrument_name: src.instrument_name ?? '',
+        price_per_unit: src.price_per_unit != null ? String(src.price_per_unit) : '',
+        min_units_required: src.min_units_required != null ? String(src.min_units_required) : '',
+        total_amount_needed: src.total_amount_needed != null ? String(src.total_amount_needed) : '',
+      }))
+    })()
+  }, [repoolId])
 
   function set(field: string, value: string) {
     setForm(f => ({ ...f, [field]: value }))
@@ -195,11 +233,27 @@ export default function CreatePoolPage() {
       </Button>
 
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight">Create a Pool</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight">{repoolTitle ? 'Relaunch a Pool' : 'Create a Pool'}</h1>
         <p className="text-muted-foreground text-sm mt-1">
           Propose a group buying opportunity. Your pool will be reviewed by admin before going public.
         </p>
       </div>
+
+      {repoolTitle && (
+        <div className="bg-primary/10 border border-primary/20 rounded-xl p-4 flex gap-3 items-start">
+          <RotateCcw className="size-5 text-primary shrink-0 mt-0.5" />
+          <div className="text-sm space-y-1.5">
+            <p className="font-semibold">Relaunching from &ldquo;{repoolTitle}&rdquo;</p>
+            <p className="text-xs text-muted-foreground">
+              We&rsquo;ve prefilled the details from the original pool for you to review and adjust, then set a fresh
+              deadline. The relaunched pool goes through the same admin review as any new pool.
+            </p>
+            <Link to={`/pools/${repoolId}`} className="text-xs text-primary underline inline-flex items-center gap-1">
+              View original pool <ArrowLeft className="size-3" />
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Organizer responsibility notice */}
       <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 flex gap-3">

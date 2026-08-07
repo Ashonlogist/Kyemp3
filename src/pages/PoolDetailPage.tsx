@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Clock, Users, Star, Package, Stethoscope, BarChart3,
-  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2, ShoppingBag
+  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2, ShoppingBag, RotateCcw
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { fulfillmentAction, poolStatusAction, flagDispute as apiFlagDispute } from '@/lib/api'
@@ -780,6 +780,14 @@ export default function PoolDetailPage() {
               </div>
             )}
           </div>
+        )}
+        {(isOrganizer || isAdmin) && ['confirmed_purchasing', 'purchased', 'fulfilled'].includes(pool.status) && (
+          <Button size="lg" variant="outline" className="w-full shadow-lg" asChild>
+            <Link to={`/pools/new?repool=${pool.id}`}>
+              <RotateCcw className="size-4" />
+              Relaunch as New Pool
+            </Link>
+          </Button>
         )}
         {profile && pool.status === 'open' && (
           <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={flagDispute}>
