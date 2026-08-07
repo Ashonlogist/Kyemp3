@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon, CreditCard, Trash2, Landmark, Plus } from 'lucide-react'
+import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon, CreditCard, Trash2, Landmark, Plus, BellRing } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { uploadToStorage, listSavedCards, removeCard, payoutAccountAction } from '@/lib/api'
+import { loadPreferences, setPreference, hasPushSubscription, enablePush, disablePush, isPushSupported, DEFAULT_PREFS, CATEGORY_LABELS, CHANNEL_LABELS, type NotificationPref } from '@/lib/push'
 import type { PoolContribution, Profile, VerificationLevel, SavedPaymentMethod, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -66,6 +67,10 @@ export default function ProfilePage() {
   const [recipientName, setRecipientName] = useState('')
   const [resolvedName, setResolvedName] = useState('')
   const [savingPayout, setSavingPayout] = useState(false)
+  const [prefs, setPrefs] = useState<Record<string, Record<string, boolean>>>({})
+  const [prefsLoading, setPrefsLoading] = useState(true)
+  const [pushEnabled, setPushEnabled] = useState(false)
+  const [pushLoading, setPushLoading] = useState(false)
 
   useEffect(() => {
     if (!profile) return
@@ -105,6 +110,78 @@ export default function ProfilePage() {
     void load()
     return () => { cancelled = true }
   }, [profile])
+
+  useEffect(() => {
+    if (!profile) return
+    let cancelled = false
+    const load = async () => {
+      setPrefsLoading(true)
+      try {
+        const rows = await loadPreferences(profile.id)
+        if (cancelled) return
+        const map: Record<string, Record<string, boolean>> = {}
+        for (const cat of ['payments', 'fulfillment', 'social', 'account']) {
+          map[cat] = { ...DEFAULT_PREFS[cat] }
+          for (const ch of ['email', 'sms', 'push']) {
+            const row = rows.find(r => r.category === cat && r.channel === ch)
+            if (row) map[cat][ch] = row.enabled
+          }
+        }
+        setPrefs(map)
+        setPushEnabled(await hasPushSubscription(profile.id))
+      } catch {
+        // Leave defaults shown if preferences can't be read.
+      } finally {
+        if (!cancelled) setPrefsLoading(false)
+      }
+    }
+    void load()
+    return () => { cancelled = true }
+  }, [profile])
+
+  async function togglePref(category: string, channel: string, enabled: boolean) {
+    if (!profile) return
+    setPrefs(prev => ({ ...prev, [category]: { ...prev[category], [channel]: enabled } }))
+    try {
+      await setPreference({
+        user_id: profile.id,
+        category,
+        channel,
+        enabled,
+      } as NotificationPref)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update preference')
+      setPrefs(prev => ({ ...prev, [category]: { ...prev[category], [channel]: !enabled } }))
+    }
+  }
+
+  async function handleEnablePush() {
+    if (!profile) return
+    setPushLoading(true)
+    try {
+      await enablePush(profile.id)
+      setPushEnabled(true)
+      toast.success('Push notifications enabled')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not enable push notifications')
+    } finally {
+      setPushLoading(false)
+    }
+  }
+
+  async function handleDisablePush() {
+    if (!profile) return
+    setPushLoading(true)
+    try {
+      await disablePush(profile.id)
+      setPushEnabled(false)
+      toast.success('Push notifications disabled')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not disable push notifications')
+    } finally {
+      setPushLoading(false)
+    }
+  }
 
   async function loadBanks() {
     try {
@@ -475,6 +552,88 @@ export default function ProfilePage() {
             <p className="text-[11px] text-muted-foreground mt-2">
               Dark mode uses the Kyemp3 midnight slate palette.
             </p>
+          </CardContent>
+        </Card>
+
+        {/* Notifications */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <BellRing className="size-4" />
+              Notifications
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {isPushSupported() ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">Browser push</div>
+                  <div className="text-xs text-muted-foreground">
+                    {pushEnabled
+                      ? 'Enabled on this device. Notifications arrive even when the app is closed.'
+                      : 'Get a browser notification for payments, fulfillment and account updates.'}
+                  </div>
+                </div>
+                {pushEnabled ? (
+                  <Button size="sm" variant="outline" onClick={handleDisablePush} disabled={pushLoading} className="shrink-0">
+                    {pushLoading ? <Loader2 className="size-4 animate-spin" /> : 'Disable'}
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={handleEnablePush} disabled={pushLoading} className="shrink-0">
+                    {pushLoading ? <Loader2 className="size-4 animate-spin" /> : 'Enable'}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Browser push isn't supported in this browser.</p>
+            )}
+
+            <div className="text-xs text-muted-foreground">
+              Choose how you're reached for each type of update. In-app notifications are always on.
+              Email for payments can't be turned off.
+            </div>
+
+            {prefsLoading ? (
+              <p className="text-muted-foreground text-sm text-center py-4">Loading…</p>
+            ) : (
+              <div className="space-y-3">
+                {['payments', 'fulfillment', 'social', 'account'].map(cat => (
+                  <div key={cat} className="rounded-lg border p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">{CATEGORY_LABELS[cat]}</span>
+                      <div className="flex items-center gap-1.5">
+                        {(['email', 'sms', 'push'] as const).map(ch => {
+                          const locked = cat === 'payments' && ch === 'email'
+                          const enabled = prefs[cat]?.[ch] ?? DEFAULT_PREFS[cat][ch]
+                          return (
+                            <button
+                              key={ch}
+                              type="button"
+                              disabled={locked}
+                              title={locked ? 'Payments email alerts are always on' : `${CATEGORY_LABELS[cat]} via ${CHANNEL_LABELS[ch]}`}
+                              onClick={() => void togglePref(cat, ch, !enabled)}
+                              className={`flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed ${
+                                enabled
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-muted text-muted-foreground hover:text-foreground'
+                              } ${locked ? 'opacity-70' : ''}`}
+                            >
+                              <span className={`size-1.5 rounded-full ${enabled ? 'bg-primary-foreground' : 'bg-muted-foreground'}`} />
+                              {CHANNEL_LABELS[ch]}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {!profile.phone && (
+                  <p className="text-[11px] text-muted-foreground">
+                    SMS alerts need a phone number — add one under Edit profile.
+                  </p>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 

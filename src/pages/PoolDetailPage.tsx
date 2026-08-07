@@ -5,7 +5,7 @@ import {
   ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2, ShoppingBag
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { fulfillmentAction, poolStatusAction } from '@/lib/api'
+import { fulfillmentAction, poolStatusAction, flagDispute as apiFlagDispute } from '@/lib/api'
 import type { Pool, PoolContribution } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -296,15 +296,11 @@ export default function PoolDetailPage() {
     const reason = prompt('Briefly describe the issue (this will be reviewed by admin):')
     if (!reason?.trim()) return
 
-    const { error } = await supabase.from('dispute_flags').insert({
-      pool_id: pool.id,
-      flagger_id: profile.id,
-      reason: reason.trim(),
-    })
-    if (error) {
-      toast.error('Failed to submit flag')
-    } else {
+    try {
+      await apiFlagDispute(pool.id, reason.trim())
       toast.success('Dispute flagged — admin will review shortly')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to submit flag')
     }
   }
 

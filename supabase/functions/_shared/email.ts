@@ -2,6 +2,11 @@
 // No-ops silently if RESEND_API_KEY is not set, so functions still work
 // without email until the user configures Resend + DNS.
 
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+
+// Loosely-typed client so rows are `any` (not `never`) for any instantiation.
+type Kyemp3Client = SupabaseClient<any, any, any, any, any>;
+
 export const EMAIL_FROM = "Kyemp3 <no-reply@ashonlogist.website>";
 
 export interface EmailInput {
@@ -52,7 +57,7 @@ function buildHtml(input: EmailInput): string {
 
 // Send an email to a user (resolved from profiles.email). Best-effort.
 export async function sendEmail(
-  supabase: ReturnType<typeof import("npm:@supabase/supabase-js@2").createClient>,
+  supabase: Kyemp3Client,
   input: EmailInput
 ): Promise<void> {
   const apiKey = Deno.env.get("RESEND_API_KEY");

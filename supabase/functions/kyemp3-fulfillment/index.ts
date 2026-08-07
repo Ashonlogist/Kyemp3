@@ -1,7 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
-import { sendEmail } from "../_shared/email.ts";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { notifyUser } from "../_shared/notify.ts";
 import { getDeliveryAdapter } from "../_shared/delivery.ts";
+
+// Loose client type so helper signatures accept any supabase-js instantiation
+// with `any` rows (ReturnType<typeof createClient> resolves to a `never`-row
+// client under Deno's npm resolution, which breaks .from()/.update() typing).
+type Kyemp3Client = SupabaseClient<any, any, any, any, any>;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -218,12 +223,11 @@ Deno.serve(async (req: Request) => {
           .eq("fulfillment_status", "ready_pickup");
 
         if (error) throw new Error(error.message);
-        await supabase.rpc("create_notification", {
-          p_user_id: user.id,
-          p_title: "Pickup verified",
-          p_body: `You've confirmed pickup of your item. Thanks for using Kyemp3!`,
-          p_type: "order_delivered",
-          p_pool_id: pool_id,
+        await notifyUser(supabase, user.id, "fulfillment", {
+          title: "Pickup verified",
+          body: `You've confirmed pickup of your item. Thanks for using Kyemp3!`,
+          type: "order_delivered",
+          poolId: pool_id,
         });
         return { ok: true, contribution_id: order.id, fulfillment_status: "delivered" };
       },
@@ -248,7 +252,7 @@ Deno.serve(async (req: Request) => {
 
 // Loads an order + its pool, verifying the pool is in an active fulfillment state.
 async function requireFulfillableOrder(
-  supabase: ReturnType<typeof createClient>,
+  supabase: Kyemp3Client,
   contribution_id: string
 ) {
   const { data: order } = await supabase
@@ -276,7 +280,7 @@ async function requireFulfillableOrder(
 
 // Guarded status transition: only succeeds if the order is in `from` status.
 async function guardedUpdate(
-  supabase: ReturnType<typeof createClient>,
+  supabase: Kyemp3Client,
   contribution_id: string,
   from: string,
   patch: Record<string, unknown>
@@ -292,7 +296,7 @@ async function guardedUpdate(
 }
 
 async function notifyMember(
-  supabase: ReturnType<typeof createClient>,
+  supabase: Kyemp3Client,
   userId: string,
   poolId: string,
   poolTitle: string,
@@ -304,20 +308,15 @@ async function notifyMember(
     rows?: { label: string; value: string }[];
   }
 ) {
-  await supabase.rpc("create_notification", {
-    p_user_id: userId,
-    p_title: input.title,
-    p_body: input.body,
-    p_type: input.type,
-    p_pool_id: poolId,
-  });
-  await sendEmail(supabase, {
-    userId,
-    type: input.type,
-    subject: input.subject,
+  await notifyUser(supabase, userId, "fulfillment", {
     title: input.title,
     body: input.body,
-    rows: input.rows,
-    action: { label: "View pool", url: `/pools/${poolId}` },
+    type: input.type,
+    poolId,
+    email: {
+      subject: input.subject,
+      rows: input.rows,
+      action: { label: "View pool", url: `/pools/${poolId}` },
+    },
   });
 }

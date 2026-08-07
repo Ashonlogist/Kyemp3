@@ -1,7 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createHmac } from "node:crypto";
-import { sendEmail } from "../_shared/email.ts";
+import { notifyUser } from "../_shared/notify.ts";
+
+// Loose client type so helper signatures accept any supabase-js instantiation
+// with `any` rows (see _shared/notify.ts for the rationale).
+type Kyemp3Client = SupabaseClient<any, any, any, any, any>;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -65,7 +69,7 @@ Deno.serve(async (req: Request) => {
   }
 });
 
-async function handleChargeSuccess(supabase: ReturnType<typeof createClient>, data: Record<string, unknown>) {
+async function handleChargeSuccess(supabase: Kyemp3Client, data: Record<string, unknown>) {
   const reference = data.reference as string;
   const metadata = (data.metadata as Record<string, unknown>) ?? {};
   const pool_id = metadata.pool_id as string;
@@ -108,33 +112,28 @@ async function handleChargeSuccess(supabase: ReturnType<typeof createClient>, da
     await saveCardIfRequested(supabase, user_id, data.authorization as Record<string, unknown> | undefined);
   }
 
-  // 3. Notify participant
-  await supabase.rpc("create_notification", {
-    p_user_id: user_id,
-    p_title: "Payment confirmed!",
-    p_body: "Your contribution has been confirmed. You're in the pool.",
-    p_type: "payment_confirmed",
-    p_pool_id: pool_id,
-  });
-
-  // 3b. Email the participant
-  await sendEmail(supabase, {
-    userId: user_id,
+  // 3. Notify participant (in-app always; email/sms/push per preferences)
+  await notifyUser(supabase, user_id, "payments", {
+    title: "Payment confirmed!",
+    body: "Your contribution has been confirmed. You're in the pool.",
     type: "payment_confirmed",
-    subject: "Your pool contribution is confirmed",
-    title: "Payment confirmed",
-    body: "Your contribution has been confirmed and you're now officially in the pool.",
-    rows: [
-      { label: "Reference", value: reference },
-      { label: "Amount", value: `GHS ${amount.toLocaleString()}` },
-    ],
+    poolId: pool_id,
+    email: {
+      subject: "Your pool contribution is confirmed",
+      title: "Payment confirmed",
+      body: "Your contribution has been confirmed and you're now officially in the pool.",
+      rows: [
+        { label: "Reference", value: reference },
+        { label: "Amount", value: `GHS ${amount.toLocaleString()}` },
+      ],
+    },
   });
 
   // 4. Check if pool is now full → lock it
   await checkAndLockPool(supabase, pool_id);
 }
 
-async function checkAndLockPool(supabase: ReturnType<typeof createClient>, pool_id: string) {
+async function checkAndLockPool(supabase: Kyemp3Client, pool_id: string) {
   const { data: pool } = await supabase
     .from("pools")
     .select("*")
@@ -177,43 +176,35 @@ async function checkAndLockPool(supabase: ReturnType<typeof createClient>, pool_
     .eq("status", "confirmed");
 
   for (const c of contribs ?? []) {
-    await supabase.rpc("create_notification", {
-      p_user_id: c.user_id,
-      p_title: "Pool is full! Purchase underway.",
-      p_body: `The pool has reached its target. The organizer is now executing the purchase.`,
-      p_type: "pool_confirmed",
-      p_pool_id: pool_id,
-    });
-
-    await sendEmail(supabase, {
-      userId: c.user_id,
+    await notifyUser(supabase, c.user_id, "payments", {
+      title: "Pool is full! Purchase underway.",
+      body: `The pool has reached its target. The organizer is now executing the purchase.`,
       type: "pool_confirmed",
-      subject: `"${pool.title}" is full!`,
-      title: "Pool is full — purchase underway",
-      body: `The pool "${pool.title}" has reached its target. The organizer is now executing the purchase on your behalf.`,
+      poolId: pool_id,
+      email: {
+        subject: `"${pool.title}" is full!`,
+        title: "Pool is full — purchase underway",
+        body: `The pool "${pool.title}" has reached its target. The organizer is now executing the purchase on your behalf.`,
+      },
     });
   }
 
   // Notify organizer
-  await supabase.rpc("create_notification", {
-    p_user_id: pool.organizer_id,
-    p_title: "Your pool is full — time to purchase!",
-    p_body: `All participants have paid. Log in to confirm you've executed the purchase.`,
-    p_type: "pool_confirmed",
-    p_pool_id: pool_id,
-  });
-
-  await sendEmail(supabase, {
-    userId: pool.organizer_id,
+  await notifyUser(supabase, pool.organizer_id, "payments", {
+    title: "Your pool is full — time to purchase!",
+    body: `All participants have paid. Log in to confirm you've executed the purchase.`,
     type: "pool_confirmed",
-    subject: `"${pool.title}" is full — time to purchase!`,
-    title: "Your pool is full",
-    body: `All participants in "${pool.title}" have paid. Log in to confirm you've executed the purchase.`,
-    action: { label: "Open pools", url: "/pools" },
+    poolId: pool_id,
+    email: {
+      subject: `"${pool.title}" is full — time to purchase!`,
+      title: "Your pool is full",
+      body: `All participants in "${pool.title}" have paid. Log in to confirm you've executed the purchase.`,
+      action: { label: "Open pools", url: "/pools" },
+    },
   });
 }
 
-async function handleRefundProcessed(supabase: ReturnType<typeof createClient>, data: Record<string, unknown>) {
+async function handleRefundProcessed(supabase: Kyemp3Client, data: Record<string, unknown>) {
   const reference = data.transaction_reference as string;
   if (!reference) return;
 
@@ -235,26 +226,22 @@ async function handleRefundProcessed(supabase: ReturnType<typeof createClient>, 
       .update({ status: "refunded" })
       .eq("paystack_reference", reference);
 
-    await supabase.rpc("create_notification", {
-      p_user_id: contrib.user_id,
-      p_title: "Refund processed",
-      p_body: "Your contribution refund has been processed. Funds will return to your account within 3–5 business days.",
-      p_type: "refund_processed",
-      p_pool_id: contrib.pool_id,
-    });
-
-    await sendEmail(supabase, {
-      userId: contrib.user_id,
-      type: "refund_processed",
-      subject: "Your Kyemp3 refund has been processed",
+    await notifyUser(supabase, contrib.user_id, "payments", {
       title: "Refund processed",
-      body: "Your contribution refund has been processed. The money will return to your payment method within 3–5 business days.",
+      body: "Your contribution refund has been processed. Funds will return to your account within 3–5 business days.",
+      type: "refund_processed",
+      poolId: contrib.pool_id,
+      email: {
+        subject: "Your Kyemp3 refund has been processed",
+        title: "Refund processed",
+        body: "Your contribution refund has been processed. The money will return to your payment method within 3–5 business days.",
+      },
     });
   }
 }
 
 async function saveCardIfRequested(
-  supabase: SupabaseClient,
+  supabase: Kyemp3Client,
   user_id: string,
   authorization: Record<string, unknown> | undefined
 ) {
@@ -288,7 +275,7 @@ async function saveCardIfRequested(
 }
 
 async function handleTransferEvent(
-  supabase: SupabaseClient,
+  supabase: Kyemp3Client,
   data: Record<string, unknown>,
   outcome: "success" | "failed"
 ) {
@@ -320,12 +307,11 @@ async function handleTransferEvent(
     .eq("id", row.id as string);
 
   if (outcome === "failed") {
-    await supabase.rpc("create_notification", {
-      p_user_id: row.recipient_id,
-      p_title: "Payout failed",
-      p_body: `A payout to your account could not be completed (GHS ${row.amount_ghs}). Contact support.`,
-      p_type: "payout_failed",
-      p_pool_id: row.pool_id,
+    await notifyUser(supabase, row.recipient_id as string, "payments", {
+      title: "Payout failed",
+      body: `A payout to your account could not be completed (GHS ${row.amount_ghs}). Contact support.`,
+      type: "payout_failed",
+      poolId: row.pool_id as string | null,
     });
   }
 }

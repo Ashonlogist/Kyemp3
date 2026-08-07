@@ -1,6 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { sendEmail } from "../_shared/email.ts";
+import { notifyUser, notifyRole } from "../_shared/notify.ts";
+
+// Days a pool may sit in confirmed_purchasing before admins get a "stuck pool"
+// alert. Configurable via env; default 7. Documented, not a magic number.
+const STUCK_POOL_DAYS = parseInt(Deno.env.get("STUCK_POOL_DAYS") ?? "7", 10);
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -137,26 +141,21 @@ Deno.serve(async (req: Request) => {
         }
 
         // Notify participant
-        await supabase.rpc("create_notification", {
-          p_user_id: contrib.user_id,
-          p_title: "Pool failed — refund initiated",
-          p_body: `"${pool.title}" didn't fill in time. Your GHS ${contrib.amount.toLocaleString()} will be refunded within 3–5 business days.`,
-          p_type: "pool_failed",
-          p_pool_id: pool.id,
-        });
-
-        // Email participant about the refund
-        await sendEmail(supabase, {
-          userId: contrib.user_id,
-          type: "pool_failed",
-          subject: `"${pool.title}" didn't fill — refund on the way`,
+        await notifyUser(supabase, contrib.user_id, "payments", {
           title: "Pool failed — refund initiated",
-          body: `Unfortunately "${pool.title}" didn't reach its target before the deadline. Your contribution is being refunded.`,
-          rows: [
-            { label: "Amount", value: `GHS ${contrib.amount.toLocaleString()}` },
-            { label: "Status", value: refundStatus === "pending" ? "Refund initiated" : "Refund failed — contact support" },
-          ],
-          action: { label: "View pools", url: "/pools" },
+          body: `"${pool.title}" didn't fill in time. Your GHS ${contrib.amount.toLocaleString()} will be refunded within 3–5 business days.`,
+          type: "pool_failed",
+          poolId: pool.id,
+          email: {
+            subject: `"${pool.title}" didn't fill — refund on the way`,
+            title: "Pool failed — refund initiated",
+            body: `Unfortunately "${pool.title}" didn't reach its target before the deadline. Your contribution is being refunded.`,
+            rows: [
+              { label: "Amount", value: `GHS ${contrib.amount.toLocaleString()}` },
+              { label: "Status", value: refundStatus === "pending" ? "Refund initiated" : "Refund failed — contact support" },
+            ],
+            action: { label: "View pools", url: "/pools" },
+          },
         });
       }
 
@@ -168,25 +167,56 @@ Deno.serve(async (req: Request) => {
         .eq("status", "pending");
 
       // Notify organizer
-      await supabase.rpc("create_notification", {
-        p_user_id: pool.organizer_id,
-        p_title: "Your pool did not fill",
-        p_body: `"${pool.title}" expired without reaching its target. All confirmed contributions are being refunded.`,
-        p_type: "pool_failed",
-        p_pool_id: pool.id,
-      });
-
-      // Email organizer
-      await sendEmail(supabase, {
-        userId: pool.organizer_id,
-        type: "pool_failed",
-        subject: `"${pool.title}" didn't fill`,
+      await notifyUser(supabase, pool.organizer_id, "payments", {
         title: "Your pool did not fill",
-        body: `"${pool.title}" expired without reaching its target. All confirmed contributions are being refunded to participants.`,
-        action: { label: "View pools", url: "/pools" },
+        body: `"${pool.title}" expired without reaching its target. All confirmed contributions are being refunded.`,
+        type: "pool_failed",
+        poolId: pool.id,
+        email: {
+          subject: `"${pool.title}" didn't fill`,
+          title: "Your pool did not fill",
+          body: `"${pool.title}" expired without reaching its target. All confirmed contributions are being refunded to participants.`,
+          action: { label: "View pools", url: "/pools" },
+        },
       });
 
       results.push({ pool_id: pool.id, refunds_initiated: refundsInitiated, already_full: false });
+    }
+
+    // "Things falling through the cracks" alert: flag pools stuck in
+    // confirmed_purchasing past the threshold with no progress to purchased.
+    if (STUCK_POOL_DAYS > 0) {
+      const cutoff = new Date(Date.now() - STUCK_POOL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      const { data: stuck } = await supabase
+        .from("pools")
+        .select("id, title, confirmed_at")
+        .eq("status", "confirmed_purchasing")
+        .lt("confirmed_at", cutoff)
+        .is("purchased_at", null);
+
+      for (const p of stuck ?? []) {
+        const { count } = await supabase
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("type", "pool_stuck")
+          .eq("pool_id", p.id)
+          .gte("created_at", cutoff);
+
+        if ((count ?? 0) > 0) continue;
+
+        await notifyRole(supabase, "admin", {
+          title: "Pool stuck — no purchase progress",
+          body: `"${p.title}" has been locked for purchase for ${STUCK_POOL_DAYS}+ days with no confirmation. Review it.`,
+          type: "pool_stuck",
+          poolId: p.id,
+          email: {
+            subject: `"${p.title}" stuck in purchase for ${STUCK_POOL_DAYS}+ days`,
+            title: "Pool stuck — no purchase progress",
+            body: `"${p.title}" entered the purchase phase ${STUCK_POOL_DAYS}+ days ago and hasn't been confirmed as purchased. Review whether the organizer needs a nudge or the pool needs refunding.`,
+            action: { label: "Review pool", url: `/pools/${p.id}` },
+          },
+        });
+      }
     }
 
     return new Response(

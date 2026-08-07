@@ -199,6 +199,28 @@ export async function processDeadlines() {
   return data
 }
 
+export async function notifyPoolSubmitted(poolId: string) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-pool-create`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ pool_id: poolId }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? `Pool submission alert failed (${res.status})`)
+  return data as { ok: boolean; pool_id: string }
+}
+
+export async function flagDispute(poolId: string, reason: string) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-dispute-flag`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ pool_id: poolId, reason }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? `Dispute flag failed (${res.status})`)
+  return data as { ok: boolean; pool_id: string }
+}
+
 export async function uploadToStorage(folder: string, file: File): Promise<string> {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')

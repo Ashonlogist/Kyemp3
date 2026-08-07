@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { notifyUser } from "../_shared/notify.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -131,12 +132,11 @@ Deno.serve(async (req: Request) => {
           })
           .eq("paystack_reference", reference);
 
-        await supabase.rpc("create_notification", {
-          p_user_id: pool.organizer_id,
-          p_title: "Payout sent",
-          p_body: `Your payout of GHS ${total.toFixed(2)} for "${pool.title}" has been initiated.`,
-          p_type: "payout_initiated",
-          p_pool_id: pool_id,
+        await notifyUser(supabase, pool.organizer_id, "payments", {
+          title: "Payout sent",
+          body: `Your payout of GHS ${total.toFixed(2)} for "${pool.title}" has been initiated.`,
+          type: "payout_initiated",
+          poolId: pool_id,
         });
 
         return new Response(

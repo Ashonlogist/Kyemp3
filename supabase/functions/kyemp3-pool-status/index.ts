@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { sendEmail } from "../_shared/email.ts";
+import { notifyUser, notifyRole } from "../_shared/notify.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -133,106 +133,105 @@ Deno.serve(async (req: Request) => {
 
     // ── Notifications / emails per transition ──
     if (action === "approve") {
-      await supabase.rpc("create_notification", {
-        p_user_id: pool.organizer_id,
-        p_title: "Pool approved",
-        p_body: `"${pool.title}" has been approved and is now open to members.`,
-        p_type: "pool_approved",
-        p_pool_id: pool_id,
-      });
-      await sendEmail(supabase, {
-        userId: pool.organizer_id,
+      await notifyUser(supabase, pool.organizer_id, "payments", {
+        title: "Pool approved",
+        body: `"${pool.title}" has been approved and is now open to members.`,
         type: "pool_approved",
-        subject: `"${pool.title}" is approved and live`,
-        title: "Your pool is live",
-        body: `"${pool.title}" has been approved. Members can now join until the deadline.`,
-        action: { label: "View pool", url: `/pools/${pool_id}` },
+        poolId: pool_id,
+        email: {
+          subject: `"${pool.title}" is approved and live`,
+          title: "Your pool is live",
+          body: `"${pool.title}" has been approved. Members can now join until the deadline.`,
+          action: { label: "View pool", url: `/pools/${pool_id}` },
+        },
       });
     }
 
     if (action === "cancel") {
-      await supabase.rpc("create_notification", {
-        p_user_id: pool.organizer_id,
-        p_title: "Pool cancelled",
-        p_body: `"${pool.title}" was cancelled${reason ? `: ${reason}` : "."}`,
-        p_type: "pool_cancelled",
-        p_pool_id: pool_id,
+      await notifyUser(supabase, pool.organizer_id, "payments", {
+        title: "Pool cancelled",
+        body: `"${pool.title}" was cancelled${reason ? `: ${reason}` : "."}`,
+        type: "pool_cancelled",
+        poolId: pool_id,
       });
       for (const uid of members) {
-        await supabase.rpc("create_notification", {
-          p_user_id: uid,
-          p_title: "Pool cancelled",
-          p_body: `"${pool.title}" was cancelled. No funds were charged.`,
-          p_type: "pool_cancelled",
-          p_pool_id: pool_id,
+        await notifyUser(supabase, uid, "payments", {
+          title: "Pool cancelled",
+          body: `"${pool.title}" was cancelled. No funds were charged.`,
+          type: "pool_cancelled",
+          poolId: pool_id,
         });
       }
     }
 
     if (action === "close") {
-      await supabase.rpc("create_notification", {
-        p_user_id: pool.organizer_id,
-        p_title: "Pool closed",
-        p_body: `"${pool.title}" reached its target and has been closed. The purchase is starting.`,
-        p_type: "pool_closed",
-        p_pool_id: pool_id,
+      await notifyUser(supabase, pool.organizer_id, "payments", {
+        title: "Pool closed",
+        body: `"${pool.title}" reached its target and has been closed. The purchase is starting.`,
+        type: "pool_closed",
+        poolId: pool_id,
       });
       for (const uid of members) {
-        await supabase.rpc("create_notification", {
-          p_user_id: uid,
-          p_title: "Pool closed",
-          p_body: `"${pool.title}" reached its target and has been closed. The purchase is starting.`,
-          p_type: "pool_closed",
-          p_pool_id: pool_id,
-        });
-        await sendEmail(supabase, {
-          userId: uid,
+        await notifyUser(supabase, uid, "payments", {
+          title: "Pool closed",
+          body: `"${pool.title}" reached its target and has been closed. The purchase is starting.`,
           type: "pool_closed",
-          subject: `"${pool.title}" is closed — purchase starting`,
-          title: "Pool closed — purchase starting",
-          body: `"${pool.title}" reached its target and the group purchase is starting. You'll get your item via your chosen fulfilment method.`,
+          poolId: pool_id,
+          email: {
+            subject: `"${pool.title}" is closed — purchase starting`,
+            title: "Pool closed — purchase starting",
+            body: `"${pool.title}" reached its target and the group purchase is starting. You'll get your item via your chosen fulfilment method.`,
+          },
         });
       }
     }
 
     if (action === "mark_purchased") {
       for (const uid of members) {
-        await supabase.rpc("create_notification", {
-          p_user_id: uid,
-          p_title: "Purchase confirmed",
-          p_body: `The items for "${pool.title}" have been purchased. Fulfilment is starting soon.`,
-          p_type: "pool_purchased",
-          p_pool_id: pool_id,
-        });
-        await sendEmail(supabase, {
-          userId: uid,
-          type: "pool_purchased",
-          subject: `"${pool.title}" has been purchased`,
+        await notifyUser(supabase, uid, "payments", {
           title: "Purchase confirmed",
-          body: `The group purchase for "${pool.title}" is complete. You'll get your item via your chosen fulfilment method.`,
+          body: `The items for "${pool.title}" have been purchased. Fulfilment is starting soon.`,
+          type: "pool_purchased",
+          poolId: pool_id,
+          email: {
+            subject: `"${pool.title}" has been purchased`,
+            title: "Purchase confirmed",
+            body: `The group purchase for "${pool.title}" is complete. You'll get your item via your chosen fulfilment method.`,
+          },
         });
       }
+      // Staff now own fulfillment for this pool — operational alert, no prefs.
+      await notifyRole(supabase, "staff", {
+        title: "Purchase confirmed — fulfillment ready",
+        body: `"${pool.title}" has been purchased. Orders are ready for fulfillment (pickup/delivery).`,
+        type: "fulfillment_ready",
+        poolId: pool_id,
+        email: {
+          subject: `"${pool.title}" purchased — fulfillment ready`,
+          title: "Fulfillment ready",
+          body: `"${pool.title}" has been purchased. Open the staff dashboard to set pickup/delivery for each order.`,
+          action: { label: "Staff dashboard", url: "/staff" },
+        },
+      });
     }
 
     if (action === "mark_fulfilled") {
       for (const uid of members) {
-        await supabase.rpc("create_notification", {
-          p_user_id: uid,
-          p_title: "Pool fulfilled",
-          p_body: `All items for "${pool.title}" have been distributed. Thanks for joining!`,
-          p_type: "pool_fulfilled",
-          p_pool_id: pool_id,
+        await notifyUser(supabase, uid, "payments", {
+          title: "Pool fulfilled",
+          body: `All items for "${pool.title}" have been distributed. Thanks for joining!`,
+          type: "pool_fulfilled",
+          poolId: pool_id,
         });
       }
     }
 
     if (action === "fail") {
-      await supabase.rpc("create_notification", {
-        p_user_id: pool.organizer_id,
-        p_title: "Pool failed",
-        p_body: `"${pool.title}" was marked as failed. Confirmed contributions will be refunded.`,
-        p_type: "pool_failed",
-        p_pool_id: pool_id,
+      await notifyUser(supabase, pool.organizer_id, "payments", {
+        title: "Pool failed",
+        body: `"${pool.title}" was marked as failed. Confirmed contributions will be refunded.`,
+        type: "pool_failed",
+        poolId: pool_id,
       });
     }
 

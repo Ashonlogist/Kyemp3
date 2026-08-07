@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
+import { notifyPoolSubmitted } from '@/lib/api'
 import type { PoolType } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -142,6 +143,13 @@ export default function CreatePoolPage() {
         .single()
 
       if (error) throw error
+
+      // Notify admins that a pool is awaiting approval (non-fatal on failure).
+      try {
+        await notifyPoolSubmitted(data.id)
+      } catch (err) {
+        console.warn('Failed to notify admins of pool submission:', err)
+      }
 
       toast.success('Pool submitted for review! Admin will approve shortly.')
       navigate(`/pools/${data.id}`)

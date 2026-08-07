@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { notifyUser } from "../_shared/notify.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -151,12 +152,11 @@ Deno.serve(async (req: Request) => {
         }).eq("id", method.id);
       }
 
-      await supabase.rpc("create_notification", {
-        p_user_id: user.id,
-        p_title: "Payment confirmed!",
-        p_body: "Your contribution has been confirmed. You're in the pool.",
-        p_type: "payment_confirmed",
-        p_pool_id: pool_id,
+      await notifyUser(supabase, user.id, "payments", {
+        title: "Payment confirmed!",
+        body: "Your contribution has been confirmed. You're in the pool.",
+        type: "payment_confirmed",
+        poolId: pool_id,
       });
 
       return new Response(
