@@ -11,6 +11,7 @@ import PoolDetailPage from '@/pages/PoolDetailPage'
 import CreatePoolPage from '@/pages/CreatePoolPage'
 import JoinPoolPage from '@/pages/JoinPoolPage'
 import ProfilePage from '@/pages/ProfilePage'
+import MyPoolsPage from '@/pages/MyPoolsPage'
 import AdminDashboard from '@/pages/AdminDashboard'
 import StaffDashboard from '@/pages/StaffDashboard'
 import VerificationPage from '@/pages/VerificationPage'
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="/pools/:id" element={<Layout><PoolDetailPage /></Layout>} />
             <Route path="/pools/:id/join" element={<Layout><JoinPoolPage /></Layout>} />
             <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
+            <Route path="/my-pools" element={<Layout><MyPoolsPage /></Layout>} />
             <Route path="/admin" element={<Layout><AdminDashboard /></Layout>} />
             <Route path="/staff" element={<Layout><StaffDashboard /></Layout>} />
             <Route path="*" element={<Navigate to="/pools" replace />} />

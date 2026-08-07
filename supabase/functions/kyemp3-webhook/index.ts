@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createHmac } from "node:crypto";
 import { sendEmail } from "../_shared/email.ts";
 
@@ -46,6 +46,10 @@ Deno.serve(async (req: Request) => {
       await handleChargeSuccess(supabase, data);
     } else if (eventType === "refund.processed") {
       await handleRefundProcessed(supabase, data);
+    } else if (eventType === "transfer.success") {
+      await handleTransferEvent(supabase, data, "success");
+    } else if (eventType === "transfer.failed" || eventType === "transfer.reversed") {
+      await handleTransferEvent(supabase, data, "failed");
     }
 
     return new Response(JSON.stringify({ received: true }), {
@@ -97,6 +101,12 @@ async function handleChargeSuccess(supabase: ReturnType<typeof createClient>, da
     channel: (data.channel as string) ?? null,
     metadata: data,
   });
+
+  // 2b. If the member opted in, save the reusable card authorization so they
+  // can pay faster next time. Only tokenized/masked fields are stored.
+  if (metadata.save_card && data.channel === "card") {
+    await saveCardIfRequested(supabase, user_id, data.authorization as Record<string, unknown> | undefined);
+  }
 
   // 3. Notify participant
   await supabase.rpc("create_notification", {
@@ -239,6 +249,83 @@ async function handleRefundProcessed(supabase: ReturnType<typeof createClient>, 
       subject: "Your Kyemp3 refund has been processed",
       title: "Refund processed",
       body: "Your contribution refund has been processed. The money will return to your payment method within 3–5 business days.",
+    });
+  }
+}
+
+async function saveCardIfRequested(
+  supabase: SupabaseClient,
+  user_id: string,
+  authorization: Record<string, unknown> | undefined
+) {
+  if (!authorization) return;
+  const authCode = authorization.authorization_code as string | undefined;
+  if (!authCode) return;
+
+  const reusable = (authorization.reusable as boolean | undefined) ?? false;
+  if (!reusable) {
+    console.warn("Card not saved: authorization not reusable", { authCode });
+    return;
+  }
+
+  const { error } = await supabase.from("saved_payment_methods").upsert(
+    {
+      user_id,
+      paystack_authorization_code: authCode,
+      last4: (authorization.last4 as string) ?? "",
+      card_type: (authorization.card_type as string) ?? null,
+      brand: (authorization.brand as string) ?? null,
+      bank: (authorization.bank as string) ?? null,
+      exp_month: (authorization.exp_month as string) ?? null,
+      exp_year: (authorization.exp_year as string) ?? null,
+    },
+    { onConflict: "paystack_authorization_code" }
+  );
+
+  if (error) {
+    console.error("Failed to save card:", error.message);
+  }
+}
+
+async function handleTransferEvent(
+  supabase: SupabaseClient,
+  data: Record<string, unknown>,
+  outcome: "success" | "failed"
+) {
+  const reference = data.reference as string;
+  const transferCode = data.transfer_code as string | undefined;
+  if (!reference && !transferCode) {
+    console.warn("Transfer event missing reference/transfer_code");
+    return;
+  }
+
+  let query = supabase.from("payout_transfers").select("*");
+  if (reference) query = query.eq("paystack_reference", reference);
+  else if (transferCode) query = query.eq("transfer_code", transferCode);
+  const res = await query.maybeSingle();
+  const row = res.data as Record<string, unknown> | null;
+
+  if (!row) {
+    console.warn("No payout_transfer row for webhook event", { reference, transferCode });
+    return;
+  }
+
+  await supabase
+    .from("payout_transfers")
+    .update({
+      status: outcome,
+      transfer_code: transferCode ?? row.transfer_code,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", row.id as string);
+
+  if (outcome === "failed") {
+    await supabase.rpc("create_notification", {
+      p_user_id: row.recipient_id,
+      p_title: "Payout failed",
+      p_body: `A payout to your account could not be completed (GHS ${row.amount_ghs}). Contact support.`,
+      p_type: "payout_failed",
+      p_pool_id: row.pool_id,
     });
   }
 }

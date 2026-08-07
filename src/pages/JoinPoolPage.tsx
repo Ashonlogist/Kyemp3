@@ -2,11 +2,11 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, ShieldCheck, CreditCard, Smartphone, Info,
-  Loader2, CheckCircle2, XCircle, Clock, ExternalLink
+  Loader2, CheckCircle2, XCircle, Clock, ExternalLink, Trash2
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { initiatePayment, checkPayment } from '@/lib/api'
-import type { Pool } from '@/types'
+import { initiatePayment, checkPayment, listSavedCards, chargeCard, removeCard } from '@/lib/api'
+import type { Pool, SavedPaymentMethod } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,6 +32,10 @@ export default function JoinPoolPage() {
   const [momoDisplayText, setMomoDisplayText] = useState('')
   const [pollCount, setPollCount] = useState(0)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [savedCards, setSavedCards] = useState<SavedPaymentMethod[]>([])
+  const [useSavedCard, setUseSavedCard] = useState<string>('new')
+  const [saveCardOptIn, setSaveCardOptIn] = useState(false)
+  const [loadingCards, setLoadingCards] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -49,6 +53,13 @@ export default function JoinPoolPage() {
       const digits = profile.phone.replace(/^\+233/, '0')
       setMomoPhone(digits)
     }
+  }, [profile])
+
+  // Load the member's saved cards for faster checkout.
+  useEffect(() => {
+    if (!profile) return
+    setLoadingCards(true)
+    listSavedCards().then(setSavedCards).catch(() => setSavedCards([])).finally(() => setLoadingCards(false))
   }, [profile])
 
   // Cleanup polling on unmount
@@ -118,11 +129,35 @@ export default function JoinPoolPage() {
     if (!profile || !pool) return
     setSubmitting(true)
     try {
+      // Faster checkout: charge a previously saved card.
+      if (paymentMethod === 'card' && useSavedCard !== 'new') {
+        const result = await chargeCard({
+          pool_id: pool.id,
+          units,
+          payment_method_id: useSavedCard,
+        })
+        setCurrentRef(result.reference ?? null)
+
+        if (result.status === 'success') {
+          setPayStep('success')
+          toast.success('Payment confirmed! You\'re in the pool.')
+        } else if (result.status === 'failed') {
+          setPayStep('failed')
+          toast.error(result.message ?? 'Card charge failed. Please try again.')
+        } else {
+          setPayStep('card_redirect')
+          setMomoDisplayText(result.display_text ?? 'Completing your payment… this page will update automatically.')
+          if (result.reference) startPolling(result.reference)
+        }
+        return
+      }
+
       const result = await initiatePayment({
         pool_id: pool.id,
         units,
         channel: paymentMethod,
         phone: paymentMethod === 'mobile_money' ? momoPhone : undefined,
+        save_card: paymentMethod === 'card' && saveCardOptIn,
       })
       setCurrentRef(result.reference)
 
@@ -301,6 +336,87 @@ export default function JoinPoolPage() {
               </button>
             ))}
           </div>
+
+          {paymentMethod === 'card' && (
+            <div className="space-y-4">
+              {(savedCards.length > 0 || loadingCards) && (
+                <div className="space-y-2">
+                  <Label>Pay with a saved card</Label>
+                  {loadingCards ? (
+                    <Skeleton className="h-10 w-full rounded-lg" />
+                  ) : (
+                    <div className="space-y-2">
+                      {savedCards.map(card => (
+                        <div key={card.id} className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setUseSavedCard(card.id)}
+                            className={`flex-1 rounded-lg border-2 p-3 text-left transition-all cursor-pointer ${
+                              useSavedCard === card.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <CreditCard className="size-4 text-primary" />
+                              <span className="font-semibold text-sm">
+                                {card.brand || card.card_type || 'Card'} •••• {card.last4}
+                              </span>
+                              {card.exp_month && card.exp_year && (
+                                <span className="text-xs text-muted-foreground">
+                                  {card.exp_month}/{card.exp_year.slice(-2)}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                          <Button
+                            variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive"
+                            title="Remove saved card"
+                            onClick={async () => {
+                              try {
+                                await removeCard(card.id)
+                                setSavedCards(prev => prev.filter(c => c.id !== card.id))
+                                if (useSavedCard === card.id) setUseSavedCard('new')
+                                toast.success('Card removed')
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Could not remove card')
+                              }
+                            }}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setUseSavedCard('new')}
+                    className={`w-full rounded-lg border-2 border-dashed p-3 text-sm text-muted-foreground hover:border-primary/50 transition-all cursor-pointer ${
+                      useSavedCard === 'new' ? 'border-primary text-primary bg-primary/5' : ''
+                    }`}
+                  >
+                    + Use a new card
+                  </button>
+                </div>
+              )}
+
+              {useSavedCard === 'new' && (
+                <label className="flex items-start gap-3 rounded-lg border p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-primary"
+                    checked={saveCardOptIn}
+                    onChange={e => setSaveCardOptIn(e.target.checked)}
+                  />
+                  <span className="text-sm">
+                    <span className="font-medium">Save this card for faster checkout next time</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Securely tokenized by Paystack. Your card number is never stored by us.
+                    </span>
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
 
           {paymentMethod === 'mobile_money' && (
             <div className="space-y-3">

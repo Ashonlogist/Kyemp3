@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
     const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
     if (authErr || !user) throw new Error("Unauthorized");
 
-    const { pool_id, units = 1, channel, phone } = await req.json();
+    const { pool_id, units = 1, channel, phone, save_card = false } = await req.json();
     if (!pool_id) throw new Error("pool_id is required");
     if (channel === "mobile_money" && !phone) throw new Error("phone is required for Mobile Money");
 
@@ -83,6 +83,10 @@ Deno.serve(async (req: Request) => {
         user_id: user.id,
         units,
         display_name: profile?.display_name ?? "",
+        // The webhook saves the card (authorization code + masked display) only
+        // if the member opted in at checkout. Saved-card data never includes a
+        // full card number or CVV.
+        save_card: channel === "card" && !!save_card,
       },
     };
 

@@ -4,11 +4,12 @@ import {
   CheckCircle, XCircle, ShoppingBag, BarChart3, Clock,
   Users, AlertOctagon, Package, DollarSign, RefreshCw,
   Truck, ShieldCheck, BadgeCheck,
-  FileText, MessageSquare, Trash2, UserPlus, Mail, Search, Star
+  FileText, MessageSquare, Trash2, UserPlus, Mail, Search, Star,
+  Landmark, Send, Lock
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser } from '@/lib/api'
-import type { Pool, DisputeFlag, VerificationRequest, Profile } from '@/types'
+import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser, payoutTransferAction } from '@/lib/api'
+import type { Pool, DisputeFlag, VerificationRequest, Profile, PayoutTransfer, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -67,6 +68,11 @@ export default function AdminDashboard() {
   const [processingDeadlines, setProcessingDeadlines] = useState(false)
   const [verificationRequests, setVerificationRequests] = useState<VerificationRequest[]>([])
   const [activeTab, setActiveTab] = useState('pending')
+  const [transfers, setTransfers] = useState<PayoutTransfer[]>([])
+  const [eligiblePools, setEligiblePools] = useState<Array<{ pool: Pool; total: number; payoutAccount: PayoutAccount | null; activeTransfer: PayoutTransfer | null }>>([])
+  const [transferring, setTransferring] = useState(false)
+  const [otpTarget, setOtpTarget] = useState<string | null>(null)
+  const [otpInput, setOtpInput] = useState('')
   const [users, setUsers] = useState<Profile[]>([])
   const [userSearch, setUserSearch] = useState('')
   const [roleUpdating, setRoleUpdating] = useState<string | null>(null)
@@ -85,7 +91,7 @@ export default function AdminDashboard() {
 
   async function fetchAll() {
     setLoading(true)
-    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications(), fetchUsers()])
+    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications(), fetchUsers(), fetchPayouts()])
     setLoading(false)
   }
 
@@ -317,6 +323,77 @@ export default function AdminDashboard() {
     setLedgerTotals({ totalHeld, pendingCount, poolCount: Object.keys(byPool).length })
   }
 
+  async function fetchPayouts() {
+    const [{ data: txns }, { data: pools }, { data: contribs }, { data: accounts }, { data: active }] = await Promise.all([
+      supabase.from('payout_transfers')
+        .select('*, pool:pools(title, status), payout_account:payout_accounts(id, bank_name, account_number_masked), triggerer:profiles!triggered_by(display_name)')
+        .order('created_at', { ascending: false }),
+      supabase.from('pools').select('*, organizer:profiles!organizer_id(display_name)')
+        .in('status', ['purchased', 'fulfilled']).order('deadline'),
+      supabase.from('pool_contributions').select('amount, pool_id').eq('status', 'confirmed'),
+      supabase.from('payout_accounts').select('*'),
+      supabase.from('payout_transfers').select('*').in('status', ['pending', 'otp', 'success']),
+    ])
+
+    setTransfers((txns ?? []) as unknown as PayoutTransfer[])
+
+    const byPool: Record<string, number> = {}
+    for (const c of (contribs ?? []) as Array<{ amount: number; pool_id: string }>) {
+      byPool[c.pool_id] = (byPool[c.pool_id] ?? 0) + c.amount
+    }
+    const accountsByOrganizer: Record<string, PayoutAccount> = {}
+    for (const a of (accounts ?? []) as PayoutAccount[]) {
+      if (!accountsByOrganizer[a.organizer_id]) accountsByOrganizer[a.organizer_id] = a
+    }
+    const activeByPool: Record<string, PayoutTransfer> = {}
+    for (const t of (active ?? []) as PayoutTransfer[]) {
+      if (!activeByPool[t.pool_id]) activeByPool[t.pool_id] = t
+    }
+
+    setEligiblePools((pools ?? []).map(p => ({
+      pool: p as Pool,
+      total: byPool[(p as Pool).id] ?? 0,
+      payoutAccount: accountsByOrganizer[(p as Pool).organizer_id] ?? null,
+      activeTransfer: activeByPool[(p as Pool).id] ?? null,
+    })))
+  }
+
+  async function handleInitiatePayout(pool: Pool, payoutAccountId: string) {
+    if (!window.confirm(`Initiate a payout of GHS ${(eligiblePools.find(e => e.pool.id === pool.id)?.total ?? 0).toLocaleString()} for "${pool.title}"?`)) return
+    setTransferring(true)
+    try {
+      const res = await payoutTransferAction({ action: 'initiate', pool_id: pool.id, payout_account_id: payoutAccountId })
+      if (res.status === 'otp') {
+        setOtpTarget(res.transfer_id ?? null)
+        setOtpInput('')
+        toast.info('OTP required — check Paystack for the confirmation code')
+      } else {
+        toast.success('Payout initiated')
+      }
+      fetchPayouts()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to initiate payout')
+    } finally {
+      setTransferring(false)
+    }
+  }
+
+  async function handleFinalizeOtp(transferId: string) {
+    if (!otpInput.trim()) return
+    setTransferring(true)
+    try {
+      await payoutTransferAction({ action: 'finalize', transfer_id: transferId, otp: otpInput.trim() })
+      toast.success('Transfer confirmed')
+      setOtpTarget(null)
+      setOtpInput('')
+      fetchPayouts()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Could not finalize transfer')
+    } finally {
+      setTransferring(false)
+    }
+  }
+
   async function approvePool(poolId: string) {
     try {
       await poolStatusAction({ action: 'approve', pool_id: poolId })
@@ -545,6 +622,7 @@ export default function AdminDashboard() {
           </TabsTrigger>
           <TabsTrigger value="users"><Users className="size-3.5 mr-1" />Users</TabsTrigger>
           <TabsTrigger value="ledger"><DollarSign className="size-3.5 mr-1" />Ledger</TabsTrigger>
+          <TabsTrigger value="payouts"><Landmark className="size-3.5 mr-1" />Payouts</TabsTrigger>
         </TabsList>
 
         {/* Pending approval */}
@@ -975,6 +1053,156 @@ export default function AdminDashboard() {
                 Cross-reference with your Paystack dashboard for full reconciliation.
                 Run the deadline check above to automatically process expired pools and initiate refunds.
               </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="payouts" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Send className="size-4" />
+                Ready to Pay Out
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="bg-warning/10 border border-warning/20 rounded-lg p-3 text-xs text-warning-foreground flex gap-2">
+                <Lock className="size-4 shrink-0 mt-0.5" />
+                <span>
+                  Transfers move real money from the escrow balance to the organizer's registered bank account.
+                  Confirm the amount and recipient before initiating. Payments to the listed account cannot be reversed.
+                </span>
+              </div>
+              {eligiblePools.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  No purchased or fulfilled pools awaiting payout.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {eligiblePools.map(({ pool, total, payoutAccount, activeTransfer }) => (
+                    <div key={pool.id} className="rounded-xl border border-border/60 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <div className="min-w-0">
+                          <Link to={`/pools/${pool.id}`} className="font-semibold text-sm hover:underline">
+                            {pool.title}
+                          </Link>
+                          <div className="text-xs text-muted-foreground">
+                            Organizer: {((pool as unknown as { organizer?: { display_name?: string | null } }).organizer?.display_name) ?? '—'}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-extrabold text-primary">GHS {total.toLocaleString()}</div>
+                          <div className="text-[10px] text-muted-foreground capitalize">{pool.status.replace(/_/g, ' ')}</div>
+                        </div>
+                      </div>
+
+                      {activeTransfer ? (
+                        <div className="flex items-center gap-2 text-xs">
+                          <Badge variant={activeTransfer.status === 'success' ? 'success' : activeTransfer.status === 'otp' ? 'warning' : 'accent'}>
+                            {activeTransfer.status.toUpperCase()}
+                          </Badge>
+                          <span className="text-muted-foreground">Transfer already in progress.</span>
+                        </div>
+                      ) : !payoutAccount ? (
+                        <p className="text-xs text-destructive">
+                          No payout account registered for this organizer yet.
+                        </p>
+                      ) : (
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                          <div className="text-xs text-muted-foreground">
+                            To: <span className="font-medium text-foreground">{payoutAccount.bank_name ?? 'Payout account'}</span>
+                            {' · '}{payoutAccount.account_name ?? ''} •••• {payoutAccount.account_number_masked}
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={transferring}
+                            onClick={() => void handleInitiatePayout(pool, payoutAccount.id)}
+                          >
+                            <Send className="size-3" />
+                            Initiate Payout
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {otpTarget && (
+            <Card className="border-warning/40">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2 text-warning-foreground">
+                  <Lock className="size-4" />
+                  Transfer OTP required
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Paystack requires a one-time code to finalize this transfer. Enter the OTP to confirm.
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Enter OTP"
+                    value={otpInput}
+                    onChange={e => setOtpInput(e.target.value)}
+                    className="max-w-xs"
+                  />
+                  <Button size="sm" onClick={() => void handleFinalizeOtp(otpTarget)} disabled={transferring || !otpInput.trim()}>
+                    {transferring ? <RefreshCw className="size-3 animate-spin" /> : 'Confirm transfer'}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Transfer History</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {transfers.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">No transfers initiated yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-muted-foreground text-xs">
+                        <th className="text-left py-2 pr-4">Pool</th>
+                        <th className="text-right py-2 px-3">Amount</th>
+                        <th className="text-left py-2 px-3">Status</th>
+                        <th className="text-left py-2 px-3">Triggered By</th>
+                        <th className="text-right py-2 pl-3">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {transfers.map(t => (
+                        <tr key={t.id} className="border-b last:border-0">
+                          <td className="py-2 pr-4">
+                            <Link to={`/pools/${t.pool_id}`} className="hover:underline font-medium">
+                              {((t.pool as unknown as { title?: string })?.title) ?? '—'}
+                            </Link>
+                          </td>
+                          <td className="text-right py-2 px-3 font-bold">{t.amount_ghs.toLocaleString()}</td>
+                          <td className="py-2 px-3">
+                            <Badge variant={t.status === 'success' ? 'success' : t.status === 'failed' ? 'destructive' : t.status === 'otp' ? 'warning' : 'accent'} className="text-[10px]">
+                              {t.status.toUpperCase()}
+                            </Badge>
+                          </td>
+                          <td className="py-2 px-3 text-muted-foreground text-xs">
+                            {((t.triggerer as unknown as { display_name?: string })?.display_name) ?? '—'}
+                          </td>
+                          <td className="text-right py-2 pl-3 text-xs text-muted-foreground">
+                            {format(new Date(t.created_at), 'MMM d, HH:mm')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

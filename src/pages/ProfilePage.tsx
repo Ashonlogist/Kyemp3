@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon } from 'lucide-react'
+import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon, CreditCard, Trash2, Landmark, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { uploadToStorage } from '@/lib/api'
-import type { PoolContribution, Profile, VerificationLevel } from '@/types'
+import { uploadToStorage, listSavedCards, removeCard, payoutAccountAction } from '@/lib/api'
+import type { PoolContribution, Profile, VerificationLevel, SavedPaymentMethod, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { Button } from '@/components/ui/button'
@@ -53,6 +53,19 @@ export default function ProfilePage() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [followOpen, setFollowOpen] = useState(false)
   const [followTab, setFollowTab] = useState<'followers' | 'following'>('followers')
+  const [savedCards, setSavedCards] = useState<SavedPaymentMethod[]>([])
+  const [loadingCards, setLoadingCards] = useState(false)
+  const [payoutAccounts, setPayoutAccounts] = useState<PayoutAccount[]>([])
+  const [loadingPayouts, setLoadingPayouts] = useState(false)
+  const [showAddPayout, setShowAddPayout] = useState(false)
+  const [payoutType, setPayoutType] = useState<'bank' | 'mobile_money'>('bank')
+  const [banks, setBanks] = useState<Array<{ name: string; code: string }>>([])
+  const [bankCode, setBankCode] = useState('')
+  const [bankName, setBankName] = useState('')
+  const [accountNumber, setAccountNumber] = useState('')
+  const [recipientName, setRecipientName] = useState('')
+  const [resolvedName, setResolvedName] = useState('')
+  const [savingPayout, setSavingPayout] = useState(false)
 
   useEffect(() => {
     if (!profile) return
@@ -69,6 +82,99 @@ export default function ProfilePage() {
         setLoading(false)
       })
   }, [profile])
+
+  useEffect(() => {
+    if (!profile) return
+    setLoadingCards(true)
+    listSavedCards().then(setSavedCards).catch(() => setSavedCards([])).finally(() => setLoadingCards(false))
+  }, [profile])
+
+  useEffect(() => {
+    if (!profile) return
+    let cancelled = false
+    setLoadingPayouts(true)
+    const load = async () => {
+      const { data, error } = await supabase
+        .from('payout_accounts')
+        .select('*')
+        .eq('organizer_id', profile.id)
+        .order('created_at', { ascending: false })
+      if (!cancelled && !error) setPayoutAccounts((data ?? []) as PayoutAccount[])
+      if (!cancelled) setLoadingPayouts(false)
+    }
+    void load()
+    return () => { cancelled = true }
+  }, [profile])
+
+  async function loadBanks() {
+    try {
+      const res = await payoutAccountAction({ action: 'list_banks', type: payoutType })
+      setBanks((res.banks ?? []) as Array<{ name: string; code: string }>)
+      setBankCode('')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not load banks')
+    }
+  }
+
+  async function handleAddPayout() {
+    if (!profile) return
+    setSavingPayout(true)
+    try {
+      const res = await payoutAccountAction({
+        action: 'create',
+        recipient_type: payoutType === 'bank' ? 'ghipss' : 'mobile_money',
+        bank_code: bankCode,
+        account_number: accountNumber.trim(),
+        name: payoutType === 'mobile_money' ? recipientName.trim() : undefined,
+      })
+      toast.success(res.ok ? 'Payout account added' : 'Payout account added')
+      setShowAddPayout(false)
+      setAccountNumber('')
+      setRecipientName('')
+      setResolvedName('')
+      const { data } = await supabase
+        .from('payout_accounts')
+        .select('*')
+        .eq('organizer_id', profile.id)
+        .order('created_at', { ascending: false })
+      setPayoutAccounts((data ?? []) as PayoutAccount[])
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add payout account')
+    } finally {
+      setSavingPayout(false)
+    }
+  }
+
+  async function handleRemovePayout(accountId: string) {
+    try {
+      await payoutAccountAction({ action: 'remove', account_id: accountId })
+      setPayoutAccounts(prev => prev.filter(a => a.id !== accountId))
+      toast.success('Payout account removed')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not remove payout account')
+    }
+  }
+
+  async function handleResolve() {
+    if (!bankCode || !accountNumber.trim()) {
+      toast.error('Select a bank and enter an account number')
+      return
+    }
+    setSavingPayout(true)
+    try {
+      const res = await payoutAccountAction({
+        action: 'resolve',
+        bank_code: bankCode,
+        account_number: accountNumber.trim(),
+      })
+      setResolvedName((res.account_name as string) ?? '')
+      if (res.account_name) toast.success(`Account verified: ${res.account_name}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not resolve account')
+    } finally {
+      setSavingPayout(false)
+    }
+  }
 
   function startEditing() {
     if (!profile) return
@@ -369,6 +475,197 @@ export default function ProfilePage() {
             <p className="text-[11px] text-muted-foreground mt-2">
               Dark mode uses the Kyemp3 midnight slate palette.
             </p>
+          </CardContent>
+        </Card>
+
+        {/* Payment methods (saved cards) */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <CreditCard className="size-4" />
+              Payment Methods
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loadingCards ? (
+              <p className="text-muted-foreground text-sm text-center py-4">Loading…</p>
+            ) : savedCards.length === 0 ? (
+              <p className="text-muted-foreground text-sm text-center py-6">
+                No saved cards yet. When you pay for a pool with a card, you can choose to save it for faster checkout.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {savedCards.map(card => (
+                  <div key={card.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <CreditCard className="size-5 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold">
+                          {(card.brand || card.card_type || 'Card')} •••• {card.last4}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {card.exp_month && card.exp_year ? `${card.exp_month}/${card.exp_year.slice(-2)}` : ''}
+                          {card.bank ? ` · ${card.bank}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive shrink-0"
+                      title="Remove card"
+                      onClick={async () => {
+                        try {
+                          await removeCard(card.id)
+                          setSavedCards(prev => prev.filter(c => c.id !== card.id))
+                          toast.success('Card removed')
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : 'Could not remove card')
+                        }
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Payout accounts (organizers) */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Landmark className="size-4" />
+              Payout Accounts
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              When a pool you organized completes, proceeds are paid out to the account you register here.
+            </p>
+            {loadingPayouts ? (
+              <p className="text-muted-foreground text-sm text-center py-4">Loading…</p>
+            ) : payoutAccounts.length === 0 ? (
+              <p className="text-muted-foreground text-sm text-center py-4">No payout accounts yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {payoutAccounts.map(acc => (
+                  <div key={acc.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold">
+                        {acc.bank_name || (acc.recipient_type === 'mobile_money' ? 'Mobile Money' : 'Bank')}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {acc.account_name ?? ''} · •••• {acc.account_number_masked}
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive shrink-0"
+                      title="Remove payout account"
+                      onClick={() => void handleRemovePayout(acc.id)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!showAddPayout ? (
+              <Button variant="outline" size="sm" onClick={() => { setShowAddPayout(true); void loadBanks() }}>
+                <Plus className="size-4" />Add payout account
+              </Button>
+            ) : (
+              <div className="space-y-3 rounded-lg border p-3 bg-muted/40">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setPayoutType('bank'); setBankCode(''); setResolvedName(''); void loadBanks() }}
+                    className={`rounded-lg border-2 p-2 text-xs font-semibold cursor-pointer transition-all ${
+                      payoutType === 'bank' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground'
+                    }`}
+                  >
+                    Bank Account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setPayoutType('mobile_money'); setBankCode(''); setResolvedName('') }}
+                    className={`rounded-lg border-2 p-2 text-xs font-semibold cursor-pointer transition-all ${
+                      payoutType === 'mobile_money' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground'
+                    }`}
+                  >
+                    Mobile Money
+                  </button>
+                </div>
+
+                {payoutType === 'bank' ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label>Bank</Label>
+                      <select
+                        value={bankCode}
+                        onChange={e => { setBankCode(e.target.value); setResolvedName('') }}
+                        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                      >
+                        <option value="">Select bank…</option>
+                        {banks.map(b => (
+                          <option key={b.code} value={b.code}>{b.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="pa-acct">Account number</Label>
+                      <Input
+                        id="pa-acct"
+                        placeholder="e.g. 0023415627845"
+                        value={accountNumber}
+                        onChange={e => { setAccountNumber(e.target.value); setResolvedName('') }}
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" onClick={() => void handleResolve()} disabled={savingPayout}>
+                        Verify account
+                      </Button>
+                      {resolvedName && (
+                        <div className="flex-1 self-center text-xs font-medium text-success truncate">
+                          ✓ {resolvedName}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pa-momo">Mobile money number (0…)</Label>
+                    <Input
+                      id="pa-momo"
+                      placeholder="e.g. 0244000000"
+                      value={accountNumber}
+                      onChange={e => setAccountNumber(e.target.value)}
+                    />
+                    <div className="space-y-1.5">
+                      <Label htmlFor="pa-name">Account holder name</Label>
+                      <Input
+                        id="pa-name"
+                        placeholder="Name on the wallet"
+                        value={recipientName}
+                        onChange={e => setRecipientName(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => void handleAddPayout()}
+                    disabled={savingPayout || !bankCode || !accountNumber.trim()}
+                  >
+                    {savingPayout ? <Loader2 className="size-4 animate-spin" /> : 'Save payout account'}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setShowAddPayout(false)}>Cancel</Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 

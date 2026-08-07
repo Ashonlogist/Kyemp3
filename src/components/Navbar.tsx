@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home, Package } from 'lucide-react'
+import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home, Package, Wallet } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import NotificationBell from '@/components/NotificationBell'
@@ -54,6 +54,9 @@ export default function Navbar() {
           </NavLink>
           {profile && (
             <>
+              <NavLink to="/my-pools" active={isActive('/my-pools')}>
+                <Wallet className="size-4 mr-1.5" />My Pools
+              </NavLink>
               <NavLink to="/messages" active={isActive('/messages')}>
                 <MessageCircle className="size-4 mr-1.5" />Messages
               </NavLink>
@@ -125,6 +128,7 @@ export default function Navbar() {
                     <p className="text-xs text-muted-foreground truncate">{profile.phone}</p>
                   </div>
                   <MenuItem onClick={() => navigate('/profile')} icon={<Settings className="size-4" />} label="Account Settings" />
+                  <MenuItem onClick={() => navigate('/my-pools')} icon={<Wallet className="size-4" />} label="My Pools" />
                   <MenuItem onClick={() => navigate('/verify')} icon={<ShieldCheck className="size-4" />} label="Verification" />
                   <MenuItem onClick={() => navigate('/pools/new')} icon={<Plus className="size-4" />} label="Create Pool" />
                   {(profile.role === 'staff' || profile.role === 'admin') && (

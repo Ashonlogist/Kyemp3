@@ -16,6 +16,7 @@ export async function initiatePayment(params: {
   units: number
   channel: 'mobile_money' | 'card'
   phone?: string
+  save_card?: boolean
 }) {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-initiate-payment`, {
     method: 'POST',
@@ -50,6 +51,91 @@ export async function checkPayment(reference: string) {
     display_text?: string
     message?: string
   }
+}
+
+// ── Saved cards (3a) ──
+
+export async function listSavedCards() {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { data, error } = await supabase
+    .from('saved_payment_methods')
+    .select('*')
+    .eq('user_id', session.user.id)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as Array<import('@/types').SavedPaymentMethod>
+}
+
+export async function chargeCard(params: {
+  pool_id: string
+  units: number
+  payment_method_id: string
+}) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-charge-card`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(params),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Card charge failed')
+  return data as {
+    status: 'success' | 'pending' | 'failed'
+    reference?: string
+    gateway_status?: string
+    display_text?: string
+    message?: string
+  }
+}
+
+export async function removeCard(payment_method_id: string) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-card-remove`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ payment_method_id }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Could not remove card')
+  return data as { ok: boolean; payment_method_id: string }
+}
+
+// ── Payout accounts (3b) ──
+
+export async function payoutAccountAction(params: {
+  action: 'list_banks' | 'resolve' | 'create' | 'remove'
+  type?: 'bank' | 'mobile_money'
+  recipient_type?: 'ghipss' | 'mobile_money'
+  bank_code?: string
+  account_number?: string
+  name?: string
+  account_id?: string
+}) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-payout-account`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(params),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Payout account action failed')
+  return data
+}
+
+export async function payoutTransferAction(params: {
+  action: 'initiate' | 'finalize'
+  pool_id?: string
+  payout_account_id?: string
+  reason?: string
+  transfer_id?: string
+  otp?: string
+}) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-payout-transfer`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(params),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Payout transfer action failed')
+  return data
 }
 
 export async function poolStatusAction(params: {

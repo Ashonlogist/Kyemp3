@@ -233,3 +233,55 @@ export interface DisputeFlag {
   admin_notes: string | null
   created_at: string
 }
+
+export interface SavedPaymentMethod {
+  id: string
+  user_id: string
+  paystack_authorization_code: string
+  last4: string
+  card_type: string | null
+  brand: string | null
+  bank: string | null
+  exp_month: string | null
+  exp_year: string | null
+  created_at: string
+}
+
+export interface PayoutAccount {
+  id: string
+  organizer_id: string
+  recipient_code: string
+  recipient_type: 'ghipss' | 'mobile_money'
+  bank_code: string
+  bank_name: string | null
+  account_name: string | null
+  account_number_masked: string
+  currency: string
+  created_at: string
+}
+
+export interface PayoutTransfer {
+  id: string
+  pool_id: string
+  amount_ghs: number
+  recipient_id: string
+  payout_account_id: string | null
+  recipient_code: string
+  triggered_by: string
+  transfer_code: string | null
+  paystack_reference: string
+  status: 'pending' | 'success' | 'failed' | 'otp'
+  reason: string
+  created_at: string
+  updated_at: string
+  pool?: Pool
+  payout_account?: PayoutAccount
+  triggerer?: Profile
+}
+
+export interface PoolStats {
+  pool_id: string
+  contribution_count: number
+  participant_count: number
+  total_raised: number
+}
