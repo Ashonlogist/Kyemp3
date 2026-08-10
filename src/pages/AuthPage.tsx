@@ -68,7 +68,6 @@ export default function AuthPage() {
           display_name: displayName.trim(),
           email: email.trim(),
           phone: formattedPhone,
-          role: 'member',
         })
       }
 

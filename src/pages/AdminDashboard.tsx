@@ -110,9 +110,10 @@ export default function AdminDashboard() {
     }
     setRoleUpdating(target.id)
     try {
-      const { error } = await supabase.from('profiles')
-        .update({ role: newRole })
-        .eq('id', target.id)
+      const { error } = await supabase.rpc('kyemp3_set_user_role', {
+        p_user_id: target.id,
+        p_new_role: newRole,
+      })
       if (error) throw error
       await supabase.from('notifications').insert(
         newRole === 'member'
@@ -162,12 +163,11 @@ export default function AdminDashboard() {
   async function setVerificationLevel(target: Profile, level: VerificationLevel) {
     setVerifying(target.id)
     try {
-      const updates = level === 'none'
-        ? { is_verified: false, verification_level: 'none' }
-        : { is_verified: true, verification_level: level }
-      const { error } = await supabase.from('profiles')
-        .update(updates)
-        .eq('id', target.id)
+      const { error } = await supabase.rpc('kyemp3_set_verification', {
+        p_user_id: target.id,
+        p_verified: level !== 'none',
+        p_level: level,
+      })
       if (error) throw error
       await supabase.from('notifications').insert(
         level === 'none'
@@ -511,11 +511,13 @@ export default function AdminDashboard() {
     if (status === 'approved') {
       const req = verificationRequests.find(r => r.id === reqId)
       if (req) {
-        await supabase.from('profiles').update({
-          is_verified: true,
-          kyc_status: 'verified',
-          verification_level: 'blue',
-        }).eq('id', req.user_id)
+        const { error: verr } = await supabase.rpc('kyemp3_set_verification', {
+          p_user_id: req.user_id,
+          p_verified: true,
+          p_level: 'blue',
+          p_kyc_status: 'verified',
+        })
+        if (verr) throw verr
         await supabase.from('notifications').insert({
           user_id: req.user_id,
           title: "You're now Verified (Blue) on Kyemp3",
