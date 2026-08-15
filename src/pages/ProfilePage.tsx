@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
 import FollowListDialog from '@/components/FollowListDialog'
+import { usePlatformStats } from '@/hooks/usePlatformStats'
 
 const VERIFIED_BADGE: Record<Exclude<VerificationLevel, 'none'> | 'none', { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
   gray: { label: 'Top Verified', variant: 'destructive' },
@@ -37,6 +38,7 @@ const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'defau
 export default function ProfilePage() {
   const { profile, signOut, refreshProfile } = useAuth()
   const { theme, setTheme } = useTheme()
+  const stats = usePlatformStats()
   const [contributions, setContributions] = useState<PoolContribution[]>([])
   const [loading, setLoading] = useState(true)
   const [totalContributed, setTotalContributed] = useState(0)
@@ -417,6 +419,26 @@ export default function ProfilePage() {
       </div>
 
       <div className="max-w-2xl mx-auto px-4 pt-4 pb-8 space-y-5">
+        {/* Platform stats */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <Link to="/pools" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
+            <div className="text-2xl font-black text-primary">{stats.pools}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Open pools</div>
+          </Link>
+          <Link to="/markets" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
+            <div className="text-2xl font-black text-primary">{stats.markets}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Open markets</div>
+          </Link>
+          <div className="bg-card border border-border/60 rounded-2xl p-4">
+            <div className="text-2xl font-black text-primary">GHS {(stats.raised / 1000).toFixed(1)}k</div>
+            <div className="text-xs text-muted-foreground mt-0.5">In escrow</div>
+          </div>
+          <div className="bg-card border border-border/60 rounded-2xl p-4">
+            <div className="text-2xl font-black text-primary">{stats.members.toLocaleString()}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Members</div>
+          </div>
+        </div>
+
         {/* Bio & social */}
         <Card>
           <CardContent className="pt-5 space-y-4">

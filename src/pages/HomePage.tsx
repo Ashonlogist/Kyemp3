@@ -17,6 +17,7 @@ import ComposePost from '@/components/ComposePost'
 import PostCard from '@/components/PostCard'
 import FollowButton from '@/components/FollowButton'
 import HeroIllustration from '@/components/HeroIllustration'
+import { usePlatformStats } from '@/hooks/usePlatformStats'
 import { formatDistanceToNow, isPast } from 'date-fns'
 
 const POOL_TYPE_ICONS = { product: Package, service: Stethoscope, investment: BarChart3 }
@@ -36,46 +37,6 @@ interface SuggestedFollow {
   is_verified: boolean
   verification_level: VerificationLevel | null
   following: boolean
-}
-
-interface PlatformStats {
-  members: number
-  pools: number
-  markets: number
-  raised: number
-}
-
-function usePlatformStats() {
-  const [stats, setStats] = useState<PlatformStats>({ members: 0, pools: 0, markets: 0, raised: 0 })
-
-  useEffect(() => {
-    let mounted = true
-    void (async () => {
-      try {
-        const [{ count: members }, { count: pools }, { count: markets }, { data: statsRows }] = await Promise.all([
-          supabase.from('profiles').select('id', { count: 'exact', head: true }),
-          supabase.from('pools').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-          supabase.from('markets').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-          supabase.from('pool_stats').select('total_raised'),
-        ])
-        if (!mounted) return
-        const raised = (statsRows ?? []).reduce((sum, r) => sum + (r.total_raised ?? 0), 0)
-        setStats({
-          members: members ?? 0,
-          pools: pools ?? 0,
-          markets: markets ?? 0,
-          raised,
-        })
-      } catch {
-        if (mounted) setStats({ members: 0, pools: 0, markets: 0, raised: 0 })
-      }
-    })()
-    return () => {
-      mounted = false
-    }
-  }, [])
-
-  return stats
 }
 
 export default function HomePage() {
@@ -238,26 +199,6 @@ export default function HomePage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
-      {/* Stats strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-        <Link to="/pools" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
-          <div className="text-2xl font-black text-primary">{stats.pools}</div>
-          <div className="text-xs text-muted-foreground mt-0.5">Open pools</div>
-        </Link>
-        <Link to="/markets" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
-          <div className="text-2xl font-black text-primary">{stats.markets}</div>
-          <div className="text-xs text-muted-foreground mt-0.5">Open markets</div>
-        </Link>
-        <div className="bg-card border border-border/60 rounded-2xl p-4">
-          <div className="text-2xl font-black text-primary">GHS {(stats.raised / 1000).toFixed(1)}k</div>
-          <div className="text-xs text-muted-foreground mt-0.5">In escrow</div>
-        </div>
-        <div className="bg-card border border-border/60 rounded-2xl p-4">
-          <div className="text-2xl font-black text-primary">{stats.members.toLocaleString()}</div>
-          <div className="text-xs text-muted-foreground mt-0.5">Members</div>
-        </div>
-      </div>
-
       <div className="grid lg:grid-cols-3 gap-6 items-start">
         {/* ── Feed column ─────────────────────────────── */}
         <div className="lg:col-span-2 space-y-4 min-w-0">

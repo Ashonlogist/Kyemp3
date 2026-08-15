@@ -172,12 +172,16 @@ export default function Navbar() {
                     </p>
                     <p className="text-xs text-muted-foreground truncate">{profile.phone}</p>
                   </div>
-                  <MenuItem onClick={() => navigate('/profile')} icon={<Settings className="size-4" />} label="Account Settings" />
+                  <MenuItem onClick={() => navigate('/profile')} icon={<Settings className="size-4" />} label="My Account" />
                   <MenuItem onClick={() => navigate('/my-pools')} icon={<Wallet className="size-4" />} label="My Pools" />
                   <MenuItem onClick={() => navigate('/verify')} icon={<ShieldCheck className="size-4" />} label="Verification" />
-                  <MenuItem onClick={() => navigate('/pools/new')} icon={<Plus className="size-4" />} label="Create Pool" />
+                  <div className="hidden sm:block">
+                    <MenuItem onClick={() => navigate('/pools/new')} icon={<Plus className="size-4" />} label="Create Pool" />
+                  </div>
                   <MenuItem onClick={() => navigate('/markets')} icon={<Store className="size-4" />} label="Markets" />
-                  <MenuItem onClick={() => navigate('/markets/new')} icon={<Plus className="size-4" />} label="Create Market" />
+                  <div className="hidden sm:block">
+                    <MenuItem onClick={() => navigate('/markets/new')} icon={<Plus className="size-4" />} label="Create Market" />
+                  </div>
                   <MenuItem onClick={() => navigate('/groups')} icon={<Users className="size-4" />} label="Groups" />
                   {(profile.role === 'staff' || profile.role === 'admin') && (
                     <MenuItem onClick={() => navigate('/staff')} icon={<Package className="size-4" />} label="Fulfillment" />
