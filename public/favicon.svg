@@ -1,13 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%">
   <defs>
-    <linearGradient id="favEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#10B981"/>
+    <linearGradient id="favBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34D399"/>
       <stop offset="100%" stop-color="#059669"/>
-    </linearGradient>
-
-    <linearGradient id="favTeal" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#14B8A6"/>
-      <stop offset="100%" stop-color="#0D9488"/>
     </linearGradient>
 
     <linearGradient id="favGold" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -16,21 +11,21 @@
     </linearGradient>
   </defs>
 
-  <!-- Background Canvas -->
-  <rect width="64" height="64" rx="16" fill="#0F172A"/>
+  <!-- Emerald Gradient Background -->
+  <rect width="64" height="64" rx="16" fill="url(#favBg)"/>
 
-  <!-- Bag Handle -->
+  <!-- Bag Handle (White) -->
   <path d="M 27 30 V 25 Q 27 22 30.5 22 H 35.5 Q 39 22 39 25 V 30"
-        stroke="url(#favTeal)" stroke-width="3" fill="none" stroke-linecap="round"/>
+        stroke="#FFFFFF" stroke-width="3" fill="none" stroke-linecap="round"/>
 
-  <!-- Bag Body -->
-  <rect x="20" y="28" width="24" height="24" rx="5" fill="url(#favEmerald)"/>
+  <!-- Bag Body (White) -->
+  <rect x="20" y="28" width="24" height="24" rx="5" fill="#FFFFFF"/>
 
   <!-- Bag Label / Seam -->
-  <rect x="28" y="36" width="8" height="6" rx="3" fill="#FFFFFF" opacity="0.22"/>
+  <rect x="28" y="36" width="8" height="6" rx="3" fill="#059669" opacity="0.2"/>
 
   <!-- Community Node -->
-  <circle cx="23" cy="48" r="2.5" fill="url(#favTeal)"/>
+  <circle cx="23" cy="48" r="2.5" fill="#FFFFFF" opacity="0.9"/>
 
   <!-- Gold Coin Badge with '3' -->
   <circle cx="40" cy="37" r="7" fill="url(#favGold)"/>
@@ -39,5 +34,5 @@
         font-size="8" font-weight="800" fill="#7C2D12">3</text>
 
   <!-- Sparkle Accent -->
-  <circle cx="45" cy="49" r="2" fill="url(#favGold)" opacity="0.9"/>
+  <circle cx="45" cy="49" r="2" fill="#FFFFFF" opacity="0.9"/>
 </svg>

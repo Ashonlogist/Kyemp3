@@ -250,7 +250,7 @@ export default function HomePage() {
         </Link>
         <div className="bg-card border border-border/60 rounded-2xl p-4">
           <div className="text-2xl font-black text-primary">GHS {(stats.raised / 1000).toFixed(1)}k</div>
-          <div className="text-xs text-muted-foreground mt-0.5">Pooled in escrow</div>
+          <div className="text-xs text-muted-foreground mt-0.5">In escrow</div>
         </div>
         <div className="bg-card border border-border/60 rounded-2xl p-4">
           <div className="text-2xl font-black text-primary">{stats.members.toLocaleString()}</div>

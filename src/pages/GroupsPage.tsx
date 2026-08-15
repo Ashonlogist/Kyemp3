@@ -53,8 +53,8 @@ export default function GroupsPage() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2">
             <Users className="size-6 text-primary" />Groups
           </h1>
@@ -62,7 +62,7 @@ export default function GroupsPage() {
             Private circles to coordinate pools and markets together.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ChatTabs />
           <Button asChild className="bg-primary hover:bg-primary/90">
             <Link to="/groups/new"><Plus className="size-4" />New Group</Link>

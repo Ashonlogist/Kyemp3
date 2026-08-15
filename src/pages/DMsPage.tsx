@@ -182,9 +182,9 @@ export default function DMsPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Inbox className="size-5 text-primary" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Inbox className="size-5 text-primary shrink-0" />
           <h1 className="text-2xl font-extrabold tracking-tight">Messages</h1>
           {unreadCount > 0 && (
             <Badge variant="destructive" className="text-[10px]">{unreadCount} new</Badge>

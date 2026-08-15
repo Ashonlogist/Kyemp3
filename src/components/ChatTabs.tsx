@@ -11,20 +11,20 @@ export default function ChatTabs() {
       <Link
         to="/messages"
         className={cn(
-          'flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-colors',
+          'flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors',
           !isGroups ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
         )}
       >
-        <MessageCircle className="size-4" />Messages
+        <MessageCircle className="size-4 hidden sm:block" />Messages
       </Link>
       <Link
         to="/groups"
         className={cn(
-          'flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-colors',
+          'flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors',
           isGroups ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
         )}
       >
-        <Users className="size-4" />Groups
+        <Users className="size-4 hidden sm:block" />Groups
       </Link>
     </div>
   )
