@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DisplayName } from '@/components/VerifiedBadge'
 import FollowButton from '@/components/FollowButton'
 import LikeButton from '@/components/LikeButton'
+import HeroIllustration from '@/components/HeroIllustration'
 import { formatDistanceToNow, isPast } from 'date-fns'
 
 const POOL_TYPE_ICONS = { product: Package, service: Stethoscope, investment: BarChart3 }
@@ -180,14 +181,11 @@ export default function PoolsPage() {
               </div>
             </div>
 
-            <div className="relative w-full lg:w-[440px] lg:h-[320px] flex-shrink-0 animate-scale-in stagger-2">
-              <div className="relative rounded-2xl overflow-hidden shadow-2xl shadow-black/40 animate-float-slow">
-                <img
-                  src="/hero-pools.webp"
-                  alt="People pooling money together"
-                  className="w-full h-64 lg:h-80 object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+            <div className="relative w-full lg:w-[440px] flex-shrink-0 animate-scale-in stagger-2">
+              <div className="relative rounded-3xl overflow-hidden shadow-2xl shadow-black/40">
+                <div className="bg-card border border-border/60 p-6 sm:p-8 animate-float-slow">
+                  <HeroIllustration />
+                </div>
                 <div className="absolute top-4 right-4 glass rounded-xl px-3 py-2 text-xs font-bold text-foreground animate-bounce-subtle">
                   ✓ Pool filling fast!
                 </div>

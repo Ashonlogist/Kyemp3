@@ -1,90 +1,89 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" width="100%" height="100%">
   <defs>
     <!-- Background / Accent Gradients -->
-    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="lgEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#10B981"/>
       <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
 
-    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="lgTeal" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#14B8A6"/>
       <stop offset="100%" stop-color="#0D9488"/>
     </linearGradient>
 
-    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="lgGold" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FBBF24"/>
       <stop offset="100%" stop-color="#D97706"/>
     </linearGradient>
 
-    <linearGradient id="textGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+    <linearGradient id="lgText" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#0F172A"/>
       <stop offset="100%" stop-color="#1E293B"/>
     </linearGradient>
 
     <!-- Drop Shadow Filter for Depth -->
-    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+    <filter id="lgShadow" x="-20%" y="-20%" width="140%" height="140%">
       <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.12"/>
     </filter>
   </defs>
 
-  <!-- ICON GROUP -->
-  <g transform="translate(10, 10)" filter="url(#softShadow)">
-    <!-- Base Pool / Shield Ring (Group/Security Concept) -->
-    <circle cx="50" cy="50" r="46" fill="none" stroke="url(#tealGrad)" stroke-width="4" opacity="0.25"/>
-    <circle cx="50" cy="50" r="46" fill="none" stroke="url(#emeraldGrad)" stroke-width="4" stroke-dasharray="180 110" stroke-linecap="round"/>
+  <!-- ICON GROUP: Bag + Coin (Group Buying Motif) -->
+  <g transform="translate(10, 10)" filter="url(#lgShadow)">
+    <!-- Bag Handle -->
+    <path d="M 46 44 V 36 Q 46 30 51 30 H 57 Q 62 30 62 36 V 44"
+          stroke="url(#lgTeal)" stroke-width="5.5" fill="none" stroke-linecap="round"/>
 
-    <!-- Left Stem of 'K' (Solid Leader Pillar) -->
-    <rect x="26" y="22" width="12" height="56" rx="6" fill="url(#emeraldGrad)"/>
+    <!-- Bag Body -->
+    <rect x="32" y="44" width="40" height="44" rx="10" fill="url(#lgEmerald)"/>
 
-    <!-- Top-Right Diagonal Wing of 'K' (Collective Arrow) -->
-    <path d="M 44 48 L 68 26 C 71 23, 76 25, 76 29 L 76 34 C 76 36, 75 38, 73 40 L 53 56 Z" fill="url(#tealGrad)"/>
+    <!-- Bag Label / Seam -->
+    <rect x="46" y="56" width="12" height="9" rx="4" fill="#FFFFFF" opacity="0.22"/>
 
-    <!-- Bottom-Right Diagonal Wing of 'K' Interlocking into Pool -->
-    <path d="M 45 52 L 67 73 C 69 75, 71 78, 75 78 C 77 78, 79 76, 78 73 L 73 68 L 54 48 Z" fill="url(#emeraldGrad)"/>
+    <!-- Community Node (People / Group) -->
+    <circle cx="34" cy="50" r="4" fill="url(#lgTeal)"/>
 
-    <!-- Community / Contribution Nodes (Representing Group Purchase) -->
-    <!-- Node 1: Top Right Gold Accord/Target -->
-    <circle cx="72" cy="28" r="6" fill="url(#goldGrad)"/>
-    
-    <!-- Node 2: Bottom Right Accent -->
-    <circle cx="73" cy="73" r="5" fill="url(#tealGrad)"/>
+    <!-- Gold Coin Badge with '3' -->
+    <circle cx="64" cy="62" r="13" fill="url(#lgGold)"/>
+    <circle cx="64" cy="62" r="9.5" fill="none" stroke="#FFF7ED" stroke-width="1.5" opacity="0.7"/>
+    <text x="64" y="66.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif"
+          font-size="13" font-weight="800" fill="#7C2D12">3</text>
 
-    <!-- Node 3: Center Connection Point -->
-    <circle cx="48" cy="50" r="4.5" fill="#FFFFFF"/>
+    <!-- Sparkle Accent -->
+    <circle cx="72" cy="82" r="3.5" fill="url(#lgGold)" opacity="0.9"/>
   </g>
 
   <!-- LOGO TEXT: "Kyemp3" -->
   <g transform="translate(125, 72)">
     <!-- Main Brand Name -->
-    <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" 
-          font-weight="800" 
-          font-size="52" 
-          fill="url(#textGrad)" 
+    <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+          font-weight="800"
+          font-size="52"
+          fill="url(#lgText)"
           letter-spacing="-1">Kye</text>
 
     <!-- Highlighted 'mp3' Part (Green Accent) -->
-    <text x="96" y="0" 
-          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" 
-          font-weight="800" 
-          font-size="52" 
-          fill="url(#emeraldGrad)" 
+    <text x="96" y="0"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+          font-weight="800"
+          font-size="52"
+          fill="url(#lgEmerald)"
           letter-spacing="-1">mp3</text>
 
     <!-- Badge / Tagline -->
-    <rect x="202" y="-38" width="56" height="22" rx="11" fill="url(#goldGrad)" opacity="0.15"/>
-    <text x="230" y="-23" 
-          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" 
-          font-weight="700" 
-          font-size="11" 
-          fill="#D97706" 
+    <rect x="202" y="-38" width="56" height="22" rx="11" fill="url(#lgGold)" opacity="0.15"/>
+    <text x="230" y="-23"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+          font-weight="700"
+          font-size="11"
+          fill="#D97706"
           text-anchor="middle">POOL</text>
 
     <!-- Subtitle / Micro Tagline -->
-    <text x="2" y="22" 
-          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" 
-          font-weight="500" 
-          font-size="13" 
-          fill="#64748B" 
+    <text x="2" y="22"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
+          font-weight="500"
+          font-size="13"
+          fill="#64748B"
           letter-spacing="3.5">SMART GROUP BUYING</text>
   </g>
 </svg>
