@@ -273,8 +273,8 @@ export function BottomNav() {
                 </div>
                 <span className="text-[10px] font-semibold text-muted-foreground mt-0.5">Create</span>
               </Link>
+              <BottomNavItem to="/markets" icon={<Store className="size-[22px]" />} label="Markets" active={isActive('/markets')} />
               <BottomNavItem to="/messages" icon={<MessageCircle className="size-[22px]" />} label="Messages" active={isActive('/messages')} />
-              <BottomNavItem to="/profile" icon={<User className="size-[22px]" />} label="Profile" active={isActive('/profile')} />
             </>
           ) : (
             <>
