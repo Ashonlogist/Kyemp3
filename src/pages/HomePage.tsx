@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BarChart3, Clock, Package, RefreshCw, Star, Stethoscope, TrendingUp, Users } from 'lucide-react'
+import {
+  ArrowRight, BarChart3, Clock, Package, Plus, RefreshCw, Sparkles, Star,
+  Stethoscope, Store, TrendingUp, Users,
+} from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Pool, Post, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -34,8 +37,109 @@ interface SuggestedFollow {
   following: boolean
 }
 
+interface PlatformStats {
+  members: number
+  pools: number
+  markets: number
+  raised: number
+}
+
+function HeroIllustration() {
+  return (
+    <svg viewBox="0 0 480 320" fill="none" className="w-full h-auto" aria-hidden="true">
+      <defs>
+        <linearGradient id="hg-bag" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" className="text-primary" stopColor="currentColor" />
+          <stop offset="100%" className="text-accent" stopColor="currentColor" />
+        </linearGradient>
+        <linearGradient id="hg-card" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.25" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0.05" />
+        </linearGradient>
+      </defs>
+
+      <rect x="40" y="36" width="400" height="248" rx="28" className="text-primary" fill="url(#hg-card)" />
+      <circle cx="80" cy="72" r="3" className="fill-primary/30" />
+      <circle cx="420" cy="96" r="5" className="fill-accent/30" />
+      <circle cx="408" cy="250" r="4" className="fill-primary/30" />
+
+      {/* Person left */}
+      <g className="text-primary/80">
+        <circle cx="130" cy="120" r="26" fill="currentColor" />
+        <circle cx="130" cy="66" r="22" fill="currentColor" />
+      </g>
+      {/* Person right */}
+      <g className="text-accent/70">
+        <circle cx="350" cy="126" r="24" fill="currentColor" />
+        <circle cx="350" cy="74" r="20" fill="currentColor" />
+      </g>
+      {/* Person back-center */}
+      <g className="text-primary/40">
+        <circle cx="240" cy="104" r="18" fill="currentColor" />
+        <circle cx="240" cy="60" r="15" fill="currentColor" />
+      </g>
+
+      {/* Shopping bag */}
+      <g className="text-primary" fill="url(#hg-bag)">
+        <path d="M216 168h48l8 76h-64l8-76Z" />
+        <path d="M228 180a12 12 0 0 1 24 0" stroke="currentColor" strokeWidth="5" fill="none" className="text-foreground/70" />
+      </g>
+
+      {/* Coin badges */}
+      <g className="text-amber-500">
+        <circle cx="298" cy="196" r="16" fill="currentColor" fillOpacity="0.9" />
+        <text x="298" y="201" textAnchor="middle" fontSize="16" fontWeight="700" fill="#7c2d12">¢</text>
+      </g>
+      <circle cx="180" cy="212" r="12" className="fill-accent/60" />
+      <circle cx="338" cy="238" r="10" className="fill-primary/40" />
+
+      {/* Count pill */}
+      <rect x="252" y="130" width="78" height="26" rx="13" fill="currentColor" className="text-foreground" fillOpacity="0.08" />
+      <circle cx="268" cy="143" r="6" className="fill-emerald-500" />
+      <text x="282" y="147" fontSize="11" fontWeight="600" className="fill-foreground/80">32 joined</text>
+
+      <circle cx="380" cy="60" r="7" className="fill-emerald-500" />
+      <circle cx="120" cy="240" r="6" className="fill-accent" />
+    </svg>
+  )
+}
+
+function usePlatformStats() {
+  const [stats, setStats] = useState<PlatformStats>({ members: 0, pools: 0, markets: 0, raised: 0 })
+
+  useEffect(() => {
+    let mounted = true
+    void (async () => {
+      try {
+        const [{ count: members }, { count: pools }, { count: markets }, { data: statsRows }] = await Promise.all([
+          supabase.from('profiles').select('id', { count: 'exact', head: true }),
+          supabase.from('pools').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+          supabase.from('markets').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+          supabase.from('pool_stats').select('total_raised'),
+        ])
+        if (!mounted) return
+        const raised = (statsRows ?? []).reduce((sum, r) => sum + (r.total_raised ?? 0), 0)
+        setStats({
+          members: members ?? 0,
+          pools: pools ?? 0,
+          markets: markets ?? 0,
+          raised,
+        })
+      } catch {
+        if (mounted) setStats({ members: 0, pools: 0, markets: 0, raised: 0 })
+      }
+    })()
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  return stats
+}
+
 export default function HomePage() {
   const { profile, loading: authLoading } = useAuth()
+  const stats = usePlatformStats()
   const [posts, setPosts] = useState<Post[]>([])
   const [pools, setPools] = useState<Pool[]>([])
   const [people, setPeople] = useState<SuggestedFollow[]>([])
@@ -112,19 +216,107 @@ export default function HomePage() {
 
   if (!profile) {
     return (
-      <div className="max-w-6xl mx-auto px-4 py-24 text-center space-y-4 animate-fade-in">
-        <TrendingUp className="size-12 mx-auto text-primary" />
-        <h2 className="text-2xl font-black">Welcome to the Kyemp3 feed</h2>
-        <p className="text-muted-foreground">Sign in to see thoughts, polls and updates from the community.</p>
-        <Button asChild size="lg" className="mt-2">
-          <Link to="/auth">Sign in to continue</Link>
-        </Button>
+      <div className="max-w-6xl mx-auto px-4 py-10">
+        <div className="grid lg:grid-cols-2 gap-10 items-center animate-fade-in">
+          <div className="space-y-6">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-semibold text-primary">
+              <Sparkles className="size-3.5" /> Group buying for everyone
+            </div>
+            <h1 className="text-4xl sm:text-5xl font-black leading-tight tracking-tight">
+              Pool together.
+              <br />
+              <span className="text-primary">Pay less.</span>
+            </h1>
+            <p className="text-muted-foreground leading-relaxed max-w-lg">
+              Kyemp3 lets you team up with trusted neighbours to bulk-buy products, unlock group
+              discounts on services, and invest together — with money held in escrow until the deal closes.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg" className="gap-2">
+                <Link to="/pools">Browse Pools <ArrowRight className="size-4" /></Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="gap-2">
+                <Link to="/markets"><Store className="size-4" /> Explore Markets</Link>
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 pt-2 max-w-md">
+              <StatTile value={stats.pools.toLocaleString()} label="Live pools" />
+              <StatTile value={stats.members.toLocaleString()} label="Members" />
+              <StatTile value={`GHS ${(stats.raised / 1000).toFixed(1)}k`} label="Pooled" />
+            </div>
+          </div>
+
+          <div className="bg-card border border-border/60 rounded-3xl p-6 shadow-xl shadow-black/5">
+            <HeroIllustration />
+          </div>
+        </div>
+
+        {pools.length === 0 ? null : (
+          <div className="mt-14">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-extrabold flex items-center gap-2">
+                <TrendingUp className="size-5 text-primary" /> Trending Pools
+              </h2>
+              <Link to="/pools" className="text-sm font-semibold text-primary hover:underline flex items-center gap-1">
+                View all <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {pools.slice(0, 6).map(pool => {
+                const Icon = POOL_TYPE_ICONS[pool.pool_type]
+                return (
+                  <Link
+                    key={pool.id}
+                    to={`/pools/${pool.id}`}
+                    className="bg-card border border-border/60 rounded-2xl overflow-hidden hover:border-primary/40 hover:shadow-lg transition-all group"
+                  >
+                    <div className={cn('h-32 bg-gradient-to-br flex items-center justify-center', POOL_TYPE_COLORS[pool.pool_type])}>
+                      {pool.image_url ? (
+                        <img src={pool.image_url} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <Icon className="size-10 text-white/60" />
+                      )}
+                    </div>
+                    <div className="p-4 space-y-1.5">
+                      <p className="font-semibold text-sm leading-snug line-clamp-2 group-hover:text-primary transition-colors">{pool.title}</p>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1"><Users className="size-3" />{pool.organizer?.display_name?.split(' ')[0] ?? 'Unknown'}</span>
+                        <Badge variant="success" className="text-[10px]">Open</Badge>
+                      </div>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        )}
       </div>
     )
   }
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
+      {/* Stats strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <Link to="/pools" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
+          <div className="text-2xl font-black text-primary">{stats.pools}</div>
+          <div className="text-xs text-muted-foreground mt-0.5">Open pools</div>
+        </Link>
+        <Link to="/markets" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
+          <div className="text-2xl font-black text-primary">{stats.markets}</div>
+          <div className="text-xs text-muted-foreground mt-0.5">Open markets</div>
+        </Link>
+        <div className="bg-card border border-border/60 rounded-2xl p-4">
+          <div className="text-2xl font-black text-primary">GHS {(stats.raised / 1000).toFixed(1)}k</div>
+          <div className="text-xs text-muted-foreground mt-0.5">Pooled in escrow</div>
+        </div>
+        <div className="bg-card border border-border/60 rounded-2xl p-4">
+          <div className="text-2xl font-black text-primary">{stats.members.toLocaleString()}</div>
+          <div className="text-xs text-muted-foreground mt-0.5">Members</div>
+        </div>
+      </div>
+
       <div className="grid lg:grid-cols-3 gap-6 items-start">
         {/* ── Feed column ─────────────────────────────── */}
         <div className="lg:col-span-2 space-y-4 min-w-0">
@@ -134,6 +326,12 @@ export default function HomePage() {
               {refreshing && <RefreshCw className="size-4 text-primary animate-spin" />}
             </h1>
             <div className="flex items-center gap-1">
+              <Button asChild variant="outline" size="sm" className="gap-1.5">
+                <Link to="/markets/new"><Plus className="size-3.5" />Market</Link>
+              </Button>
+              <Button asChild size="sm" className="gap-1.5">
+                <Link to="/pools/new"><Plus className="size-3.5" />Pool</Link>
+              </Button>
               <Button variant="ghost" size="sm" onClick={() => void loadFeed()} className="text-muted-foreground gap-1.5">
                 <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} /> Refresh
               </Button>
@@ -260,6 +458,15 @@ export default function HomePage() {
           </section>
         </div>
       </div>
+    </div>
+  )
+}
+
+function StatTile({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="rounded-2xl border border-border/60 bg-card p-3 text-center">
+      <div className="text-lg font-black text-primary">{value}</div>
+      <div className="text-xs text-muted-foreground">{label}</div>
     </div>
   )
 }

@@ -73,9 +73,15 @@ async function handleChargeSuccess(supabase: Kyemp3Client, data: Record<string, 
   const reference = data.reference as string;
   const metadata = (data.metadata as Record<string, unknown>) ?? {};
   const pool_id = metadata.pool_id as string;
+  const market_id = metadata.market_id as string;
   const user_id = metadata.user_id as string;
   const units = (metadata.units as number) ?? 1;
   const amount = (data.amount as number) / 100; // convert pesewas → GHS
+
+  if (market_id) {
+    await handleMarketChargeSuccess(supabase, data, reference, market_id, user_id, amount);
+    return;
+  }
 
   if (!reference || !pool_id || !user_id) {
     console.error("Missing metadata in webhook:", { reference, pool_id, user_id });
@@ -131,6 +137,71 @@ async function handleChargeSuccess(supabase: Kyemp3Client, data: Record<string, 
 
   // 4. Check if pool is now full → lock it
   await checkAndLockPool(supabase, pool_id);
+}
+
+async function handleMarketChargeSuccess(
+  supabase: Kyemp3Client,
+  data: Record<string, unknown>,
+  reference: string,
+  market_id: string,
+  user_id: string,
+  amount: number
+) {
+  const metadata = (data.metadata as Record<string, unknown>) ?? {};
+
+  // 1. Confirm all pending selections for this reference.
+  const { data: selections, error: selErr } = await supabase
+    .from("market_selections")
+    .select("id, status, amount")
+    .eq("paystack_reference", reference)
+    .eq("buyer_id", user_id);
+
+  if (selErr || !selections || selections.length === 0) {
+    console.error("Market webhook: no selections for reference", { reference, market_id, user_id });
+    return;
+  }
+
+  const total = selections.reduce((sum, s) => sum + Number(s.amount ?? 0), 0) || amount;
+
+  await supabase
+    .from("market_selections")
+    .update({ status: "confirmed", updated_at: new Date().toISOString() })
+    .eq("paystack_reference", reference)
+    .eq("status", "pending");
+
+  // 2. Record the payment event (idempotent).
+  await supabase.from("market_payments").upsert({
+    market_id,
+    user_id,
+    amount: total,
+    paystack_reference: reference,
+    paystack_status: "success",
+    channel: (data.channel as string) ?? null,
+    metadata: data,
+  }, { onConflict: "paystack_reference" });
+
+  // 2b. Optional saved-card capture for market checkouts.
+  if (metadata.save_card && data.channel === "card") {
+    await saveCardIfRequested(supabase, user_id, data.authorization as Record<string, unknown> | undefined);
+  }
+
+  // 3. Notify the buyer.
+  await notifyUser(supabase, user_id, "payments", {
+    title: "Order payment confirmed!",
+    body: "Your market order has been confirmed. You'll be notified when the market closes.",
+    type: "market_paid",
+    url: `/markets/${market_id}`,
+    email: {
+      subject: "Your Kyemp3 market order is confirmed",
+      title: "Order confirmed",
+      body: "Your order payment has been confirmed. You'll be notified once the market closes and distribution begins.",
+      rows: [
+        { label: "Reference", value: reference },
+        { label: "Amount", value: `GHS ${total.toLocaleString()}` },
+      ],
+      action: { label: "View market", url: `/markets/${market_id}` },
+    },
+  });
 }
 
 async function checkAndLockPool(supabase: Kyemp3Client, pool_id: string) {
@@ -213,6 +284,12 @@ async function handleRefundProcessed(supabase: Kyemp3Client, data: Record<string
     .update({ status: "processed" })
     .eq("paystack_refund_id", data.id as string);
 
+  // Market refunds carry their own audit trail.
+  await supabase
+    .from("market_refund_events")
+    .update({ status: "processed" })
+    .eq("paystack_refund_id", data.id as string);
+
   // Mark contribution as refunded
   const { data: contrib } = await supabase
     .from("pool_contributions")
@@ -237,6 +314,27 @@ async function handleRefundProcessed(supabase: Kyemp3Client, data: Record<string
         body: "Your contribution refund has been processed. The money will return to your payment method within 3–5 business days.",
       },
     });
+  } else {
+    // Maybe a market refund — notify via that trail.
+    const { data: mre } = await supabase
+      .from("market_refund_events")
+      .select("user_id, market_id")
+      .eq("paystack_refund_id", data.id as string)
+      .maybeSingle();
+
+    if (mre) {
+      await notifyUser(supabase, mre.user_id, "payments", {
+        title: "Refund processed",
+        body: "Your market order refund has been processed. Funds will return to your account within 3–5 business days.",
+        type: "market_refund_processed",
+        url: `/markets/${mre.market_id}`,
+        email: {
+          subject: "Your Kyemp3 refund has been processed",
+          title: "Refund processed",
+          body: "Your market order refund has been processed. The money will return to your payment method within 3–5 business days.",
+        },
+      });
+    }
   }
 }
 

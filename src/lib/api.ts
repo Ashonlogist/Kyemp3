@@ -430,3 +430,154 @@ export async function verifyPhoneOTPForLogin(phone: string, token: string) {
   if (error) throw error
   return data
 }
+
+// ── Markets ──
+
+export interface MarketCartItem {
+  market_product_id: string
+  quantity: number
+}
+
+export async function marketCheckout(params: {
+  market_id: string
+  items: MarketCartItem[]
+  channel: 'mobile_money' | 'card' | 'saved_card'
+  phone?: string
+  save_card?: boolean
+  payment_method_id?: string
+}) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-checkout`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(params),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Market checkout failed')
+  return data as {
+    reference?: string
+    channel: string
+    authorization_url?: string | null
+    access_code?: string | null
+    display_text?: string | null
+    status?: string
+    gateway_status?: string | null
+    amount?: number
+  }
+}
+
+export async function marketCheckPayment(reference: string) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-check-payment`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ reference }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Order check failed')
+  return data as {
+    status: 'success' | 'pending' | 'failed'
+    order_status?: string
+    gateway_status?: string
+    display_text?: string
+    message?: string
+  }
+}
+
+export async function marketOrderAction(params: {
+  selection_id: string
+  action: 'edit' | 'cancel'
+  quantity?: number
+}) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-order`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(params),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Order action failed')
+  return data as { ok: boolean; selection_id: string; refund_initiated?: boolean; amount?: number }
+}
+
+export async function marketCloseAction(market_id: string) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-close`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ market_id }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? 'Could not close market')
+  return data as { ok: boolean; market_id: string }
+}
+
+export async function marketDeadlines() {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-deadlines`, {
+    method: 'POST',
+    headers: await authHeaders(),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to process market deadlines')
+  return data as { processed: number; closed: Array<{ market_id: string; title: string }> }
+}
+
+// ── Groups ──
+
+export async function sendGroupMessage(params: {
+  group_id: string
+  content: string
+  message_type?: 'text' | 'pool_share' | 'market_share'
+  reference_id?: string | null
+}) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('group_messages').insert({
+    group_id: params.group_id,
+    sender_id: session.user.id,
+    content: params.content,
+    message_type: params.message_type ?? 'text',
+    reference_id: params.reference_id ?? null,
+  })
+  if (error) throw error
+}
+
+export async function addGroupMember(groupId: string, userId: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('group_members').insert({
+    group_id: groupId,
+    user_id: userId,
+    role: 'member',
+  })
+  if (error) throw error
+}
+
+export async function removeGroupMember(groupId: string, userId: string) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase
+    .from('group_members')
+    .delete()
+    .eq('group_id', groupId)
+    .eq('user_id', userId)
+  if (error) throw error
+}
+
+// ── Sharing ──
+
+export async function recordShareEvent(params: {
+  pool_id?: string | null
+  market_id?: string | null
+  destination_type: import('@/types').ShareDestination
+  destination_id?: string | null
+  platform?: string | null
+}) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.user) throw new Error('Not authenticated')
+  const { error } = await supabase.from('share_events').insert({
+    pool_id: params.pool_id ?? null,
+    market_id: params.market_id ?? null,
+    shared_by_user_id: session.user.id,
+    destination_type: params.destination_type,
+    destination_id: params.destination_id ?? null,
+    platform: params.platform ?? null,
+  })
+  if (error) throw error
+}

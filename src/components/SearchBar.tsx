@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Users, Package, X, Star, TrendingUp, ChevronRight } from 'lucide-react'
+import { Search, Users, Package, Store, MessagesSquare, X, Star, TrendingUp, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -35,6 +35,19 @@ interface PoolResult {
   organizer: { display_name: string | null }[] | null
 }
 
+interface MarketResult {
+  id: string
+  title: string
+  cover_image_url: string | null
+  status: string
+}
+
+interface GroupResult {
+  id: string
+  name: string
+  description: string | null
+}
+
 const POOL_STATUSES = ['open', 'confirmed_purchasing', 'purchased', 'fulfilled']
 
 export default function SearchBar() {
@@ -43,6 +56,8 @@ export default function SearchBar() {
   const [debounced, setDebounced] = useState('')
   const [people, setPeople] = useState<PersonResult[]>([])
   const [pools, setPools] = useState<PoolResult[]>([])
+  const [markets, setMarkets] = useState<MarketResult[]>([])
+  const [groups, setGroups] = useState<GroupResult[]>([])
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const [overlay, setOverlay] = useState(false)
@@ -57,34 +72,54 @@ export default function SearchBar() {
     if (!debounced) {
       setPeople([])
       setPools([])
+      setMarkets([])
+      setGroups([])
       setLoading(false)
       return
     }
     let cancelled = false
     setLoading(true)
+    const limit = overlay ? 6 : 4
     Promise.all([
       supabase
         .from('profiles')
         .select('id, display_name, avatar_url, bio, trust_score, followers_count, is_verified, verification_level')
         .or(`display_name.ilike.%${debounced}%,bio.ilike.%${debounced}%`)
-        .limit(overlay ? 8 : 5),
+        .limit(limit),
       supabase
         .from('pools')
         .select('id, title, image_url, status, pool_type, price_per_participant, discounted_price, price_per_unit, organizer:profiles!organizer_id(display_name)')
         .in('status', POOL_STATUSES)
         .or(`title.ilike.%${debounced}%,description.ilike.%${debounced}%`)
         .order('created_at', { ascending: false })
-        .limit(overlay ? 8 : 5),
+        .limit(limit),
+      supabase
+        .from('markets')
+        .select('id, title, cover_image_url, status')
+        .in('status', ['open', 'closed'])
+        .or(`title.ilike.%${debounced}%,description.ilike.%${debounced}%`)
+        .order('created_at', { ascending: false })
+        .limit(limit),
+      supabase
+        .from('groups')
+        .select('id, name, description')
+        .ilike('name', `%${debounced}%`)
+        .order('created_at', { ascending: false })
+        .limit(limit),
     ])
-      .then(([p, q]) => {
+      .then(([p, q, m, g]) => {
         if (cancelled) return
         setPeople((p.data ?? []) as PersonResult[])
         setPools((q.data ?? []) as PoolResult[])
+        setMarkets((m.data ?? []) as MarketResult[])
+        setGroups((g.data ?? []) as GroupResult[])
       })
       .catch(() => {
         if (!cancelled) {
           setPeople([])
           setPools([])
+          setMarkets([])
+          setGroups([])
         }
       })
       .finally(() => {
@@ -119,7 +154,7 @@ export default function SearchBar() {
     navigate(path)
   }
 
-  const hasResults = people.length > 0 || pools.length > 0
+  const hasResults = people.length > 0 || pools.length > 0 || markets.length > 0 || groups.length > 0
 
   return (
     <>
@@ -240,6 +275,58 @@ export default function SearchBar() {
                           </span>
                         </div>
                         <Badge variant="outline" className="text-[10px] shrink-0">{p.status}</Badge>
+                      </button>
+                    ))}
+                  </>
+                )}
+
+                {markets.length > 0 && (
+                  <>
+                    <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                      <Store className="size-3" /> Markets
+                    </p>
+                    {markets.map(m => (
+                      <button
+                        key={m.id}
+                        onClick={() => go(`/markets/${m.id}`)}
+                        className="w-full flex items-center gap-3 px-3 py-2 hover:bg-primary/5 transition-colors text-left"
+                      >
+                        <div className="size-8 rounded-lg overflow-hidden bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center shrink-0">
+                          {m.cover_image_url ? (
+                            <img src={m.cover_image_url} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <Store className="size-4 text-primary/40" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-semibold block truncate">{m.title}</span>
+                          <span className="text-xs text-muted-foreground block truncate capitalize">Market</span>
+                        </div>
+                        <Badge variant="outline" className="text-[10px] shrink-0 capitalize">{m.status}</Badge>
+                      </button>
+                    ))}
+                  </>
+                )}
+
+                {groups.length > 0 && (
+                  <>
+                    <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                      <MessagesSquare className="size-3" /> Groups
+                    </p>
+                    {groups.map(g => (
+                      <button
+                        key={g.id}
+                        onClick={() => go(`/groups/${g.id}`)}
+                        className="w-full flex items-center gap-3 px-3 py-2 hover:bg-primary/5 transition-colors text-left"
+                      >
+                        <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                          <MessagesSquare className="size-4 text-primary/60" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-semibold block truncate">{g.name}</span>
+                          {g.description && <span className="text-xs text-muted-foreground block truncate">{g.description}</span>}
+                        </div>
+                        <ChevronRight className="size-4 text-muted-foreground/40 shrink-0" />
                       </button>
                     ))}
                   </>
@@ -375,6 +462,63 @@ export default function SearchBar() {
                                 <Badge variant="success" className="text-[10px] px-2 py-0">Open</Badge>
                               )}
                             </div>
+                          </div>
+                          <ChevronRight className="size-4 text-muted-foreground/40 shrink-0" />
+                        </button>
+                      ))}
+                    </>
+                  )}
+
+                  {markets.length > 0 && (
+                    <>
+                      <p className="px-1 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                        <Store className="size-3.5" /> Markets
+                      </p>
+                      {markets.map(m => (
+                        <button
+                          key={m.id}
+                          onClick={() => go(`/markets/${m.id}`)}
+                          className="w-full flex items-center gap-3.5 px-1 py-2.5 hover:bg-muted/50 active:bg-muted/70 rounded-xl transition-colors text-left"
+                        >
+                          <div className="size-11 rounded-xl overflow-hidden bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center shrink-0">
+                            {m.cover_image_url ? (
+                              <img src={m.cover_image_url} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <Store className="size-5 text-primary/40" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <span className="font-semibold text-[15px] block truncate">{m.title}</span>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="text-xs text-muted-foreground capitalize">Market</span>
+                              {m.status === 'open' && (
+                                <Badge variant="success" className="text-[10px] px-2 py-0">Open</Badge>
+                              )}
+                            </div>
+                          </div>
+                          <ChevronRight className="size-4 text-muted-foreground/40 shrink-0" />
+                        </button>
+                      ))}
+                    </>
+                  )}
+
+                  {groups.length > 0 && (
+                    <>
+                      <p className="px-1 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                        <MessagesSquare className="size-3.5" /> Groups
+                      </p>
+                      {groups.map(g => (
+                        <button
+                          key={g.id}
+                          onClick={() => go(`/groups/${g.id}`)}
+                          className="w-full flex items-center gap-3.5 px-1 py-2.5 hover:bg-muted/50 active:bg-muted/70 rounded-xl transition-colors text-left"
+                        >
+                          <div className="size-11 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                            <MessagesSquare className="size-5 text-primary/60" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <span className="font-semibold text-[15px] block truncate">{g.name}</span>
+                            {g.description && <p className="text-sm text-muted-foreground truncate">{g.description}</p>}
                           </div>
                           <ChevronRight className="size-4 text-muted-foreground/40 shrink-0" />
                         </button>

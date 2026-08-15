@@ -89,8 +89,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION kyemp3_set_verification(uuid, boolean, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION kyemp3_set_verification(uuid, boolean, text) TO authenticated;
+REVOKE ALL ON FUNCTION kyemp3_set_verification(uuid, boolean, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION kyemp3_set_verification(uuid, boolean, text, text) TO authenticated;
 
 -- ------------------------------------------------------------
 -- 3) MONEY INTEGRITY: server-write-only tables

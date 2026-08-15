@@ -12,6 +12,7 @@ import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
+import ChatTabs from '@/components/ChatTabs'
 import type { DM, Profile } from '@/types'
 
 interface Contact {
@@ -189,9 +190,7 @@ export default function DMsPage() {
             <Badge variant="destructive" className="text-[10px]">{unreadCount} new</Badge>
           )}
         </div>
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/pools"><ArrowLeft className="size-4" />Back to Pools</Link>
-        </Button>
+        <ChatTabs />
       </div>
 
       <div className="grid sm:grid-cols-3 gap-4">

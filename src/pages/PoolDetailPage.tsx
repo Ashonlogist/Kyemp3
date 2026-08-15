@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Clock, Users, Star, Package, Stethoscope, BarChart3,
-  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2, ShoppingBag, RotateCcw
+  ExternalLink, Flag, ShieldCheck, AlertTriangle, ChevronRight, ChevronLeft, MessageCircle, Heart, Trash2, ShoppingBag, RotateCcw, Share2
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { fulfillmentAction, poolStatusAction, flagDispute as apiFlagDispute } from '@/lib/api'
@@ -25,6 +25,7 @@ import LikeButton from '@/components/LikeButton'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
 import CommentSection from '@/components/CommentSection'
+import ShareSheet from '@/components/ShareSheet'
 import { formatDistanceToNow, format, isPast } from 'date-fns'
 import { toast } from 'sonner'
 
@@ -178,6 +179,7 @@ export default function PoolDetailPage() {
   const [loading, setLoading] = useState(true)
   const [userContribution, setUserContribution] = useState<PoolContribution | null>(null)
   const [showChat, setShowChat] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
   const [liked, setLiked] = useState(false)
   const [activeContributionCount, setActiveContributionCount] = useState(0)
@@ -381,6 +383,10 @@ export default function PoolDetailPage() {
             {showChat ? 'Hide Chat' : 'Chat'}
           </Button>
         )}
+        <Button variant="ghost" size="sm" onClick={() => setShareOpen(true)}>
+          <Share2 className="size-4 mr-1" />
+          Share
+        </Button>
       </div>
 
       <Card>
@@ -807,6 +813,8 @@ export default function PoolDetailPage() {
           <FulfillmentStatusCard contribution={userContribution as PoolContribution} poolId={pool.id} />
         )}
       </div>
+
+      <ShareSheet open={shareOpen} onOpenChange={setShareOpen} poolId={pool.id} />
     </div>
   )
 }

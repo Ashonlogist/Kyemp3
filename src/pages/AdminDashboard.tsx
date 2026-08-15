@@ -5,7 +5,7 @@ import {
   Users, AlertOctagon, Package, DollarSign, RefreshCw,
   Truck, ShieldCheck, BadgeCheck,
   FileText, MessageSquare, Trash2, UserPlus, Mail, Search, Star,
-  Landmark, Send, Lock
+  Landmark, Send, Lock, Share2
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser, payoutTransferAction } from '@/lib/api'
@@ -34,6 +34,21 @@ interface LedgerRow {
   total_held: number
   participant_count: number
   status: string
+}
+
+interface ShareRow {
+  id: string
+  created_at: string
+  pool_id: string | null
+  market_id: string | null
+  destination_type: string
+  destination_id: string | null
+  platform: string | null
+  shared_by_user_id: string | null
+  pool?: { title: string } | null
+  market?: { title: string } | null
+  group?: { name: string } | null
+  sharer?: { display_name: string | null } | null
 }
 
 const VERIFY_TIERS: { value: VerificationLevel; label: string }[] = [
@@ -84,6 +99,7 @@ export default function AdminDashboard() {
   const [deletingUser, setDeletingUser] = useState(false)
   const [forceFollowTarget, setForceFollowTarget] = useState<string | null>(null)
   const [forceFollowing, setForceFollowing] = useState(false)
+  const [shares, setShares] = useState<ShareRow[]>([])
 
   useEffect(() => {
     if (profile?.role === 'admin') fetchAll()
@@ -91,8 +107,17 @@ export default function AdminDashboard() {
 
   async function fetchAll() {
     setLoading(true)
-    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications(), fetchUsers(), fetchPayouts()])
+    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications(), fetchUsers(), fetchPayouts(), fetchShares()])
     setLoading(false)
+  }
+
+  async function fetchShares() {
+    const { data } = await supabase
+      .from('share_events')
+      .select('*, pool:pools!pool_id(title), market:markets!market_id(title), group:groups!destination_id(name), sharer:profiles!shared_by_user_id(display_name)')
+      .order('created_at', { ascending: false })
+      .limit(200)
+    setShares((data ?? []) as unknown as ShareRow[])
   }
 
   async function fetchUsers() {
@@ -625,6 +650,7 @@ export default function AdminDashboard() {
           <TabsTrigger value="users"><Users className="size-3.5 mr-1" />Users</TabsTrigger>
           <TabsTrigger value="ledger"><DollarSign className="size-3.5 mr-1" />Ledger</TabsTrigger>
           <TabsTrigger value="payouts"><Landmark className="size-3.5 mr-1" />Payouts</TabsTrigger>
+          <TabsTrigger value="shares"><Share2 className="size-3.5 mr-1" />Shares</TabsTrigger>
         </TabsList>
 
         {/* Pending approval */}
@@ -1198,6 +1224,71 @@ export default function AdminDashboard() {
                           </td>
                           <td className="text-right py-2 pl-3 text-xs text-muted-foreground">
                             {format(new Date(t.created_at), 'MMM d, HH:mm')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="shares" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Share2 className="size-4" />
+                Share Activity
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground mb-4">
+                Recent pool and market shares across DMs, groups, and external platforms.
+              </p>
+              {shares.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">No shares recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-muted-foreground text-xs">
+                        <th className="text-left py-2 pr-4">Target</th>
+                        <th className="text-left py-2 px-3">Destination</th>
+                        <th className="text-left py-2 px-3">Shared By</th>
+                        <th className="text-left py-2 px-3">Platform</th>
+                        <th className="text-right py-2 pl-3">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shares.map(s => (
+                        <tr key={s.id} className="border-b last:border-0">
+                          <td className="py-2 pr-4">
+                            {s.pool_id ? (
+                              <Link to={`/pools/${s.pool_id}`} className="hover:underline font-medium">
+                                {s.pool?.title ?? 'Pool'}
+                              </Link>
+                            ) : s.market_id ? (
+                              <Link to={`/markets/${s.market_id}`} className="hover:underline font-medium">
+                                {s.market?.title ?? 'Market'}
+                              </Link>
+                            ) : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-xs">
+                            <Badge variant="secondary" className="text-[10px] capitalize">{s.destination_type.replace(/_/g, ' ')}</Badge>
+                            <span className="ml-2 text-muted-foreground">
+                              {s.destination_type === 'group'
+                                ? s.group?.name ?? s.destination_id ?? ''
+                                : s.destination_type === 'dm'
+                                  ? s.destination_id ?? ''
+                                  : ''}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-xs text-muted-foreground">{s.sharer?.display_name ?? '—'}</td>
+                          <td className="py-2 px-3 text-xs text-muted-foreground capitalize">{s.platform ?? '—'}</td>
+                          <td className="text-right py-2 pl-3 text-xs text-muted-foreground">
+                            {format(new Date(s.created_at), 'MMM d, HH:mm')}
                           </td>
                         </tr>
                       ))}

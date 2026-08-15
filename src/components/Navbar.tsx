@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home, Package, Wallet, UserCog, ChevronDown } from 'lucide-react'
+import { LayoutGrid, User, Plus, Sparkles, MessageCircle, Search, LogOut, Settings, ShieldCheck, Home, Package, Wallet, UserCog, ChevronDown, Store, Users } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import NotificationBell from '@/components/NotificationBell'
@@ -64,13 +64,16 @@ export default function Navbar() {
           <NavLink to="/pools" active={isActive('/pools')}>
             <LayoutGrid className="size-4 mr-1.5" />Pools
           </NavLink>
+          <NavLink to="/markets" active={isActive('/markets')}>
+            <Store className="size-4 mr-1.5" />Markets
+          </NavLink>
           {profile && (
             <>
               <NavLink to="/my-pools" active={isActive('/my-pools')}>
                 <Wallet className="size-4 mr-1.5" />My Pools
               </NavLink>
-              <NavLink to="/messages" active={isActive('/messages')}>
-                <MessageCircle className="size-4 mr-1.5" />Messages
+              <NavLink to="/messages" active={isActive('/messages') || isActive('/groups')}>
+                <MessageCircle className="size-4 mr-1.5" />Chats
               </NavLink>
               <NavLink to="/profile" active={isActive('/profile')}>
                 <User className="size-4 mr-1.5" />My Account
@@ -173,6 +176,9 @@ export default function Navbar() {
                   <MenuItem onClick={() => navigate('/my-pools')} icon={<Wallet className="size-4" />} label="My Pools" />
                   <MenuItem onClick={() => navigate('/verify')} icon={<ShieldCheck className="size-4" />} label="Verification" />
                   <MenuItem onClick={() => navigate('/pools/new')} icon={<Plus className="size-4" />} label="Create Pool" />
+                  <MenuItem onClick={() => navigate('/markets')} icon={<Store className="size-4" />} label="Markets" />
+                  <MenuItem onClick={() => navigate('/markets/new')} icon={<Plus className="size-4" />} label="Create Market" />
+                  <MenuItem onClick={() => navigate('/groups')} icon={<Users className="size-4" />} label="Groups" />
                   {(profile.role === 'staff' || profile.role === 'admin') && (
                     <MenuItem onClick={() => navigate('/staff')} icon={<Package className="size-4" />} label="Fulfillment" />
                   )}

@@ -18,6 +18,14 @@ import VerificationPage from '@/pages/VerificationPage'
 import DMsPage from '@/pages/DMsPage'
 import PublicProfilePage from '@/pages/PublicProfilePage'
 import PostDetailPage from '@/pages/PostDetailPage'
+import MarketsPage from '@/pages/MarketsPage'
+import MarketDetailPage from '@/pages/MarketDetailPage'
+import MarketCheckoutPage from '@/pages/MarketCheckoutPage'
+import MarketAllocatePage from '@/pages/MarketAllocatePage'
+import CreateMarketPage from '@/pages/CreateMarketPage'
+import GroupsPage from '@/pages/GroupsPage'
+import GroupDetailPage from '@/pages/GroupDetailPage'
+import CreateGroupPage from '@/pages/CreateGroupPage'
 
 function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -49,6 +57,14 @@ export default function App() {
             <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />
             <Route path="/pools/:id" element={<Layout><PoolDetailPage /></Layout>} />
             <Route path="/pools/:id/join" element={<Layout><JoinPoolPage /></Layout>} />
+            <Route path="/markets" element={<Layout><MarketsPage /></Layout>} />
+            <Route path="/markets/new" element={<Layout><CreateMarketPage /></Layout>} />
+            <Route path="/markets/:id" element={<Layout><MarketDetailPage /></Layout>} />
+            <Route path="/markets/:id/checkout" element={<Layout><MarketCheckoutPage /></Layout>} />
+            <Route path="/markets/:id/allocate" element={<Layout><MarketAllocatePage /></Layout>} />
+            <Route path="/groups" element={<Layout><GroupsPage /></Layout>} />
+            <Route path="/groups/new" element={<Layout><CreateGroupPage /></Layout>} />
+            <Route path="/groups/:id" element={<Layout><GroupDetailPage /></Layout>} />
             <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
             <Route path="/my-pools" element={<Layout><MyPoolsPage /></Layout>} />
             <Route path="/admin" element={<Layout><AdminDashboard /></Layout>} />

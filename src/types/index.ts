@@ -92,6 +92,12 @@ export interface VerificationRequest {
   user?: Profile
 }
 
+export type MarketStatus = 'draft' | 'open' | 'closed' | 'fulfilled' | 'cancelled'
+export type MarketSelectionStatus = 'pending' | 'confirmed' | 'paid' | 'refunded' | 'cancelled'
+export type AllocationStatus = 'pending' | 'handed_over' | 'shipped' | 'paid'
+export type GroupRole = 'owner' | 'admin' | 'member'
+export type ShareDestination = 'dm' | 'group' | 'external_social'
+
 export interface Pool {
   id: string
   organizer_id: string
@@ -101,6 +107,9 @@ export interface Pool {
   image_url: string | null
   status: PoolStatus
   deadline: string
+  visibility: 'private' | 'public'
+  group_id: string | null
+  group?: Group
   created_at: string
   // product fields
   supplier_link: string | null
@@ -284,4 +293,140 @@ export interface PoolStats {
   contribution_count: number
   participant_count: number
   total_raised: number
+}
+
+// ── Markets ──
+
+export interface MarketProduct {
+  id: string
+  market_id: string
+  name: string
+  image_url: string | null
+  unit_price: number
+  supplier: string
+  source_url: string | null
+  max_quantity: number | null
+  min_quantity: number | null
+  created_at: string
+}
+
+export interface Market {
+  id: string
+  creator_id: string
+  title: string
+  description: string
+  cover_image_url: string | null
+  status: MarketStatus
+  visibility: 'private' | 'public'
+  group_id: string | null
+  close_at: string | null
+  shipping_fee_ghs: number
+  created_at: string
+  updated_at: string
+  creator?: Profile
+  group?: Group
+  products?: MarketProduct[]
+  // joined stats (market_stats view)
+  buyer_count?: number
+  selection_count?: number
+  total_raised?: number
+}
+
+export interface MarketSelection {
+  id: string
+  market_id: string
+  market_product_id: string
+  buyer_id: string
+  quantity: number
+  amount: number
+  status: MarketSelectionStatus
+  paystack_reference: string | null
+  created_at: string
+  updated_at: string
+  product?: MarketProduct
+  buyer?: Profile
+  allocation?: MarketAllocation
+}
+
+export interface MarketPayment {
+  id: string
+  market_id: string
+  user_id: string
+  amount: number
+  paystack_reference: string
+  paystack_status: string
+  channel: string | null
+  metadata: Record<string, unknown>
+  created_at: string
+}
+
+export interface MarketAllocation {
+  id: string
+  market_selection_id: string
+  status: AllocationStatus
+  shipping_allocated: number
+  updated_at: string
+}
+
+export interface MarketRefundEvent {
+  id: string
+  market_selection_id: string
+  market_id: string
+  user_id: string
+  amount: number
+  paystack_refund_id: string | null
+  status: 'pending' | 'processed' | 'failed'
+  reason: string
+  created_at: string
+}
+
+// ── Groups ──
+
+export interface Group {
+  id: string
+  name: string
+  description: string
+  cover_image_url: string | null
+  creator_id: string
+  created_at: string
+  creator?: Profile
+  members?: GroupMember[]
+}
+
+export interface GroupMember {
+  id: string
+  group_id: string
+  user_id: string
+  role: GroupRole
+  joined_at: string
+  user?: Profile
+}
+
+export interface GroupMessage {
+  id: string
+  group_id: string
+  sender_id: string
+  content: string
+  message_type: 'text' | 'pool_share' | 'market_share'
+  reference_id: string | null
+  created_at: string
+  sender?: Profile
+  pool?: Pool
+  market?: Market
+}
+
+// ── Sharing (audit trail) ──
+
+export interface ShareEvent {
+  id: string
+  pool_id: string | null
+  market_id: string | null
+  shared_by_user_id: string
+  destination_type: ShareDestination
+  destination_id: string | null
+  platform: string | null
+  created_at: string
+  sharer?: Profile
+  pool?: Pool
+  market?: Market
 }

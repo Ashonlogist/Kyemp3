@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck, RotateCcw, Users } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
-import { notifyPoolSubmitted } from '@/lib/api'
+import { notifyPoolSubmitted, siteUrl } from '@/lib/api'
 import type { Pool, PoolType } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,11 +45,13 @@ export default function CreatePoolPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const repoolId = searchParams.get('repool')
+  const groupId = searchParams.get('group')
   const { profile } = useAuth()
   const [poolType, setPoolType] = useState<PoolType>('product')
   const [loading, setLoading] = useState(false)
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [repoolTitle, setRepoolTitle] = useState<string | null>(null)
+  const [groupName, setGroupName] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     title: '',
@@ -71,6 +73,18 @@ export default function CreatePoolPage() {
     min_units_required: '',
     total_amount_needed: '',
   })
+
+  useEffect(() => {
+    if (!groupId) return
+    void (async () => {
+      const { data, error } = await supabase
+        .from('groups')
+        .select('name')
+        .eq('id', groupId)
+        .maybeSingle()
+      if (!error && data) setGroupName((data as { name: string }).name)
+    })()
+  }, [groupId])
 
   useEffect(() => {
     if (!repoolId) return
@@ -189,8 +203,30 @@ export default function CreatePoolPage() {
         console.warn('Failed to notify admins of pool submission:', err)
       }
 
+      // If created from a group context, record the share + notify members.
+      if (groupId) {
+        try {
+          await supabase.from('share_events').insert({
+            pool_id: data.id,
+            shared_by_user_id: profile.id,
+            destination_type: 'group',
+            destination_id: groupId,
+          })
+          const { sendGroupMessage } = await import('@/lib/api')
+          await sendGroupMessage({
+            group_id: groupId,
+            content: `New pool posted: ${form.title.trim()} — ${siteUrl(`/pools/${data.id}`)}`,
+            message_type: 'pool_share',
+            reference_id: data.id,
+          })
+        } catch (err) {
+          console.warn('Failed to share pool to group:', err)
+        }
+      }
+
       toast.success('Pool submitted for review! Admin will approve shortly.')
-      navigate(`/pools/${data.id}`)
+      if (groupId) navigate(`/groups/${groupId}`)
+      else navigate(`/pools/${data.id}`)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to create pool')
     } finally {
@@ -251,6 +287,18 @@ export default function CreatePoolPage() {
             <Link to={`/pools/${repoolId}`} className="text-xs text-primary underline inline-flex items-center gap-1">
               View original pool <ArrowLeft className="size-3" />
             </Link>
+          </div>
+        </div>
+      )}
+
+      {groupName && (
+        <div className="bg-primary/10 border border-primary/20 rounded-xl p-4 flex gap-3 items-start">
+          <Users className="size-5 text-primary shrink-0 mt-0.5" />
+          <div className="text-sm space-y-1.5">
+            <p className="font-semibold">Posting to {groupName}</p>
+            <p className="text-xs text-muted-foreground">
+              Once approved, this pool will be shared with your group and posted in the group chat so members can join.
+            </p>
           </div>
         </div>
       )}
