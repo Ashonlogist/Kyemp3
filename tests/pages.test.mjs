@@ -55,6 +55,13 @@ test('missing pages say so, and other addresses go to the main one', async () =>
   assert.deepEqual([www.status, www.headers.get('location')], [308, 'https://kyemp3.test/pools?a=1'])
 })
 
+test('the homepage, and only that, tells Google the name of the site', async () => {
+  const label = html => html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1]
+  const { '@type': type, name, url } = JSON.parse(label((await see('/')).html))
+  assert.deepEqual([type, name, url], ['WebSite', 'Kyempɛ', 'https://kyemp3.test/'])
+  assert.equal(label((await see('/pools')).html), undefined)
+})
+
 test('every route in the app is a known page', () => {
   const routes = [...readFileSync('src/App.tsx', 'utf8').matchAll(/<Route path="(\/[^"]*)"/g)].map(m => m[1])
   assert.ok(routes.length > 20)

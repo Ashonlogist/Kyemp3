@@ -37,6 +37,11 @@ async function aboutPage(url: URL, req: Request, env: Env): Promise<About> {
   }
 }
 
+/** Google reads the site's name from the homepage, and otherwise shows the address. */
+const siteName = (site: string) => `<script type="application/ld+json">${JSON.stringify({
+  '@context': 'https://schema.org', '@type': 'WebSite', name: 'Kyempɛ', alternateName: ['Kyempe', 'Kyemp3', 'kyemp3.store'], url: `${site}/`,
+})}</script>`
+
 function tags(about: About, url: URL, site: string): string {
   const address = site + (url.pathname.replace(/\/+$/, '') || '/')
   let image = `${site}/kyempe-icon-512.png`
@@ -54,6 +59,7 @@ function tags(about: About, url: URL, site: string): string {
   ]
   return meta.filter(m => m[2]).map(([kind, name, value]) => `<meta ${kind}="${name}" content="${esc(value!)}" />`).join('')
     + (about.index ? `<link rel="canonical" href="${esc(address)}" />` : '')
+    + (url.pathname === '/' ? siteName(site) : '')
 }
 
 export async function servePage(req: Request, env: Env): Promise<Response> {
