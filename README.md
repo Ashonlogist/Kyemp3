@@ -51,7 +51,8 @@ Then merge to `main`, which deploys. When a change adds a migration, run
 In Paystack, set the webhook address to `https://<site>/api/paystack/webhook`.
 For Google, create a "Web application" OAuth client in Google Cloud and allow the
 redirect address `https://<site>/api/auth/google/callback`.
-Set `SITE_URL` in `wrangler.jsonc` to the site's address; emails link to it.
+Set `SITE_URL` in `wrangler.jsonc` to the site's address; emails link to it, and
+any other address the site has forwards there.
 
 Sign up on the site, then make yourself the first admin:
 

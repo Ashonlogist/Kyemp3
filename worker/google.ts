@@ -29,7 +29,7 @@ export function redirect(to: string, cookies: string[] = []): Response {
   return new Response(null, { status: 302, headers })
 }
 
-const isLocal = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname)
+export const isLocal = (url: URL) => ['localhost', '127.0.0.1'].includes(url.hostname)
 const returnTo = (req: Request) => `${new URL(req.url).origin}/api/auth/google/callback`
 
 async function challenge(secret: string) {

@@ -5,6 +5,7 @@ import { cleanUp, handleAuth, viewerOf } from './auth.ts'
 import { Db } from './db.ts'
 import type { Env } from './env.ts'
 import { handleFiles } from './files.ts'
+import { isLocal } from './google.ts'
 import { json } from './http.ts'
 import { emailAboutDm } from './lib/dm.ts'
 import { rpc } from './rpc.ts'
@@ -107,6 +108,9 @@ function checked(q: Query): Query {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url)
+    const site = env.SITE_URL ? new URL(env.SITE_URL) : url
+    // 308 keeps the page, and what was sent to it.
+    if (url.host !== site.host && !isLocal(url)) return Response.redirect(`${site.origin}${url.pathname}${url.search}`, 308)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     try {
       return await api(req, { ...env, SITE_URL: env.SITE_URL || url.origin }, ctx)

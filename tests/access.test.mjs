@@ -104,6 +104,17 @@ function browser() {
   return me
 }
 
+test('old addresses forward to the site, page and all', async () => {
+  const at = (url, init) => s.mf.dispatchFetch(url, { redirect: 'manual', ...init })
+  for (const path of ['/', '/pools/1/join?from=share', '/api/auth/session']) {
+    const res = await at(`https://old.example.com${path}`)
+    assert.deepEqual([res.status, res.headers.get('location')], [308, `https://kyemp3.test${path}`])
+  }
+  assert.equal((await at('https://old.example.com//evil.com/x')).headers.get('location'), 'https://kyemp3.test//evil.com/x')
+  assert.equal((await at('https://old.example.com/api/auth/signin', { method: 'POST', body: '{}' })).status, 308)
+  assert.equal((await at('https://kyemp3.test/pools')).status, 200)
+})
+
 test('Google: someone new gives a phone number, then signs straight in next time', async () => {
   const b = browser()
   const adwoa = { sub: 'g-1', email: 'Adwoa@example.com', name: 'Adwoa Ɔsɛe' }
