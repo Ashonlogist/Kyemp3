@@ -55,6 +55,12 @@ test('missing pages say so, and other addresses go to the main one', async () =>
   assert.deepEqual([www.status, www.headers.get('location')], [308, 'https://kyemp3.test/pools?a=1'])
 })
 
+test('pages without a photo of their own share the banner', async () => {
+  const plain = await s.openPool(organizer, admin)
+  for (const path of ['/', '/pools', `/pools/${plain.id}`]) assert.match((await see(path)).html, /og:image" content="https:\/\/kyemp3\.test\/kyempe-share\.jpg".*og:image:width" content="1200"/, path)
+  assert.ok(readFileSync('public/kyempe-share.jpg').length < 300_000, 'WhatsApp skips big pictures')
+})
+
 test('the homepage, and only that, tells Google the name of the site', async () => {
   const label = html => html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1]
   const { '@type': type, name, url } = JSON.parse(label((await see('/')).html))

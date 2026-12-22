@@ -44,8 +44,10 @@ const siteName = (site: string) => `<script type="application/ld+json">${JSON.st
 
 function tags(about: About, url: URL, site: string): string {
   const address = site + (url.pathname.replace(/\/+$/, '') || '/')
-  let image = `${site}/kyempe-icon-512.png`
-  try { if (about.image) image = new URL(about.image, site).href } catch { /* a broken photo link: keep the logo */ }
+  // Apps remember pictures by address, so give a new banner a new file name.
+  const banner = `${site}/kyempe-share.jpg`
+  let image = banner
+  try { if (about.image) image = new URL(about.image, site).href } catch { /* a broken photo link: keep the banner */ }
   const meta: [string, string, string | undefined][] = [
     ['name', 'description', about.description],
     ['name', 'robots', about.index ? undefined : 'noindex'],
@@ -55,7 +57,9 @@ function tags(about: About, url: URL, site: string): string {
     ['property', 'og:description', about.description],
     ['property', 'og:url', address],
     ['property', 'og:image', image],
-    ['name', 'twitter:card', about.image ? 'summary_large_image' : 'summary'],
+    ['property', 'og:image:width', image === banner ? '1200' : undefined],
+    ['property', 'og:image:height', image === banner ? '630' : undefined],
+    ['name', 'twitter:card', 'summary_large_image'],
   ]
   return meta.filter(m => m[2]).map(([kind, name, value]) => `<meta ${kind}="${name}" content="${esc(value!)}" />`).join('')
     + (about.index ? `<link rel="canonical" href="${esc(address)}" />` : '')
