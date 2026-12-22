@@ -45,7 +45,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const admin = pathname === '/admin'
   const focused = matches(FOCUSED)
 
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }) }, [pathname])
 
   // Wait for the session, so members never see the landing page flash by.
   if (landing && loading) return null

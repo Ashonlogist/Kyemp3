@@ -57,12 +57,12 @@ export default function MarketsPage() {
           <Button asChild size="lg"><Link to={profile ? '/markets/new' : '/auth'}>Open a market</Link></Button>
         </div>
       ) : (
-        <div className="mt-3.5 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="arrive mt-3.5 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
           {loading
             ? [0, 1, 2].map(i => <Skeleton key={i} className="h-[320px] rounded-[32px]" />)
             : shown.map(m => (
-              <Link key={m.id} to={`/markets/${m.id}`} className="group relative h-[320px] overflow-hidden rounded-[32px] lg:h-[400px]">
-                <Photo src={m.cover_image_url} kind="market" className="transition-transform duration-500 group-hover:scale-[1.03]" />
+              <Link key={m.id} to={`/markets/${m.id}`} className="group relative h-[320px] overflow-hidden rounded-[32px] bg-track transition-[scale] duration-200 active:scale-[.98] lg:h-[400px]">
+                <Photo src={m.cover_image_url} kind="market" className="transition-[scale] duration-700 ease-glide group-hover:scale-[1.03]" />
                 <span className="absolute inset-x-3 bottom-3 rounded-[24px] bg-white/86 p-[18px] text-ink backdrop-blur-xl">
                   <span className="line-clamp-2 text-2xl leading-[1.08] font-medium tracking-[-0.015em]">{m.title}</span>
                   <span className="mt-2 flex justify-between gap-3 text-[15px] text-[#4A4A4E]">

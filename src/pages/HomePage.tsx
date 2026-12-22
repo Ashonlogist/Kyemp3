@@ -89,7 +89,7 @@ function MemberHome({ profile }: { profile: Profile }) {
                 <h2 className="text-2xl font-medium">Closing soon</h2>
                 <Link to="/pools" className="py-2.5 text-muted-foreground hover:text-foreground">See all</Link>
               </div>
-              <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-5 pt-2.5 lg:px-0">
+              <div className="no-scrollbar arrive flex gap-2.5 overflow-x-auto px-5 pt-2.5 lg:px-0">
                 {loading
                   ? [0, 1, 2].map(i => <Skeleton key={i} className="h-[232px] w-[172px] shrink-0 rounded-[26px]" />)
                   : closing.map(p => <PoolTile key={p.id} pool={p} className="h-[232px] w-[172px] shrink-0" />)}
@@ -171,7 +171,7 @@ function Lead({ pool, joined, loading }: { pool: Pool | null; joined: boolean; l
         </span>
       </header>
       {!loading && (
-        <div className="absolute inset-x-5 bottom-5 lg:inset-x-10 lg:bottom-10">
+        <div className="animate-slide-up absolute inset-x-5 bottom-5 lg:inset-x-10 lg:bottom-10">
           <p className="truncate text-white/88">{eyebrow}</p>
           <h1 className="mt-1 mb-[18px] text-[40px] leading-none font-medium tracking-[-0.021em] lg:mb-7 lg:text-[clamp(56px,6vw,88px)] lg:leading-[.94]">{title}</h1>
           {pool && fill ? (

@@ -187,14 +187,14 @@ export function JoinedScreen({ picture, filled, total, after, pct, onShare, done
 }) {
   return (
     <FullScreen embedded={embedded} className="pt-[26px] text-white" backdrop={<><Photo {...picture} className="object-[center_60%]" /><span className="scrim-top" /><span className="scrim h-3/4" /></>}>
-      <h1 className="text-[84px] leading-[.86] font-medium tracking-[-0.029em]">You're<br />in.</h1>
-      <div className="mt-auto">
+      <h1 className="animate-slide-up text-[84px] leading-[.86] font-medium tracking-[-0.029em]">You're<br />in.</h1>
+      <div className="animate-slide-up stagger-3 mt-auto">
         <div className="glass-photo rounded-[30px] p-5">
           <div className="flex items-end justify-between gap-4">
             <span className="text-[46px] leading-[.9] tracking-[-0.021em] whitespace-nowrap">{filled}<span className="opacity-70">/{total}</span></span>
             <span className="text-right text-[15px]">{after}</span>
           </div>
-          <div className="mt-[18px] h-1.5 rounded-full bg-white/28"><div className="h-full rounded-full bg-white" style={{ width: `${pct}%` }} /></div>
+          <div className="mt-[18px] h-1.5 rounded-full bg-white/28"><div className="h-full rounded-full bg-white animate-bar-in stagger-5" style={{ width: `${pct}%` }} /></div>
         </div>
         <Button size="xl" variant="white" className="mt-2.5 w-full" onClick={onShare}>Share to fill it faster</Button>
         <Link to={doneTo} className="flex min-h-[50px] items-center justify-center">Done</Link>

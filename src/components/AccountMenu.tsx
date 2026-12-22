@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
+import { Presence } from '@/components/motion'
 import { cn } from '@/lib/utils'
 
 /** Avatar that opens the account menu, or a sign-in button for visitors. */
@@ -49,7 +50,7 @@ export default function AccountMenu() {
       <button type="button" onClick={() => setOpen(o => !o)} aria-label="Account menu" aria-expanded={open} className="block rounded-full">
         <UserAvatar avatar_url={profile.avatar_url} display_name={profile.display_name} className="size-[46px]" />
       </button>
-      {open && (
+      <Presence show={open}>
         <div className="glass absolute right-0 top-full z-50 mt-2 max-h-[75dvh] w-64 overflow-y-auto rounded-[28px] p-2 text-popover-foreground animate-scale-in origin-top-right">
           <div className="px-4 pt-2.5 pb-3">
             <DisplayName name={profile.display_name} level={profile.verification_level} isVerified={profile.is_verified} className="font-semibold" />
@@ -60,7 +61,7 @@ export default function AccountMenu() {
             Sign out
           </button>
         </div>
-      )}
+      </Presence>
     </div>
   )
 }

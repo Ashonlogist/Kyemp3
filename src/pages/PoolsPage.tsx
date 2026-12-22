@@ -15,7 +15,7 @@ type Kind = 'all' | PoolType
 
 /** Neighbouring cards differ in height, which gives the grid its staggered look. */
 function Column({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('flex min-w-0 flex-1 flex-col gap-2.5 lg:gap-3.5', className)}>{children}</div>
+  return <div className={cn('arrive flex min-w-0 flex-1 flex-col gap-2.5 lg:gap-3.5', className)}>{children}</div>
 }
 
 function useColumns() {

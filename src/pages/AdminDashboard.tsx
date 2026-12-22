@@ -16,6 +16,7 @@ import { DisplayName } from '@/components/VerifiedBadge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { SlidingPill } from '@/components/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -687,11 +688,12 @@ export default function AdminDashboard() {
       <div className="mx-auto max-w-[1440px] px-3.5 pt-[22px] pb-8 lg:px-7">
         <header className="mb-[34px] flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <Link to="/"><Wordmark className="h-[24px]" /></Link>
-          <nav aria-label="Admin" className="no-scrollbar order-last flex w-full gap-0.5 overflow-x-auto rounded-full bg-card p-[5px] xl:order-none xl:w-auto">
+          <nav aria-label="Admin" className="no-scrollbar relative order-last flex w-full gap-0.5 overflow-x-auto rounded-full bg-card p-[5px] xl:order-none xl:w-auto">
+            <SlidingPill />
             {tabs.map(t => (
               <button
                 key={t.id} type="button" aria-current={t.id === tab.id ? 'page' : undefined} onClick={() => go(t.id)}
-                className={cn('min-h-11 rounded-full px-[18px] text-[15px] font-medium whitespace-nowrap transition-colors', t.id === tab.id ? 'bg-primary text-primary-foreground' : 'hover:bg-secondary')}
+                className={cn('relative min-h-11 rounded-full px-[18px] text-[15px] font-medium whitespace-nowrap transition-colors duration-300', t.id === tab.id ? 'text-primary-foreground' : 'hover:bg-secondary')}
               >
                 {t.label}{!!t.count && <span className="ml-1.5 opacity-60">{t.count}</span>}
               </button>

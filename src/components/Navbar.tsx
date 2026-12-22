@@ -5,6 +5,7 @@ import SearchBar, { openSearch } from '@/components/SearchBar'
 import AccountMenu from '@/components/AccountMenu'
 import { Wordmark } from '@/components/Logo'
 import { Icon, RoundButton, type IconName } from '@/components/kit'
+import { SlidingPill } from '@/components/motion'
 import { cn } from '@/lib/utils'
 
 function useIsActive() {
@@ -32,11 +33,12 @@ export default function Navbar({ desktopOnly }: { desktopOnly?: boolean }) {
       <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-5 lg:px-7">
         <Link to="/" className="rounded-sm"><Wordmark className="h-[24px]" /></Link>
 
-        <nav aria-label="Main" className="hidden lg:flex gap-0.5 rounded-full bg-nav p-[5px]">
+        <nav aria-label="Main" className="relative hidden lg:flex gap-0.5 rounded-full bg-nav p-[5px]">
+          <SlidingPill />
           {links.map(l => (
             <Link
               key={l.to} to={l.to} aria-current={l.active ? 'page' : undefined}
-              className={cn('rounded-full px-[18px] py-[9px] text-[15px] font-medium transition-colors', l.active ? 'bg-primary text-primary-foreground' : 'hover:bg-background/60')}
+              className={cn('relative rounded-full px-[18px] py-[9px] text-[15px] font-medium transition-colors duration-300', l.active ? 'text-primary-foreground' : 'hover:bg-background/60')}
             >
               {l.label}
             </Link>
@@ -75,12 +77,13 @@ export function BottomNav() {
 
   return (
     <nav aria-label="Main" className="lg:hidden fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(18px+env(safe-area-inset-bottom))] pointer-events-none">
-      <div className="pointer-events-auto flex gap-1.5 rounded-full bg-nav p-[5px] shadow-[0_8px_30px_rgba(12,12,13,.16)]">
+      <div className="pointer-events-auto relative flex gap-1.5 rounded-full bg-nav p-[5px] shadow-[0_8px_30px_rgba(12,12,13,.16)]">
+        <SlidingPill />
         {TABS.map(t => (
           <Link
             key={t.to} to={!profile && (t.to === '/pools/new' || t.to === '/messages') ? '/auth' : t.to}
             aria-label={t.label} title={t.label} aria-current={active(t.to) ? 'page' : undefined}
-            className={cn('flex size-[52px] items-center justify-center rounded-full transition-colors', active(t.to) ? 'bg-primary text-primary-foreground' : 'hover:bg-background/60')}
+            className={cn('relative flex size-[52px] items-center justify-center rounded-full transition-[color,background-color,scale] duration-300 active:scale-90', active(t.to) ? 'text-primary-foreground' : 'hover:bg-background/60')}
           >
             <Icon name={t.icon} className="size-[22px]" />
           </Link>

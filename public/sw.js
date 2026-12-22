@@ -14,8 +14,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Kyemp3'
   const options = {
     body: data.body || '',
-    icon: data.icon || '/favicon.svg',
-    badge: data.badge || '/favicon.svg',
+    icon: data.icon || '/kyempe-icon-512.png',
+    badge: data.badge || '/kyempe-icon-512.png',
     data: { url: data.url || '/' },
   }
   event.waitUntil(self.registration.showNotification(title, options))

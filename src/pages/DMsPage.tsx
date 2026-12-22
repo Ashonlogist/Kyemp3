@@ -233,7 +233,7 @@ export default function DMsPage() {
           </div>
         </div>
 
-        <div className={`${selectedId ? 'fixed inset-0 z-50 flex flex-col h-dvh' : 'hidden'} sm:static sm:flex sm:flex-col sm:h-[60vh] sm:col-span-2 sm:border sm:rounded-xl bg-card`}>
+        <div className={`${selectedId ? 'max-sm:animate-in max-sm:fade-in-0 max-sm:slide-in-from-right-10 max-sm:duration-300 fixed inset-0 z-50 flex flex-col h-dvh' : 'hidden'} sm:static sm:flex sm:flex-col sm:h-[60vh] sm:col-span-2 sm:border sm:rounded-xl bg-card`}>
           {selectedId ? (() => {
             const otherName = selectedContact?.profile.display_name ?? 'this user'
             return (

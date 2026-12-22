@@ -1,7 +1,8 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { Glyph } from '@/components/Logo'
+import { SlidingPill } from '@/components/motion'
 import { daysLabel, ghs, leftLabel, poolFill, poolPrice, usualPrice, isJoinable } from '@/lib/pools'
 import type { Pool, PoolType } from '@/types'
 
@@ -36,7 +37,7 @@ export function Icon({ name, className, filled }: { name: IconName; className?: 
   )
 }
 
-const ROUND = 'size-[46px] rounded-full flex items-center justify-center shrink-0 transition-colors'
+const ROUND = 'size-[46px] rounded-full flex items-center justify-center shrink-0 transition-[color,background-color,border-color,opacity,scale] duration-200 active:scale-[.96]'
 const TONES = {
   glass: 'glass-photo hover:bg-black/55',
   soft: 'bg-secondary text-foreground hover:bg-accent',
@@ -79,7 +80,7 @@ export function Ring({ pct, className }: { pct: number; className?: string }) {
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity=".28" strokeWidth="3" />
       {pct > 0 && (
         <circle
-          cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" strokeLinecap="round"
+          cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="animate-ring-in transition-[stroke-dasharray] duration-500"
           strokeDasharray={`${(Math.min(100, pct) * 0.565).toFixed(1)} 56.5`}
         />
       )}
@@ -90,7 +91,7 @@ export function Ring({ pct, className }: { pct: number; className?: string }) {
 export function Bar({ pct, className, fill }: { pct: number; className?: string; fill?: string }) {
   return (
     <div className={cn('h-2 rounded-full bg-track overflow-hidden', className)}>
-      <div className={cn('h-full rounded-full bg-primary transition-[width] duration-500', fill)} style={{ width: `${Math.min(100, pct)}%` }} />
+      <div className={cn('h-full rounded-full bg-primary animate-bar-in transition-[width] duration-500', fill)} style={{ width: `${Math.min(100, pct)}%` }} />
     </div>
   )
 }
@@ -99,11 +100,25 @@ const EMPTY_TINTS: Record<PoolType | 'market', string> = {
   product: '#6B3A28', service: '#33475A', investment: '#4B5337', market: '#4A4452',
 }
 
+/** Fades in once loaded, instead of painting in strips. Already loaded ones just show. */
+function FadeImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  const ref = useRef<HTMLImageElement>(null)
+  const [state, setState] = useState<'loading' | 'fading' | 'shown'>('loading')
+  useLayoutEffect(() => { if (ref.current?.complete) setState('shown') }, [])
+  const arrived = () => setState(s => s === 'loading' ? 'fading' : s)
+  return (
+    <img
+      ref={ref} src={src} alt={alt} onLoad={arrived} onError={arrived}
+      className={cn('absolute inset-0 size-full object-cover', className, state === 'loading' && 'opacity-0', state === 'fading' && 'animate-fade-in')}
+    />
+  )
+}
+
 /** Fills its positioned parent. Falls back to a flat tint when there is no picture. */
 export function Photo({ src, alt = '', kind = 'product', className }: {
   src: string | null | undefined; alt?: string; kind?: PoolType | 'market'; className?: string
 }) {
-  if (src) return <img src={src} alt={alt} className={cn('absolute inset-0 size-full object-cover', className)} />
+  if (src) return <FadeImage key={src} src={src} alt={alt} className={className} />
   return (
     <span aria-hidden="true" className={cn('absolute inset-0 flex items-center justify-center text-white/15', className)} style={{ background: EMPTY_TINTS[kind] }}>
       <Glyph className="h-2/5 max-h-48" />
@@ -126,8 +141,8 @@ export function PoolTile({ pool, layout = 'stack', className, ring }: {
 }) {
   const usual = usualPrice(pool)
   return (
-    <Link to={`/pools/${pool.id}`} className={cn('group relative block overflow-hidden rounded-[26px] text-white', className)}>
-      <Photo src={pool.image_url} kind={pool.pool_type} className="transition-transform duration-500 group-hover:scale-[1.03]" />
+    <Link to={`/pools/${pool.id}`} className={cn('group relative block overflow-hidden rounded-[26px] bg-track text-white transition-[scale] duration-200 active:scale-[.98]', className)}>
+      <Photo src={pool.image_url} kind={pool.pool_type} className="transition-[scale] duration-700 ease-glide group-hover:scale-[1.03]" />
       <span className="scrim" />
       <LeftChip pool={pool} ring={ring ?? layout !== 'grid'} className={cn('absolute', layout === 'row' ? 'top-5 left-5' : 'top-2.5 left-2.5')} />
       {layout === 'row' ? (
@@ -175,11 +190,12 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label: string; className?: string
 }) {
   return (
-    <div role="group" aria-label={label} className={cn('flex gap-1 rounded-full bg-muted p-1', className)}>
+    <div role="group" aria-label={label} className={cn('relative flex gap-1 rounded-full bg-muted p-1', className)}>
+      <SlidingPill />
       {options.map(o => (
         <button
           key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={cn('flex-1 min-h-11 rounded-full px-3 text-[15px] font-medium whitespace-nowrap transition-colors', value === o.value ? 'bg-primary text-primary-foreground' : 'hover:bg-accent')}
+          className={cn('relative flex-1 min-h-11 rounded-full px-3 text-[15px] font-medium whitespace-nowrap transition-colors duration-300', value === o.value ? 'text-primary-foreground' : 'hover:bg-accent')}
         >
           {o.label}
         </button>

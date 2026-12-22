@@ -49,7 +49,7 @@ export async function sendPush(db: Db, input: PushInput): Promise<void> {
   const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = db.env;
   if (!publicKey || !privateKey) return;
   const { data: subs } = await db.from("push_subscriptions").select("*").eq("user_id", input.userId);
-  const message = JSON.stringify({ title: input.title, body: input.body, url: input.url ?? "/", icon: "/favicon.svg", badge: "/favicon.svg" });
+  const message = JSON.stringify({ title: input.title, body: input.body, url: input.url ?? "/", icon: "/kyempe-icon-512.png", badge: "/kyempe-icon-512.png" });
 
   for (const sub of (subs ?? []) as (Subscription & { id: string })[]) {
     try {

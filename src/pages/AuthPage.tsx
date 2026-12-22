@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import { Mail, ArrowRight, Eye, EyeOff, User, Phone, Check } from 'lucide-react'
 import { auth, db } from '@/lib/db'
 import { Wordmark } from '@/components/Logo'
+import { SlidingPill } from '@/components/motion'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -143,10 +144,11 @@ export default function AuthPage() {
 
           {/* Mobile logo */}
           <Link to="/" className="inline-block rounded-sm lg:hidden"><Wordmark className="h-[25px]" /></Link>
-          <h1 className="text-[46px] leading-none font-medium tracking-[-0.023em]">{{ signup: 'Join Kyempɛ', signin: 'Welcome back', forgot: 'Reset your password', code: codeSent ? 'Enter your code' : 'Sign in with a code' }[mode]}</h1>
+          <h1 key={`${mode}${codeSent}`} className="animate-slide-up text-[46px] leading-none font-medium tracking-[-0.023em]">{{ signup: 'Join Kyempɛ', signin: 'Welcome back', forgot: 'Reset your password', code: codeSent ? 'Enter your code' : 'Sign in with a code' }[mode]}</h1>
 
           {/* Mode indicator */}
-          <div className="bg-muted rounded-full p-1 flex">
+          <div className="relative bg-muted rounded-full p-1 flex">
+            <SlidingPill />
             {(['signup', 'signin'] as const).map(m => {
               const isActive = mode === m
               const labels = { signup: 'Create account', signin: 'Sign in' }
@@ -154,10 +156,11 @@ export default function AuthPage() {
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => setMode(m)}
-                  className={`flex-1 min-h-11 rounded-full text-[15px] font-medium transition-colors cursor-pointer ${
+                  className={`relative flex-1 min-h-11 rounded-full text-[15px] font-medium transition-colors duration-300 cursor-pointer ${
                     isActive
-                      ? 'bg-primary text-primary-foreground'
+                      ? 'text-primary-foreground'
                       : 'hover:bg-accent'
                   }`}
                 >
@@ -281,7 +284,7 @@ export default function AuthPage() {
               <Button
                 type="submit"
                 size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-4"
+                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 font-bold text-base animate-slide-up stagger-4"
                 disabled={loading || !agreeToTerms}
               >
                 {loading ? (
@@ -359,7 +362,7 @@ export default function AuthPage() {
               <Button
                 type="submit"
                 size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-2"
+                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 font-bold text-base animate-slide-up stagger-2"
                 disabled={loading}
               >
                 {loading ? (
@@ -380,7 +383,7 @@ export default function AuthPage() {
 
           {/* ── Sign in with a texted code ── */}
           {mode === 'code' && (codeSent ? (
-            <form onSubmit={handleCode} className="space-y-4">
+            <form onSubmit={handleCode} className="animate-slide-up space-y-4">
               <p role="status" className="leading-relaxed">If {login} has an account, we've texted it a 6-digit code. It works for 10 minutes.</p>
               <div className="space-y-1.5">
                 <Label htmlFor="code" className="text-[15px]">Code</Label>
@@ -396,7 +399,7 @@ export default function AuthPage() {
               </div>
             </form>
           ) : (
-            <form onSubmit={handleSendCode} className="space-y-4">
+            <form onSubmit={handleSendCode} className="animate-slide-up space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="code-phone" className="text-[15px]">Phone number</Label>
                 <Input id="code-phone" type="tel" autoComplete="tel" value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000"
@@ -414,7 +417,7 @@ export default function AuthPage() {
               If that account exists, we've emailed it a link to choose a new password. It works for the next hour.
             </p>
           ) : (
-            <form onSubmit={handleForgot} className="space-y-4">
+            <form onSubmit={handleForgot} className="animate-slide-up space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="forgot-login" className="text-[15px]">Phone number or email</Label>
                 <Input id="forgot-login" value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000 or you@example.com"

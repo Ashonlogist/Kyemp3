@@ -80,7 +80,7 @@ export default function LandingPage() {
       <div className={WRAP}>
         <Savings />
 
-        <section id="open" className="scroll-mt-6 pt-24">
+        <section id="open" className="reveal scroll-mt-6 pt-24">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <h2 className={H2}>Open right now</h2>
             <Link to="/pools" className="rounded-full bg-[#F3F3F1] px-[22px] py-[13px] font-medium hover:bg-[#ECECE9]">All pools</Link>
@@ -103,7 +103,7 @@ export default function LandingPage() {
           )}
         </section>
 
-        <section className="pt-24">
+        <section className="reveal pt-24">
           <h2 className={cn(H2, 'mb-[52px] max-w-[760px]')}>Pool for more than products</h2>
           <div className="grid gap-x-8 gap-y-10 md:grid-cols-3">
             {KINDS.map(k => (
@@ -116,7 +116,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="money" className="grid scroll-mt-6 items-center gap-x-[72px] gap-y-12 pt-24 lg:grid-cols-2">
+        <section id="money" className="reveal grid scroll-mt-6 items-center gap-x-[72px] gap-y-12 pt-24 lg:grid-cols-2">
           <div>
             <h2 className={H2}>Your money waits until everyone's in.</h2>
             <Points items={MONEY} />
@@ -131,7 +131,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="grid items-center gap-x-[72px] gap-y-12 pt-24 lg:grid-cols-2">
+        <section className="reveal grid items-center gap-x-[72px] gap-y-12 pt-24 lg:grid-cols-2">
           <div className="relative flex min-h-[540px] items-end overflow-hidden rounded-[36px] max-lg:order-last">
             <Photo src="/img/shades.jpg" className="object-bottom" />
             <div className="relative m-5 flex-1 rounded-[28px] bg-white p-[22px]">
@@ -152,7 +152,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="markets" className="relative mt-24 flex min-h-[500px] scroll-mt-6 overflow-hidden rounded-[36px]">
+        <section id="markets" className="reveal relative mt-24 flex min-h-[500px] scroll-mt-6 overflow-hidden rounded-[36px]">
           <Photo src="/img/market-radio.jpg" className="object-[78%_center]" />
           <div className="relative flex flex-col justify-between gap-10 p-7 lg:p-14">
             <h2 className={cn(H2, 'max-w-[460px]')}>Get in on the next shipment.</h2>
@@ -163,7 +163,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="questions" className="grid scroll-mt-6 gap-x-[72px] gap-y-10 py-24 lg:grid-cols-[1fr_2fr]">
+        <section id="questions" className="reveal grid scroll-mt-6 gap-x-[72px] gap-y-10 py-24 lg:grid-cols-[1fr_2fr]">
           <h2 className={H2}>Before you join</h2>
           <div className="border-b border-[#DEDEDA]">
             {QUESTIONS.map((x, i) => (
@@ -284,7 +284,7 @@ function Savings() {
   const [k, setK] = useState(0)
   const x = EXAMPLES[k]
   return (
-    <section className="pt-24">
+    <section className="reveal pt-24">
       <h2 className={cn(H2, 'mb-11')}>See what a group saves you</h2>
       <div className="grid gap-3.5 lg:grid-cols-[1fr_1.15fr]">
         <div className="relative h-[340px] overflow-hidden rounded-[36px] lg:h-[540px]">

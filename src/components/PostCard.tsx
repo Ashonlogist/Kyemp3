@@ -86,7 +86,7 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
 
   return (
     <article
-      className="pt-[34px] cursor-pointer"
+      className="animate-slide-up pt-[34px] cursor-pointer"
       onClick={e => {
         if ((e.target as HTMLElement).closest('[data-nonav]')) return
         navigate(`/posts/${post.id}`)

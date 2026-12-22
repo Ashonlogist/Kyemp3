@@ -22,19 +22,20 @@ export default function LikeButton({ poolId, tone = 'glass' }: { poolId: string;
 
   async function toggle() {
     if (!profile) return navigate('/auth')
+    if (saving) return
     setSaving(true)
+    setLiked(!liked)
     const { error } = liked
       ? await db.from('likes').delete().eq('user_id', profile.id).eq('pool_id', poolId)
       : await db.from('likes').insert({ user_id: profile.id, pool_id: poolId })
-    if (error) toast.error(error.message)
-    else setLiked(!liked)
+    if (error) { setLiked(liked); toast.error(error.message) }
     setSaving(false)
   }
 
   return (
     <RoundButton
       icon="heart" tone={tone} filled={liked} label={liked ? 'Unlike' : 'Like'} aria-pressed={liked}
-      onClick={() => void toggle()} disabled={saving} className={liked ? 'text-brand' : undefined}
+      onClick={() => void toggle()} aria-disabled={saving} className={liked ? 'text-brand [&_svg]:animate-pop' : undefined}
     />
   )
 }

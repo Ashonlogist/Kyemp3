@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, Users, Package, Store, MessagesSquare, X, Star, TrendingUp, ChevronRight } from 'lucide-react'
 import { db } from '@/lib/db'
 import { Badge } from '@/components/ui/badge'
+import { Presence } from '@/components/motion'
 import { cn } from '@/lib/utils'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
@@ -340,7 +341,7 @@ export default function SearchBar({ mode }: { mode: 'inline' | 'overlay' }) {
       </div>}
 
       {/* ── Mobile full-screen search overlay ────────────────── */}
-      {overlay && (
+      <Presence show={overlay}>
         <div className="fixed inset-0 z-50 bg-background/60 backdrop-blur-sm animate-fade-in">
           <div className="absolute inset-x-0 top-0 bg-background border-b border-border/60 shadow-2xl shadow-black/10 animate-slide-down">
             <div className="max-w-2xl mx-auto px-4 pt-4 pb-3 space-y-3">
@@ -532,7 +533,7 @@ export default function SearchBar({ mode }: { mode: 'inline' | 'overlay' }) {
             </div>
           </div>
         </div>
-      )}
+      </Presence>
     </>
   )
 }

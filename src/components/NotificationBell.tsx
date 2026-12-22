@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { formatDistanceToNow } from 'date-fns'
 import { Link } from 'react-router-dom'
+import { Presence } from '@/components/motion'
 import { cn } from '@/lib/utils'
 import { RoundButton } from '@/components/kit'
 
@@ -117,8 +118,8 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
         </span>
       )}
 
-      {open && (
-        <div className="fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-[28px] bg-popover text-popover-foreground shadow-2xl flex flex-col overflow-hidden sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
+      <Presence show={open}>
+        <div className="animate-scale-in origin-top-right fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-[28px] bg-popover text-popover-foreground shadow-2xl flex flex-col overflow-hidden sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <span className="font-semibold text-sm">Notifications</span>
             <div className="flex items-center gap-1">
@@ -175,15 +176,15 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
             ))}
           </div>
         </div>
-      )}
+      </Presence>
 
-      {reading && createPortal(
-        <div
-          className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center sm:justify-center"
+      {createPortal(
+        <Presence show={!!reading}>{reading && <div
+          className="animate-fade-in fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center sm:justify-center"
           onClick={() => setReading(null)}
         >
           <div
-            className="bg-card w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+            className="animate-sheet-in bg-card w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b bg-background/60 backdrop-blur sticky top-0">
@@ -223,7 +224,7 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
               <Button size="sm" className="flex-1" onClick={() => setReading(null)}>Done</Button>
             </div>
           </div>
-        </div>,
+        </div>}</Presence>,
         document.body
       )}
     </div>

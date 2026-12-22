@@ -53,9 +53,7 @@
   --font-weight-extrabold: 500;
   --font-weight-black: 500;
   --animate-shimmer: shimmer 2.2s linear infinite;
-  --animate-slide-up: slide-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  --animate-fade-in: fade-in 0.4s ease forwards;
-  --animate-scale-in: scale-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
@@ -142,13 +140,11 @@
 }
 
 @keyframes slide-up {
-  from { opacity: 0; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(14px); }
 }
 
 @keyframes slide-down {
   from { opacity: 0; transform: translateY(-24px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes fade-in {
@@ -157,22 +153,67 @@
 }
 
 @keyframes scale-in {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; transform: scale(0.95) translateY(-4px); }
 }
+
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes leave { to { opacity: 0; } }
+@keyframes leave-menu { to { opacity: 0; transform: scale(0.97) translateY(-4px); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes bar-in { from { width: 0; } }
+@keyframes ring-in { from { stroke-dasharray: 0 56.5; } }
+@keyframes pop { 40% { transform: scale(1.28); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(48px); } }
 
 /* ─── Utility Classes ─────────────────────────────────────────────── */
 
-.animate-slide-up { animation: slide-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-slide-down { animation: slide-down 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.animate-fade-in { animation: fade-in 0.4s ease forwards; }
-.animate-scale-in { animation: scale-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+/* "backwards" hides an item while it waits its turn, then lets go of it. */
+.animate-slide-up { animation: slide-up 0.45s var(--ease-glide) backwards; }
+.animate-slide-down { animation: slide-down 0.35s var(--ease-glide) backwards; }
+.animate-fade-in { animation: fade-in 0.25s ease-out backwards; }
+.animate-scale-in { animation: scale-in 0.22s var(--ease-glide) backwards; }
+.animate-sheet-in { animation: sheet-in 0.38s var(--ease-glide) backwards; }
+.animate-bar-in { animation: bar-in 0.9s var(--ease-glide) backwards; }
+.animate-ring-in { animation: ring-in 0.9s var(--ease-glide) backwards; }
+@utility animate-pop { animation: pop 0.35s var(--ease-glide); }
 
-.stagger-1 { animation-delay: 0.1s; }
-.stagger-2 { animation-delay: 0.2s; }
-.stagger-3 { animation-delay: 0.3s; }
-.stagger-4 { animation-delay: 0.4s; }
-.stagger-5 { animation-delay: 0.5s; }
+.stagger-1 { animation-delay: 0.04s; }
+.stagger-2 { animation-delay: 0.08s; }
+.stagger-3 { animation-delay: 0.12s; }
+.stagger-4 { animation-delay: 0.16s; }
+.stagger-5 { animation-delay: 0.2s; }
+
+/* Each screen eases in as you open it. */
+main > * { animation: slide-up 0.4s var(--ease-glide) backwards; }
+
+/* Lists: items arrive one after another. */
+.arrive > * { animation: slide-up 0.5s var(--ease-glide) backwards; }
+.arrive > :nth-child(2) { animation-delay: 0.05s; }
+.arrive > :nth-child(3) { animation-delay: 0.1s; }
+.arrive > :nth-child(4) { animation-delay: 0.15s; }
+.arrive > :nth-child(n + 5) { animation-delay: 0.2s; }
+
+/* On the way out, see <Presence>. */
+[data-leaving] > * { animation: leave 0.18s ease-in forwards; }
+[data-leaving] .animate-scale-in, [data-leaving] > .animate-scale-in { animation: leave-menu 0.16s ease-in forwards; }
+[data-leaving] .animate-sheet-in { animation: sheet-out 0.18s ease-in forwards; }
+
+/* Landing page sections rise as they scroll into view, where supported. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { animation: reveal linear backwards; animation-timeline: view(); animation-range: entry 0% entry 35%; }
+  }
+}
+
+.sliding-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  pointer-events: none;
+  transition: transform 0.38s var(--ease-glide), width 0.38s var(--ease-glide), height 0.38s var(--ease-glide);
+}
 
 /* Loading placeholder */
 .shimmer-bg {
@@ -244,10 +285,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Smooth scroll */
-html {
-  scroll-behavior: smooth;
-}
+/* For jump links. Page changes skip it, see Layout. */
+html { scroll-behavior: smooth; }
 
 /* Custom scrollbar */
 ::-webkit-scrollbar { width: 6px; }
