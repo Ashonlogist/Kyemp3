@@ -12,7 +12,7 @@ const TITLE = 'mt-[min(40px,4.5dvh)] text-[clamp(32px,min(11vw,6.4dvh),56px)] le
 const BODY = 'mt-3.5 text-[19px] leading-snug text-white/90 text-pretty [@media(max-height:660px)]:text-[17px]'
 
 /**
- * What new members see once, right after joining. The scenes play by
+ * How Kyempɛ works, from the account menu. The scenes play by
  * themselves: all anyone has to do is swipe, or skip.
  */
 export default function WelcomePage() {

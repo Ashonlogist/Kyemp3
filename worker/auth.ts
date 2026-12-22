@@ -178,6 +178,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       const phone = ghanaPhone(body.phone as string)
       if (!phone) throw bad('Enter a valid Ghanaian phone number')
       await limit(db, `signup:${ip}`, 30, 60)
+      if (await db.sql('SELECT 1 FROM profiles WHERE phone = ?', phone).first()) throw bad('That phone number is already in use.', 409)
       const id = crypto.randomUUID()
       try {
         await env.DB.batch([

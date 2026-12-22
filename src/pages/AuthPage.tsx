@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { Mail, ArrowRight, Eye, EyeOff, User, Phone, Check } from 'lucide-react'
+import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom'
+import { Mail, ArrowLeft, ArrowRight, Eye, EyeOff, Phone, Check } from 'lucide-react'
+import { ghanaPhone } from '../../shared/phone'
+import { firstName } from '@/lib/pools'
+import { cn } from '@/lib/utils'
 import { auth, db } from '@/lib/db'
 import { Wordmark } from '@/components/Logo'
 import { SlidingPill } from '@/components/motion'
@@ -13,6 +16,11 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { TermsContent } from '@/components/TermsContent'
 import { TERMS_META } from '@/content/terms'
 import { toast } from 'sonner'
+
+/** Joining, one thing at a time. Google has the first two answers already. */
+type Step = 'login' | 'name' | 'phone'
+const STEPS: Step[] = ['login', 'name', 'phone']
+const FIELD = 'h-14 px-5 text-lg'
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
 
@@ -50,7 +58,7 @@ export default function AuthPage() {
   const [options, setOptions] = useState({ codes: false, google: false, emails: false })
   const [params, setParams] = useSearchParams()
   // Back from Google: `finish` is someone new, `connect` already has an account.
-  const [google, setGoogle] = useState<{ step: 'finish' | 'connect'; email: string } | null>(null)
+  const [google, setGoogle] = useState<{ step: 'finish' | 'connect'; email: string; name: string } | null>(null)
   const [codeSent, setCodeSent] = useState(false)
   const [code, setCode] = useState('')
 
@@ -62,13 +70,22 @@ export default function AuthPage() {
     void (async () => {
       const who = cameBack === 'failed' ? null : await auth.googlePending()
       if (!who) toast.error("Google sign-in didn't work. Please try again.")
-      else if (cameBack === 'connect') { setMode('signin'); setLogin(who.email); setGoogle({ step: 'connect', email: who.email }) }
-      else { setMode('signup'); setDisplayName(who.name); setGoogle({ step: 'finish', email: who.email }) }
+      else if (cameBack === 'connect') { setMode('signin'); setLogin(who.email); setGoogle({ step: 'connect', email: who.email, name: who.name }) }
+      else { setMode('signup'); setDisplayName(who.name); setGoogle({ step: 'finish', email: who.email, name: who.name.trim() }) }
       setParams({}, { replace: true })
     })()
   }, [cameBack, setParams])
 
   const finishing = mode === 'signup' && google?.step === 'finish'
+
+  // Kept in the browser's history, so the phone's Back button goes back one step.
+  const { state } = useLocation() as { state: { step?: Step } | null }
+  const wanted = state?.step ?? (finishing && google.name ? 'phone' : finishing ? 'name' : 'login')
+  // A reload empties the form, so start over instead of showing a later step.
+  const started = finishing || (email.trim() && password.length >= 8)
+  const step: Step = !started ? 'login' : wanted === 'phone' && !displayName.trim() ? 'name' : wanted === 'login' && finishing ? 'phone' : wanted
+  const partway = mode === 'signup' && step !== 'login'
+  const goTo = (to: Step) => navigate('/auth', { state: { step: to } })
 
   async function handleSendCode(e?: React.FormEvent) {
     e?.preventDefault()
@@ -84,12 +101,19 @@ export default function AuthPage() {
     }
   }
 
-  async function handleSignUp(e: React.FormEvent) {
+  function handleStep(e: React.FormEvent) {
     e.preventDefault()
-    if (!displayName.trim()) { toast.error('Please enter your name'); return }
-    if (!phone.trim()) { toast.error('Please enter your phone number'); return }
-    if (!finishing && !email.trim()) { toast.error('Please enter your email'); return }
-    if (!finishing && password.length < 8) { toast.error('Password must be at least 8 characters'); return }
+    if (step === 'login') {
+      if (password.length < 8) { toast.error('Password must be at least 8 characters'); return }
+      goTo('name')
+    } else if (step === 'name') {
+      if (!displayName.trim()) { toast.error('Please enter your name'); return }
+      goTo('phone')
+    } else void signUp()
+  }
+
+  async function signUp() {
+    if (!ghanaPhone(phone)) { toast.error('Enter a valid Ghanaian phone number'); return }
     if (!agreeToTerms) { toast.error('Please read and accept the Terms & Conditions'); return }
     setLoading(true)
     try {
@@ -97,10 +121,12 @@ export default function AuthPage() {
       else await auth.signUp({ email, password, display_name: displayName, phone })
       await refreshProfile()
       // Google has checked the email already.
-      if (options.codes || (options.emails && !finishing)) navigate('/confirm', { replace: true, state: { next: '/welcome' } })
-      else navigate('/welcome', { replace: true })
+      if (options.codes || (options.emails && !finishing)) navigate('/confirm', { replace: true, state: { next: '/' } })
+      else { toast.success('Welcome to Kyempɛ!'); navigate('/', { replace: true }) }
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Sign up failed')
+      const message = err instanceof Error ? err.message : 'Sign up failed'
+      toast.error(message)
+      if (!finishing && /email/i.test(message) && !/phone/i.test(message)) goTo('login')
     } finally {
       setLoading(false)
     }
@@ -180,9 +206,18 @@ export default function AuthPage() {
 
           {/* Mobile logo */}
           <Link to="/" className="inline-block rounded-sm lg:hidden"><Wordmark className="h-[25px]" /></Link>
-          <h1 key={`${mode}${codeSent}${finishing}`} className="animate-slide-up text-[46px] leading-none font-medium tracking-[-0.023em]">{{ signup: finishing ? 'Almost there' : 'Join Kyempɛ', signin: 'Welcome back', forgot: 'Reset your password', code: codeSent ? 'Enter your code' : 'Sign in with a code' }[mode]}</h1>
+          {partway && !finishing && (
+            <div className="flex items-center justify-between">
+              <button type="button" onClick={() => navigate(-1)} className="-ml-2 flex min-h-11 items-center gap-1.5 px-2 text-[15px] font-medium"><ArrowLeft className="size-4" />Back</button>
+              <div role="img" aria-label={`Step ${STEPS.indexOf(step) + 1} of 3`} className="flex gap-1.5">
+                {STEPS.map((x, i) => <span key={x} className={cn('h-2 rounded-full transition-[width,background-color] duration-300', x === step ? 'w-7 bg-brand' : i < STEPS.indexOf(step) ? 'w-2 bg-brand' : 'w-2 bg-border')} />)}
+              </div>
+            </div>
+          )}
+          <h1 key={`${mode}${codeSent}${step}`} className="animate-slide-up text-[46px] leading-none font-medium tracking-[-0.023em] text-balance">{{ signup: { login: 'Join Kyempɛ', name: "What's your name?", phone: finishing ? `Hi ${firstName(displayName, 'there')}. What's your number?` : "What's your number?" }[step], signin: 'Welcome back', forgot: 'Reset your password', code: codeSent ? 'Enter your code' : 'Sign in with a code' }[mode]}</h1>
 
           {/* Mode indicator */}
+          {!partway && (
           <div className="relative bg-muted rounded-full p-1 flex">
             <SlidingPill />
             {(['signup', 'signin'] as const).map(m => {
@@ -205,150 +240,95 @@ export default function AuthPage() {
               )
             })}
           </div>
-
-          {options.google && !google && (mode === 'signup' || mode === 'signin') && <GoogleButton />}
-          {finishing && (
-            <p className="leading-relaxed">
-              You're joining as <strong className="font-semibold">{google.email}</strong>. We need your phone number for orders and MoMo.{' '}
-              <button type="button" onClick={() => setGoogle(null)} className="font-medium underline underline-offset-4">Use a different email</button>
-            </p>
           )}
+
+          {options.google && !google && !partway && (mode === 'signup' || mode === 'signin') && <GoogleButton />}
           {mode === 'signin' && google?.step === 'connect' && (
             <p role="status" className="leading-relaxed">You already have an account with {google.email}. Enter its password once to connect Google. If you've forgotten it, reset it below.</p>
           )}
 
-          {/* ── Sign Up ── */}
+          {/* ── Create an account, one step at a time ── */}
           {mode === 'signup' && (
-            <form onSubmit={handleSignUp} className="space-y-4">
-              <div className="space-y-1.5 animate-slide-up">
-                <Label htmlFor="name" className="text-[15px]">Your name</Label>
-                <div className="relative">
-                  <User className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                  <Input
-                    id="name"
-                    type="text"
-                    placeholder="e.g. Kofi Acheampong"
-                    value={displayName}
-                    onChange={e => setDisplayName(e.target.value)}
-                    className="pl-10 h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
-                    required
-                  />
+            <form key={step} onSubmit={handleStep} className="animate-slide-up space-y-5">
+              {step === 'login' && <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-email" className="text-[15px]">Email</Label>
+                  <Input id="signup-email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} className={FIELD} required />
                 </div>
-              </div>
-
-              <div className="space-y-1.5 animate-slide-up stagger-1">
-                <Label htmlFor="signup-phone" className="text-[15px]">Phone number</Label>
-                <div className="flex">
-                  <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-11 shrink-0">
-                    🇬🇭 +233
-                  </span>
-                  <Input
-                    id="signup-phone"
-                    type="tel"
-                    placeholder="0244 000 000"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    className="rounded-l-none h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
-                    required
-                  />
-                </div>
-              </div>
-
-              {!finishing && <>
-              <div className="space-y-1.5 animate-slide-up stagger-2">
-                <Label htmlFor="signup-email" className="text-[15px]">Email</Label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                  <Input
-                    id="signup-email"
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    className="pl-10 h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5 animate-slide-up stagger-3">
-                <Label htmlFor="signup-password" className="text-[15px]">Password</Label>
-                <div className="relative">
-                  <Input
-                    id="signup-password"
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="At least 8 characters"
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    className="h-11 pr-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
-                    required
-                    autoComplete="new-password"
-                  />
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-password" className="text-[15px]">Password</Label>
+                  <div className="relative">
+                    <Input id="signup-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e => setPassword(e.target.value)} className={cn(FIELD, 'pr-12')} required />
                   <button
                     type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                     onClick={() => setShowPassword(s => !s)}
                     tabIndex={-1}
                   >
                     {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </button>
+                  </div>
                 </div>
-              </div>
-
               </>}
 
-              <div className="animate-slide-up stagger-4">
-                <div className="flex items-start gap-3 rounded-lg border border-muted-foreground/20 bg-muted/40 p-3 transition-colors hover:border-primary/40 hover:bg-muted/70">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={agreeToTerms}
-                    aria-label="Accept terms and conditions"
-                    onClick={() => setAgreeToTerms(a => !a)}
-                    className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-all ${
-                      agreeToTerms
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-muted-foreground/40 bg-background'
-                    }`}
-                  >
-                    {agreeToTerms && <Check className="size-3.5" strokeWidth={3} />}
-                  </button>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    I am 18 or older and I have read and agree to the{' '}
+              {step === 'name' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="name" className="text-[15px]">Your name</Label>
+                  <Input id="name" autoComplete="name" autoFocus placeholder="e.g. Kofi Acheampong" value={displayName} onChange={e => setDisplayName(e.target.value)} className={FIELD} required />
+                </div>
+              )}
+
+              {step === 'phone' && <>
+                <p className="text-[17px] leading-relaxed">We use it for your orders and MoMo.</p>
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-phone" className="text-[15px]">Phone number</Label>
+                  <Input id="signup-phone" type="tel" autoComplete="tel" autoFocus placeholder="0244 000 000" value={phone} onChange={e => setPhone(e.target.value)} className={FIELD} required />
+                </div>
+                <div className="animate-slide-up stagger-4">
+                  <div className="flex items-start gap-3 rounded-lg border border-muted-foreground/20 bg-muted/40 p-3 transition-colors hover:border-primary/40 hover:bg-muted/70">
                     <button
                       type="button"
-                      onClick={() => setTermsOpen(true)}
-                      className="font-semibold text-primary underline-offset-2 hover:underline"
+                      role="checkbox"
+                      aria-checked={agreeToTerms}
+                      aria-label="Accept terms and conditions"
+                      onClick={() => setAgreeToTerms(a => !a)}
+                      className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-all ${
+                        agreeToTerms
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-muted-foreground/40 bg-background'
+                      }`}
                     >
-                      Kyempɛ terms
-                    </button>{' '}
-                    (a full copy is always available on the{' '}
-                    <Link to="/terms" className="font-semibold text-primary underline-offset-2 hover:underline">
-                      Terms page
-                    </Link>
-                    ).
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 font-bold text-base animate-slide-up stagger-4"
-                disabled={loading || !agreeToTerms}
-              >
-                {loading ? (
-                  <div className="flex items-center gap-2">
-                    <div className="size-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                    Creating account…
+                      {agreeToTerms && <Check className="size-3.5" strokeWidth={3} />}
+                    </button>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      I am 18 or older and I have read and agree to the{' '}
+                      <button
+                        type="button"
+                        onClick={() => setTermsOpen(true)}
+                        className="font-semibold text-primary underline-offset-2 hover:underline"
+                      >
+                        Kyempɛ terms
+                      </button>{' '}
+                      (a full copy is always available on the{' '}
+                      <Link to="/terms" className="font-semibold text-primary underline-offset-2 hover:underline">
+                        Terms page
+                      </Link>
+                      ).
+                    </p>
                   </div>
-                ) : (
-                  <>
-                    Create account
-                    <ArrowRight className="size-4 ml-1" />
-                  </>
-                )}
+                </div>
+              </>}
+
+              <Button type="submit" size="xl" className="w-full" disabled={loading || (step === 'phone' && !agreeToTerms)}>
+                {loading ? 'Creating account…' : step === 'phone' ? 'Create account' : <>Continue<ArrowRight className="size-4" /></>}
               </Button>
+
+              {finishing && (
+                <p className="text-[15px] leading-relaxed text-muted-foreground">
+                  Joining with <span className="break-words text-foreground">{google.email}</span>.{' '}
+                  <button type="button" onClick={() => { setGoogle(null); setDisplayName(''); navigate('/auth', { replace: true }) }} className="font-medium text-foreground underline underline-offset-4">Use another account</button>
+                </p>
+              )}
             </form>
           )}
 
