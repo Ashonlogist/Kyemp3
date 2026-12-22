@@ -16,7 +16,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { TermsContent } from '@/components/TermsContent'
 import { TERMS_META } from '@/content/terms'
-import { toast } from 'sonner'
 
 /** Joining, one thing at a time. Google has the first two answers already. */
 type Step = 'login' | 'name' | 'phone'
@@ -130,7 +129,7 @@ export default function AuthPage() {
       await refreshProfile()
       // Google has checked the email already.
       if (options.codes || (options.emails && !finishing)) navigate('/confirm', { replace: true, state: { next: '/' } })
-      else { toast.success('Welcome to Kyempɛ!'); navigate('/', { replace: true }) }
+      else navigate('/', { replace: true })
     } catch (err: unknown) {
       const text = failed(err, 'Sign up failed')
       const [email, phone] = [/email/i.test(text), /phone/i.test(text)]
@@ -184,7 +183,6 @@ export default function AuthPage() {
         role = (prof as { role?: string } | null)?.role ?? null
       }
 
-      toast.success('Welcome back!')
       navigate(role === 'staff' ? '/staff' : role === 'admin' ? '/admin' : '/')
     } catch (err: unknown) {
       const text = failed(err, 'Sign in failed')
