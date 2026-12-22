@@ -21,7 +21,7 @@ export async function startServer() {
     d1Databases: ['DB'],
     r2Buckets: ['FILES'],
     bindings: { PAYSTACK_SECRET_KEY: SECRET, RESEND_KEY: 're_pretend', SITE_URL: SITE, HUBTEL_CLIENT_ID: 'id', HUBTEL_CLIENT_SECRET: 'pretend', GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret' },
-    serviceBindings: { ASSETS: () => new Response('<html>site</html>') },
+    serviceBindings: { ASSETS: () => new Response('<html><head><title>site</title></head><body>site</body></html>', { headers: { 'Content-Type': 'text/html', ETag: '"app"' } }) },
     async outboundService(req) {
       const url = new URL(req.url)
       if (bank.pages && req.method === 'GET') {

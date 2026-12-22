@@ -18,6 +18,7 @@ import { DisplayName } from '@/components/VerifiedBadge'
 import UserAvatar from '@/components/UserAvatar'
 import ShareSheet from '@/components/ShareSheet'
 import { cn } from '@/lib/utils'
+import { titled } from '../../shared/pages'
 
 const ORDER_STATUS: Record<string, string> = { pending: 'Waiting for payment', confirmed: 'Paid', paid: 'Paid', refunded: 'Refunded' }
 
@@ -58,6 +59,9 @@ export default function MarketDetailPage() {
   }, [id, userId])
 
   useEffect(() => { void fetchData() }, [fetchData])
+
+  const title = market?.title
+  useEffect(() => { if (title) document.title = titled(title) }, [title])
 
   if (loading) {
     return (

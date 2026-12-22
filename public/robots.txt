@@ -1,0 +1,5 @@
+# Private pages say so themselves. Blocking /api/ would hide the pools from Google.
+User-agent: *
+Allow: /
+
+Sitemap: https://kyemp3.store/sitemap.xml

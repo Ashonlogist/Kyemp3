@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/contexts/ThemeContext'
 import Navbar, { BottomNav } from '@/components/Navbar'
 import SearchBar from '@/components/SearchBar'
 import { cn } from '@/lib/utils'
+import { pageFor, SITE_TITLE } from '../shared/pages'
 import AuthPage from '@/pages/AuthPage'
 import ResetPasswordPage from '@/pages/ResetPasswordPage'
 import RequestsPage from '@/pages/RequestsPage'
@@ -39,6 +40,17 @@ const FOCUSED = ['/pools/:id', '/pools/:id/join', '/pools/:id/pickup', '/markets
 /** Screens that draw their own header on phones. */
 const OWN_HEADER = ['/', '/pools', '/markets', '/staff', ...FOCUSED]
 
+/** Keeps the tab's name right while moving around. Pools and markets set their own once loaded. */
+function PageTitle() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const page = pageFor(pathname)
+    if (page?.kind === 'public') document.title = page.title
+    else if (page?.kind === 'private') document.title = SITE_TITLE
+  }, [pathname])
+  return null
+}
+
 function Layout({ children }: { children: React.ReactNode }) {
   const { profile, loading } = useAuth()
   const { pathname } = useLocation()
@@ -67,6 +79,7 @@ function Layout({ children }: { children: React.ReactNode }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <PageTitle />
       <ThemeProvider>
         <AuthProvider>
           <Toaster

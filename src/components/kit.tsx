@@ -66,7 +66,8 @@ export function RoundLink({ to, icon, label, tone = 'soft', className }: RoundPr
 export function Money({ amount, className }: { amount: number; className?: string }) {
   const [whole, cents] = (amount || 0).toFixed(2).split('.')
   return (
-    <span className={cn('leading-none tracking-[-0.019em] whitespace-nowrap tabular-nums', className)}>
+    // Google keeps old copies of its previews, and prices change.
+    <span data-nosnippet="" className={cn('leading-none tracking-[-0.019em] whitespace-nowrap tabular-nums', className)}>
       <span className="text-[.5em] font-medium tracking-[-0.004em] mr-[.22em]">GHS</span>
       {Number(whole).toLocaleString('en-US')}
       <span className="opacity-50">.{cents}</span>
@@ -148,7 +149,7 @@ export function PoolTile({ pool, layout = 'stack', className, ring }: {
       {layout === 'row' ? (
         <span className="absolute inset-x-[26px] bottom-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <span className="text-2xl leading-[1.15] font-medium tracking-[-0.013em] line-clamp-2">{pool.title}</span>
-          <span className="text-[17px] whitespace-nowrap">
+          <span data-nosnippet="" className="text-[17px] whitespace-nowrap">
             {ghs(poolPrice(pool))}
             {usual && <s className="ml-2.5 opacity-70">{usual.toLocaleString('en-US')}</s>}
           </span>
@@ -157,7 +158,7 @@ export function PoolTile({ pool, layout = 'stack', className, ring }: {
         <span className="absolute inset-x-3.5 bottom-[13px]">
           <span className="block text-[17px] leading-tight font-medium tracking-[-0.008em] line-clamp-2">{pool.title}</span>
           <span className="mt-1 flex justify-between gap-2 text-[15px] text-white/85">
-            <span>{ghs(poolPrice(pool))}</span>
+            <span data-nosnippet="">{ghs(poolPrice(pool))}</span>
             {layout === 'grid' && isJoinable(pool) && <span>{daysLabel(pool.deadline)}</span>}
           </span>
         </span>

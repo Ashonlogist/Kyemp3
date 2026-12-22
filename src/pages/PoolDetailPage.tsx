@@ -28,6 +28,7 @@ import PoolDescription, { parseDescription } from '@/components/PoolDescription'
 import ShareSheet from '@/components/ShareSheet'
 import UserAvatar, { AvatarStack } from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
+import { titled } from '../../shared/pages'
 
 const STATUS_NOTE: Partial<Record<Pool['status'], string>> = {
   pending_approval: "An admin is checking this pool. Nobody can pay until it's approved.",
@@ -90,6 +91,9 @@ export default function PoolDetailPage() {
     const interval = setInterval(() => void fetchPool(), 15000)
     return () => clearInterval(interval)
   }, [fetchPool])
+
+  const title = pool?.title
+  useEffect(() => { if (title) document.title = titled(title) }, [title])
 
   if (!pool) {
     return (
@@ -261,7 +265,7 @@ export default function PoolDetailPage() {
 
           <dl className="border-t">
             {facts.map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-6 border-b py-3.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right wrap-anywhere">{v}</dd></div>
+              <div key={k} data-nosnippet="" className="flex justify-between gap-6 border-b py-3.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right wrap-anywhere">{v}</dd></div>
             ))}
           </dl>
 
@@ -324,7 +328,7 @@ export default function PoolDetailPage() {
 
           {joinable && !mine && fill.left > 0 && (
             <Link to={profile ? `/pools/${pool.id}/join` : '/auth'} className="group sticky bottom-[calc(16px+env(safe-area-inset-bottom))] z-10 flex gap-1.5 lg:gap-2">
-              <span className="flex min-h-[62px] flex-1 items-center justify-center rounded-full bg-primary px-5 text-[17px] font-medium text-primary-foreground shadow-[0_8px_30px_rgba(12,12,13,.2)] lg:min-h-[66px] lg:text-lg">
+              <span data-nosnippet="" className="flex min-h-[62px] flex-1 items-center justify-center rounded-full bg-primary px-5 text-[17px] font-medium text-primary-foreground shadow-[0_8px_30px_rgba(12,12,13,.2)] lg:min-h-[66px] lg:text-lg">
                 {profile ? `Join for ${ghs(price)}` : `Sign in to join for ${ghs(price)}`}
               </span>
               <span className="flex size-[62px] shrink-0 items-center justify-center rounded-full bg-brand text-ink transition-transform group-hover:translate-x-0.5 lg:size-[66px]"><Icon name="arrow" className="size-[22px]" /></span>

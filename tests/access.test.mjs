@@ -306,5 +306,5 @@ test('other websites, odd input and injection attempts get nowhere', async () =>
   }
   assert.ok((await ama.q({ table: 'posts', op: 'delete' })).error, 'delete without a filter')
   assert.equal((await ama.raw('/api/nothing')).status, 404)
-  assert.equal(await (await guest.raw('/pools')).text(), '<html>site</html>')
+  assert.match(await (await guest.raw('/pools')).text(), /<body>site<\/body>/)
 })

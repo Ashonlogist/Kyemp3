@@ -10,6 +10,7 @@ import { isLocal } from './google.ts'
 import { json } from './http.ts'
 import { emailAboutDm } from './lib/dm.ts'
 import { forwardSupport } from './lib/support.ts'
+import { servePage } from './pages.ts'
 import { rpc } from './rpc.ts'
 import adminDeleteUser from './functions/admin-delete-user.ts'
 import cardRemove from './functions/card-remove.ts'
@@ -114,7 +115,7 @@ export default {
     const site = env.SITE_URL ? new URL(env.SITE_URL) : url
     // 308 keeps the page, and what was sent to it.
     if (url.host !== site.host && !isLocal(url)) return Response.redirect(`${site.origin}${url.pathname}${url.search}`, 308)
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
+    if (!url.pathname.startsWith('/api/')) return servePage(req, env)
     try {
       return await api(req, { ...env, SITE_URL: env.SITE_URL || url.origin }, ctx)
     } catch (err) {
