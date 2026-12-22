@@ -6,6 +6,8 @@ import type { Pool } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePaymentFlow } from '@/hooks/usePaymentFlow'
 import { closesLabel, feesOn, ghs, paidFor, refundFor, isJoinable, poolFill, poolPrice, withPoolStats } from '@/lib/pools'
+import PickUnits, { blankPick, isPicked } from '@/components/PickUnits'
+import type { Pick } from '../../shared/options'
 import { FailScreen, JoinedScreen, PayWays, PriceLines, WaitScreen, usePayWays } from '@/components/checkout'
 import { Icon, Notice, Photo, RoundButton, RoundLink } from '@/components/kit'
 import ShareSheet from '@/components/ShareSheet'
@@ -19,7 +21,8 @@ export default function JoinPoolPage() {
   const [pool, setPool] = useState<Pool | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [units, setUnits] = useState(1)
+  const [count, setUnits] = useState(1)
+  const [picked, setPicked] = useState<Pick[]>([])
   const [shareOpen, setShareOpen] = useState(false)
   const ways = usePayWays()
   const flow = usePaymentFlow(checkPayment)
@@ -79,6 +82,10 @@ export default function JoinPoolPage() {
   const price = poolPrice(pool)
   const hasUnits = pool.pool_type !== 'service'
   const maxUnits = Math.max(1, fill.money ? Math.ceil(fill.left / (price || 1)) : fill.left)
+  const options = pool.options ?? []
+  const picks = options.length === 0 ? undefined : picked.length ? picked : [blankPick(options)]
+  const units = picks ? picks.reduce((sum, p) => sum + p.units, 0) : count
+  const chosen = !picks || picks.every(isPicked)
   const amount = price * (hasUnits ? units : 1)
   const order = { amount, ...feesOn(amount) }
   const total = paidFor(order)
@@ -89,7 +96,7 @@ export default function JoinPoolPage() {
     const bought = hasUnits ? units : 1
     try {
       if (ways.savedCardId) {
-        const result = await chargeCard({ pool_id: pool.id, units: bought, payment_method_id: ways.savedCardId })
+        const result = await chargeCard({ pool_id: pool.id, units: bought, picks, payment_method_id: ways.savedCardId })
         if (result.status === 'success') flow.succeed()
         else if (result.status === 'failed' || !result.reference) flow.fail(result.message)
         else flow.wait({ reference: result.reference, kind: 'card' })
@@ -99,6 +106,7 @@ export default function JoinPoolPage() {
       const result = await initiatePayment({
         pool_id: pool.id,
         units: bought,
+        picks,
         channel: momo ? 'mobile_money' : 'card',
         phone: momo ? ways.phone : undefined,
         save_card: !momo && ways.saveCard,
@@ -134,7 +142,7 @@ export default function JoinPoolPage() {
           <span className="mr-2 text-[28px] font-medium tracking-[-0.004em]">GHS</span>
           {Number(whole).toLocaleString('en-US')}<span className="text-muted-foreground">.{cents}</span>
         </div>
-        {hasUnits && (
+        {hasUnits && !picks && (
           <div className="mt-7 inline-flex items-center gap-1.5 rounded-full bg-muted p-1">
             <RoundButton icon="minus" label="One fewer" tone="card" disabled={units <= 1} onClick={() => setUnits(u => Math.max(1, u - 1))} />
             <span aria-live="polite" className="min-w-[76px] font-medium">{units} {units === 1 ? 'unit' : 'units'}</span>
@@ -143,6 +151,7 @@ export default function JoinPoolPage() {
         )}
       </div>
 
+      {picks && <PickUnits options={options} picks={picks} onChange={setPicked} max={maxUnits} />}
       <PriceLines order={order} className="mb-5" />
       <PayWays ways={ways} />
 
@@ -151,8 +160,8 @@ export default function JoinPoolPage() {
           <Icon name="lock" />
           <span>Held in escrow. {closesLabel(pool.deadline)}. If the pool doesn't fill you get {ghs(refundFor(order))} back; Paystack keeps its charge.</span>
         </p>
-        <Button size="xl" className="w-full" onClick={() => void pay()} disabled={submitting || !ways.ready}>
-          {submitting ? 'Starting payment…' : `Pay ${ghs(total)}`}
+        <Button size="xl" className="w-full" onClick={() => void pay()} disabled={submitting || !ways.ready || !chosen}>
+          {submitting ? 'Starting payment…' : !chosen ? `Choose a ${options.map(o => o.name.toLowerCase()).join(' and ')}` : `Pay ${ghs(total)}`}
         </Button>
         <p className="mt-3 text-center text-sm text-muted-foreground">
           Paid through Paystack. By joining you agree to the <Link to="/terms" className="underline underline-offset-2">terms</Link>.

@@ -71,7 +71,10 @@ export default function PoolsPage() {
       <div className="mb-[18px] flex items-center justify-between pl-1">
         <PageTitle>Pools</PageTitle>
         <div className="lg:hidden"><AccountMenu /></div>
-        {profile && <Button asChild className="hidden lg:inline-flex"><Link to="/pools/new">Start a pool</Link></Button>}
+        <div className="hidden gap-2 lg:flex">
+          <Button asChild variant="secondary"><Link to="/requests">Request a product</Link></Button>
+          {profile && <Button asChild><Link to="/pools/new">Start a pool</Link></Button>}
+        </div>
       </div>
 
       <div className="grid gap-2 lg:grid-cols-[1fr_auto_auto]">
@@ -90,7 +93,10 @@ export default function PoolsPage() {
         <div className="px-5 py-20 text-center">
           <p className="text-2xl font-medium tracking-[-0.015em]">{query.trim() ? `No pools match “${query.trim()}”` : 'No pools here yet'}</p>
           <p className="mt-2 mb-6 text-[17px] text-muted-foreground">{query.trim() ? 'Try a shorter word, or start one yourself.' : 'Found a supplier with a minimum order? Start one.'}</p>
-          <Button asChild size="lg"><Link to={profile ? '/pools/new' : '/auth'}>Start a pool</Link></Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button asChild size="lg"><Link to={profile ? '/pools/new' : '/auth'}>Start a pool</Link></Button>
+            <Button asChild size="lg" variant="secondary"><Link to="/requests">Request a product</Link></Button>
+          </div>
         </div>
       ) : (
         <div className="mt-3.5 flex gap-2.5 lg:gap-3.5">
@@ -102,6 +108,9 @@ export default function PoolsPage() {
             </Column>
           ))}
         </div>
+      )}
+      {!loading && shown.length > 0 && (
+        <p className="pt-8 text-center text-[17px] text-muted-foreground">Can't find it? <Link to="/requests" className="font-medium text-foreground underline underline-offset-4">Request a product</Link></p>
       )}
     </div>
   )

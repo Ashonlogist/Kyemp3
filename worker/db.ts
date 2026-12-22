@@ -120,6 +120,7 @@ export class Db {
       // but don't quietly drop anything else.
       else if (!(c in forced) && !['updated_at'].includes(c)) throw new DbError(`You can't set ${c}`, 'denied', 403)
     }
+    ACCESS[table].cleanNew?.(row)
     const encoded = encodeRow(table, { ...row, ...forced })
     const check = rule.check?.(me, encoded)
     if (check) {

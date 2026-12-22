@@ -25,7 +25,10 @@ import payoutAccount from './functions/payout-account.ts'
 import payoutTransfer from './functions/payout-transfer.ts'
 import poolCreate from './functions/pool-create.ts'
 import poolStatus from './functions/pool-status.ts'
+import poolTracking from './functions/pool-tracking.ts'
 import processDeadlinesNow, { processDeadlines } from './functions/process-deadlines.ts'
+import readLink from './functions/read-link.ts'
+import requestProduct from './functions/request-product.ts'
 import sendEmail from './functions/send-email.ts'
 import webhook from './functions/webhook.ts'
 
@@ -47,7 +50,10 @@ const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<Response>> =
   'payout-transfer': payoutTransfer,
   'pool-create': poolCreate,
   'pool-status': poolStatus,
+  'pool-tracking': poolTracking,
   'process-deadlines': processDeadlinesNow,
+  'read-link': readLink,
+  'request-product': requestProduct,
   'send-email': sendEmail,
 }
 

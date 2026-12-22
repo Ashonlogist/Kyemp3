@@ -4,6 +4,8 @@
 // signed-in person and everyone else's data. Anything not listed is refused.
 // Money tables have no write rules at all: only worker/functions touch them.
 
+import { landed, tidyCosts } from '../shared/landed.ts'
+import { tidyOptions } from '../shared/options.ts'
 import { ghanaPhone } from '../shared/phone.ts'
 import { DbError } from '../shared/query.ts'
 
@@ -16,7 +18,7 @@ type Me = Viewer | null
 const COLUMNS = {
   profiles: 'id phone display_name email role trust_score:num avatar_url created_at:time updated_at:time is_verified:bool kyc_status kyc_data:json bio location website social_handle followers_count:int following_count:int phone_verified:bool verification_level',
   groups: 'id name description cover_image_url creator_id created_at:time',
-  pools: 'id organizer_id pool_type title description image_url status deadline:time supplier_link unit_bulk_price:num moq_units:int price_per_participant:num provider_name normal_price:num discounted_price:num required_participants:int instrument_name price_per_unit:num min_units_required:int total_amount_needed:num created_at:time updated_at:time confirmed_at:time purchased_at:time fulfilled_at:time visibility group_id',
+  pools: 'id organizer_id pool_type title description image_url status deadline:time supplier_link unit_bulk_price:num moq_units:int price_per_participant:num provider_name normal_price:num discounted_price:num required_participants:int instrument_name price_per_unit:num min_units_required:int total_amount_needed:num created_at:time updated_at:time confirmed_at:time purchased_at:time fulfilled_at:time visibility group_id options:json costs:json request_id',
   chat_rooms: 'id pool_id created_at:time',
   posts: 'id user_id content image_url poll_question poll_options:json created_at:time updated_at:time',
   comments: 'id post_id pool_id parent_id user_id content created_at:time',
@@ -36,7 +38,7 @@ const COLUMNS = {
   notification_preferences: 'user_id category channel enabled:bool updated_at:time',
   notifications: 'id user_id title body type read:bool pool_id created_at:time',
   organizer_reviews: 'id organizer_id reviewer_id pool_id rating:int comment created_at:time',
-  pool_contributions: 'id pool_id user_id amount:num units:int status paystack_reference created_at:time updated_at:time fulfillment_status paystack_access_code fulfillment_method pickup_code pickup_verified_at:time delivery_partner delivery_tracking_ref delivery_fee_ghs:num delivered_at:time fee_ghs:num processing_fee_ghs:num',
+  pool_contributions: 'id pool_id user_id amount:num units:int status paystack_reference created_at:time updated_at:time fulfillment_status paystack_access_code fulfillment_method pickup_code pickup_verified_at:time delivery_partner delivery_tracking_ref delivery_fee_ghs:num delivered_at:time fee_ghs:num processing_fee_ghs:num picks:json',
   payments: 'id contribution_id user_id pool_id amount:num paystack_reference paystack_status channel metadata:json created_at:time',
   payout_accounts: 'id organizer_id recipient_code recipient_type bank_code bank_name account_name account_number_masked currency created_at:time',
   payout_transfers: 'id pool_id amount_ghs:num recipient_id payout_account_id recipient_code triggered_by transfer_code paystack_reference status reason created_at:time updated_at:time transfer_fee_ghs:num',
@@ -47,6 +49,10 @@ const COLUMNS = {
   saved_payment_methods: 'id user_id paystack_authorization_code last4 card_type brand bank exp_month exp_year created_at:time',
   share_events: 'id pool_id market_id shared_by_user_id destination_type destination_id platform created_at:time',
   verification_requests: 'id user_id id_document_url selfie_url status admin_notes reviewed_by reviewed_at:time created_at:time',
+  pool_tracking: 'pool_id stage note expected_at:time created_at:time updated_at:time',
+  product_requests: 'id user_id title note link image_url pool_id created_at:time',
+  product_request_votes: 'request_id user_id created_at:time',
+  request_stats: 'request_id vote_count:int',
   pool_stats: 'pool_id participant_count:int contribution_count:int total_raised:num',
   market_stats: 'market_id buyer_count:int selection_count:int total_raised:num',
   stray_payments: 'paystack_reference user_id amount:num refund_ghs:num paystack_refund_id status created_at:time',
@@ -78,6 +84,7 @@ export const LINKS: Partial<Record<TableName, Record<string, TableName>>> = {
   pool_contributions: { pool_id: 'pools', user_id: 'profiles' },
   pools: { organizer_id: 'profiles', group_id: 'groups' },
   posts: { user_id: 'profiles' },
+  product_requests: { user_id: 'profiles', pool_id: 'pools' },
   share_events: { pool_id: 'pools', market_id: 'markets', shared_by_user_id: 'profiles', destination_id: 'groups' },
   verification_requests: { user_id: 'profiles', reviewed_by: 'profiles' },
 }
@@ -88,6 +95,8 @@ export const LINKS: Partial<Record<TableName, Record<string, TableName>>> = {
  */
 export const PRIVATE: Partial<Record<TableName, { columns: string[]; unless: string | 'never' }>> = {
   profiles: { columns: ['phone', 'email', 'kyc_data'], unless: 'id' },
+  // What the supplier charges and the margin on top.
+  pools: { columns: ['costs'], unless: 'organizer_id' },
   saved_payment_methods: { columns: ['paystack_authorization_code'], unless: 'never' },
 }
 
@@ -133,6 +142,8 @@ interface Access {
   read: Rule
   /** Tidies or rejects what was typed before it's saved. */
   clean?: (row: Row) => void
+  /** The same for new rows. */
+  cleanNew?: (row: Row) => void
   insert?: {
     allow?: Rule
     /** Columns the website may fill in. */
@@ -165,15 +176,45 @@ export const ACCESS: Record<TableName, Access> = {
   },
   pools: {
     read: canSeePool,
+    cleanNew: row => {
+      if (row.supplier_link && !/^https?:\/\//i.test(String(row.supplier_link))) throw new DbError('The supplier link should start with https://')
+      if (row.pool_type !== 'product') { delete row.options; delete row.costs; return }
+      row.options = tidyOptions(row.options)
+      if (row.costs == null) return
+      // The price comes from the costs, not from whatever was sent beside them.
+      const costs = tidyCosts(row.costs)
+      row.costs = costs
+      row.moq_units = costs.units
+      row.unit_bulk_price = row.price_per_participant = landed(costs).each
+    },
     insert: {
-      columns: 'pool_type title description image_url deadline supplier_link unit_bulk_price moq_units price_per_participant provider_name normal_price discounted_price required_participants instrument_name price_per_unit min_units_required total_amount_needed visibility group_id',
+      columns: 'pool_type title description image_url deadline supplier_link unit_bulk_price moq_units price_per_participant provider_name normal_price discounted_price required_participants instrument_name price_per_unit min_units_required total_amount_needed visibility group_id options costs request_id',
       set: me => ({ organizer_id: me.id, status: 'pending_approval' }),
-      check: (_, row) => row.group_id ? `$group_id IN (${MY_GROUPS})` : null,
+      check: (_, row) => [
+        row.group_id && `$group_id IN (${MY_GROUPS})`,
+        row.request_id && '$request_id IN (SELECT id FROM product_requests)',
+      ].filter(Boolean).join(' AND ') || null,
     },
     // Changing a pool goes through kyemp3-pool-status, never straight to the row.
     delete: me => isAdmin(me) ? NO_MONEY : !!me && `organizer_id = $me AND ${NO_MONEY}`,
   },
   pool_stats: { read: everyone },
+  pool_tracking: { read: through('pool_id', 'pools', canSeePool) },
+  product_requests: {
+    read: everyone,
+    // Your own until somebody else wants it too.
+    delete: me => isAdmin(me) || (!!me && 'user_id = $me AND id NOT IN (SELECT request_id FROM product_request_votes WHERE user_id <> $me)'),
+  },
+  request_stats: { read: everyone },
+  product_request_votes: {
+    read: own('user_id'),
+    insert: {
+      columns: 'request_id',
+      set: me => ({ user_id: me.id }),
+      check: () => '$request_id IN (SELECT id FROM product_requests WHERE pool_id IS NULL)',
+    },
+    delete: own('user_id'),
+  },
   pool_status_history: { read: staff },
   pool_contributions: { read: either(own('user_id'), staff) },
   payments: { read: own('user_id') },

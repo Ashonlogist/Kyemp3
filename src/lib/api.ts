@@ -1,8 +1,12 @@
 import { api, auth, db } from '@/lib/db'
+import type { Currency } from '../../shared/landed'
+import type { Pick } from '../../shared/options'
+import type { Stage } from '../../shared/tracking'
 
 export async function initiatePayment(params: {
   pool_id: string
   units: number
+  picks?: Pick[]
   channel: 'mobile_money' | 'card'
   phone?: string
   save_card?: boolean
@@ -45,6 +49,7 @@ export async function listSavedCards() {
 export async function chargeCard(params: {
   pool_id: string
   units: number
+  picks?: Pick[]
   payment_method_id: string
 }) {
   return api<{
@@ -381,3 +386,22 @@ export async function recordShareEvent(params: {
   })
   if (error) throw error
 }
+
+/** What we could read from a product link. `blocked` when the shop wouldn't let us. */
+export interface LinkedProduct {
+  link: string
+  title: string
+  image: string | null
+  price: number | null
+  currency: Currency | null
+  tiers: { from: number; price: number }[]
+  min_order: number | null
+  blocked: boolean
+}
+export const readLink = (link: string) => api<LinkedProduct>('fn/read-link', { link })
+
+export const requestProduct = (request: { link: string; title: string; note: string; image_url: string | null }) =>
+  api<{ id: string; pool_id: string | null; already: boolean }>('fn/request-product', request)
+
+export const trackPool = (update: { pool_id: string; stage: Stage; note: string; expected_at: string | null }) =>
+  api<{ ok: boolean }>('fn/pool-tracking', update)

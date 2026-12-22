@@ -39,8 +39,11 @@ export const auth = {
   async signUp(input: { email: string; phone: string; password: string; display_name: string }) { become((await api<Session>('auth/signup', input)).user) },
   /** `login` is a phone number or an email. */
   async signIn(login: string, password: string) { become((await api<Session>('auth/signin', { login, password })).user) },
-  /** Whether the site can text people sign-in codes. */
-  canTextCodes: () => api<{ codes: boolean }>('auth/options').then(r => r.codes).catch(() => false),
+  /** Which extra ways to sign in are switched on. */
+  options: () => api<{ codes: boolean; google: boolean }>('auth/options').catch(() => ({ codes: false, google: false })),
+  /** Someone back from Google who still has a step to do. */
+  googlePending: () => api<{ pending: { email: string; name: string } | null }>('auth/google/pending').then(r => r.pending).catch(() => null),
+  async finishGoogle(input: { display_name: string; phone: string }) { become((await api<Session>('auth/google/finish', input)).user) },
   sendCode: (phone: string) => api('auth/send-code', { phone }),
   async signInWithCode(phone: string, code: string) { become((await api<Session>('auth/code', { phone, code })).user) },
   async signOut() { await api('auth/signout', {}); become(null) },

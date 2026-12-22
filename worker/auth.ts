@@ -5,6 +5,7 @@ import { ghanaPhone } from '../shared/phone.ts'
 import { DbError } from '../shared/query.ts'
 import { Db } from './db.ts'
 import type { Env } from './env.ts'
+import { canGoogle, connect, cookie, forget, goToGoogle, pendingOf, readCookie, redirect, remember, whoCameBack } from './google.ts'
 import { hex, json, randomToken, sha256 } from './http.ts'
 import { sendEmailTo } from './lib/email.ts'
 import { canText, textNumber } from './lib/sms.ts'
@@ -56,7 +57,7 @@ function checkEmail(email: unknown): string {
 
 // ── Slowing down guessing ──
 
-async function limit(db: Db, key: string, max: number, minutes: number) {
+export async function limit(db: Db, key: string, max: number, minutes: number) {
   const since = new Date(Date.now() - minutes * 60_000).toISOString()
   // Counted and recorded together, so a burst can't slip past the count.
   const [, seen] = await db.env.DB.batch<{ n: number }>([
@@ -70,29 +71,29 @@ export const cleanUp = (db: Db) => db.env.DB.batch([
   db.sql('DELETE FROM auth_attempts WHERE at < ?', new Date(Date.now() - DAY).toISOString()),
   db.sql('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM password_resets WHERE expires_at < ?', new Date().toISOString()),
+  db.sql('DELETE FROM google_pending WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM sign_in_codes WHERE expires_at < ?', new Date().toISOString()),
 ])
 
 // ── Sessions ──
 
-const readCookie = (req: Request) => req.headers.get('Cookie')?.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([0-9a-f]{64})`))?.[1]
-
-function cookie(req: Request, value: string, seconds: number): string {
-  const secure = new URL(req.url).protocol === 'https:' ? '; Secure' : ''
-  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure}`
-}
-
-async function startSession(db: Db, req: Request, userId: string): Promise<Response> {
+/** Signs someone in on this browser. Returns the cookie to send back. */
+async function newSession(db: Db, req: Request, userId: string): Promise<string> {
   const token = randomToken()
   await db.sql('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
     await sha256(token), userId, new Date(Date.now() + SESSION_DAYS * DAY).toISOString()).run()
-  return json({ user: await userInfo(db, userId) }, 200, { 'Set-Cookie': cookie(req, token, SESSION_DAYS * 86400) })
+  return cookie(req, COOKIE, token, SESSION_DAYS * 86400)
+}
+
+async function startSession(db: Db, req: Request, userId: string): Promise<Response> {
+  const set = await newSession(db, req, userId)
+  return json({ user: await userInfo(db, userId) }, 200, { 'Set-Cookie': set })
 }
 
 const userInfo = (db: Db, id: string) => db.sql('SELECT id, email FROM users WHERE id = ?', id).first<{ id: string; email: string }>()
 
 export async function viewerOf(req: Request, env: Env): Promise<Viewer | null> {
-  const token = readCookie(req)
+  const token = readCookie(req, COOKIE)
   if (!token) return null
   return env.DB.prepare(
     'SELECT p.id, p.role FROM sessions s JOIN profiles p ON p.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
@@ -105,6 +106,21 @@ export async function requireUser(req: Request, env: Env): Promise<Viewer> {
   return viewer
 }
 
+async function backFromGoogle(db: Db, req: Request, env: Env): Promise<Response> {
+  // Pressed "Cancel" on Google's page.
+  if (new URL(req.url).searchParams.get('error') === 'access_denied') return redirect('/auth')
+  const who = await whoCameBack(req, env).catch(err => { console.error('Google sign-in failed:', err); return null })
+  if (!who) return redirect('/auth?google=failed')
+
+  const known = await db.sql('SELECT p.id, p.role FROM users u JOIN profiles p ON p.id = u.id WHERE u.google_id = ?', who.google_id).first<Viewer>()
+  if (known) return redirect(known.role === 'admin' ? '/admin' : known.role === 'staff' ? '/staff' : '/', [await newSession(db, req, known.id)])
+
+  // We never checked that whoever signed up with this email owns it. So an account
+  // that has it already is only connected after its password, or a reset by email.
+  const taken = await db.sql('SELECT 1 FROM users WHERE email = ?', who.email).first()
+  return redirect(taken ? '/auth?google=connect' : '/auth?google=finish', [await remember(db, req, who)])
+}
+
 // ── Routes ──
 
 export async function handleAuth(action: string, req: Request, env: Env): Promise<Response> {
@@ -115,7 +131,14 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
     const viewer = await viewerOf(req, env)
     return json({ user: viewer ? await userInfo(db, viewer.id) : null })
   }
-  if (action === 'options') return json({ codes: canText(env) })
+  if (action === 'options') return json({ codes: canText(env), google: canGoogle(env) })
+  if (action.startsWith('google') && !canGoogle(env)) return redirect('/auth')
+  if (action === 'google' && req.method === 'GET') return goToGoogle(req, env)
+  if (action === 'google/callback' && req.method === 'GET') return backFromGoogle(db, req, env)
+  if (action === 'google/pending' && req.method === 'GET') {
+    const who = await pendingOf(db, req)
+    return json({ pending: who && { email: who.email, name: who.name } })
+  }
   if (req.method !== 'POST') return json({ error: 'Not found' }, 404)
   const body = await req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
 
@@ -144,6 +167,29 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       return startSession(db, req, id)
     }
 
+    // The rest of what we need from someone new who came through Google.
+    case 'google/finish': {
+      const who = await pendingOf(db, req)
+      if (!who) throw bad('That took too long. Press "Continue with Google" again.', 401)
+      const name = typeof body.display_name === 'string' ? body.display_name.trim().slice(0, 80) : ''
+      if (!name) throw bad('Please enter your name')
+      const phone = ghanaPhone(body.phone as string)
+      if (!phone) throw bad('Enter a valid Ghanaian phone number')
+      await limit(db, `signup:${ip}`, 30, 60)
+      const id = crypto.randomUUID()
+      try {
+        await env.DB.batch([
+          db.sql('INSERT INTO users (id, email, password_hash, google_id) VALUES (?, ?, ?, ?)', id, who.email, NOBODY, who.google_id),
+          db.sql('INSERT INTO profiles (id, email, phone, display_name) VALUES (?, ?, ?, ?)', id, who.email, phone, name),
+        ])
+      } catch (err) {
+        if (String(err).includes('UNIQUE')) throw bad('That email or phone number is already in use.', 409)
+        throw err
+      }
+      await forget(db, req)
+      return startSession(db, req, id)
+    }
+
     case 'signin': {
       const login = typeof body.login === 'string' ? body.login.trim().toLowerCase() : ''
       const password = typeof body.password === 'string' ? body.password.slice(0, 200) : ''
@@ -157,6 +203,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       const ok = await passwordMatches(password, user?.password_hash ?? NOBODY)
       if (!user || !ok) throw bad('Wrong phone number/email or password', 401)
       await db.sql('DELETE FROM auth_attempts WHERE key = ?', `signin:${phone ?? login}`).run()
+      await connect(db, req, user.id)
       return startSession(db, req, user.id)
     }
 
@@ -197,9 +244,9 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
     }
 
     case 'signout': {
-      const token = readCookie(req)
+      const token = readCookie(req, COOKIE)
       if (token) await db.sql('DELETE FROM sessions WHERE token_hash = ?', await sha256(token)).run()
-      return json({ ok: true }, 200, { 'Set-Cookie': cookie(req, '', 0) })
+      return json({ ok: true }, 200, { 'Set-Cookie': cookie(req, COOKIE, '', 0) })
     }
 
     case 'email': {
@@ -207,6 +254,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       const email = checkEmail(body.email)
       await limit(db, `email:${me.id}`, 10, 60)
       const before = await db.sql('SELECT email, password_hash FROM users WHERE id = ?', me.id).first<{ email: string; password_hash: string }>()
+      if (before!.password_hash === NOBODY) throw bad('You sign in with Google and have no password yet. Set one with "Forgot your password?" on the sign-in page first.', 403)
       // Whoever controls the email can reset the password, so ask for it here.
       if (typeof body.password !== 'string' || !await passwordMatches(body.password.slice(0, 200), before!.password_hash)) throw bad('Enter your current password to change your email', 403)
       if (await db.sql('SELECT 1 FROM users WHERE email = ? AND id <> ?', email, me.id).first()) throw bad('That email is already in use', 409)
@@ -259,6 +307,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
         db.sql('DELETE FROM sessions WHERE user_id = ?', used.user_id),
         db.sql('DELETE FROM password_resets WHERE user_id = ?', used.user_id),
       ])
+      await connect(db, req, used.user_id)
       return startSession(db, req, used.user_id)
     }
   }

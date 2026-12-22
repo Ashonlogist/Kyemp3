@@ -32,7 +32,7 @@ export default async function handler(req: Request, env: Env): Promise<Response>
 
     const { data: pool } = await db
       .from("pools")
-      .select("id, title, status, organizer_id, pool_type, moq_units, required_participants, total_amount_needed")
+      .select("id, title, status, organizer_id, pool_type, moq_units, required_participants, total_amount_needed, request_id")
       .eq("id", pool_id)
       .maybeSingle();
     if (!pool) throw new Error("Pool not found");
@@ -97,6 +97,11 @@ export default async function handler(req: Request, env: Env): Promise<Response>
       .eq("to_status", transition.to)
       .is("actor_id", null);
 
+    // The first step of following the order.
+    if (action === "mark_purchased" && pool.pool_type === "product") {
+      await db.sql("INSERT INTO pool_tracking (pool_id, stage) VALUES (?, 'ordered') ON CONFLICT DO NOTHING", pool_id).run();
+    }
+
     let refunds: { started: number; failed: number } | undefined;
     if (endsPool) {
       refunds = await refundPool(db, PAYSTACK_SECRET!, pool, action === "cancel" ? "The pool was cancelled" : "The pool didn't go ahead");
@@ -131,6 +136,14 @@ export default async function handler(req: Request, env: Env): Promise<Response>
           action: { label: "View pool", url: `/pools/${pool_id}` },
         },
       });
+      // Everyone who asked for this product. In one go, however many there are.
+      if (pool.request_id) {
+        await db.sql(
+          `INSERT INTO notifications (id, user_id, title, body, type, pool_id)
+           SELECT lower(hex(randomblob(16))), user_id, 'You asked for this', ?, 'request_answered', ?
+           FROM product_request_votes WHERE request_id = ? AND user_id <> ?`,
+          `There's now a pool for "${pool.title}". Join before it closes.`, pool_id, pool.request_id, pool.organizer_id).run();
+      }
     }
 
     if (action === "cancel") {
@@ -168,7 +181,9 @@ export default async function handler(req: Request, env: Env): Promise<Response>
       for (const uid of members) {
         await notifyUser(db, uid, "payments", {
           title: "Purchase confirmed",
-          body: `The items for "${pool.title}" have been purchased. Fulfilment is starting soon.`,
+          body: pool.pool_type === "product"
+            ? `The order for "${pool.title}" is with the supplier. You can follow it on the pool's page.`
+            : `The items for "${pool.title}" have been purchased. Fulfilment is starting soon.`,
           type: "pool_purchased",
           poolId: pool_id,
           email: {
@@ -179,7 +194,8 @@ export default async function handler(req: Request, env: Env): Promise<Response>
         });
       }
       // Staff now own fulfillment for this pool — operational alert, no prefs.
-      await notifyRole(db, "staff", {
+      // Products still have to arrive: pool-tracking tells staff when they do.
+      if (pool.pool_type !== "product") await notifyRole(db, "staff", {
         title: "Purchase confirmed — fulfillment ready",
         body: `"${pool.title}" has been purchased. Orders are ready for fulfillment (pickup/delivery).`,
         type: "fulfillment_ready",

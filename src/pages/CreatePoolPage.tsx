@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck, RotateCcw, Users } from 'lucide-react'
+import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, ShieldCheck, RotateCcw, Users } from 'lucide-react'
 import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
-import { notifyPoolSubmitted, siteUrl } from '@/lib/api'
-import type { Pool, PoolType } from '@/types'
+import { notifyPoolSubmitted, siteUrl, uploadToStorage, type LinkedProduct } from '@/lib/api'
+import type { Pool, PoolType, ProductRequest } from '@/types'
+import { Photo, Segmented } from '@/components/kit'
+import OptionsEditor, { optionsFrom, type OptionForm } from '@/components/OptionsEditor'
+import PasteLink from '@/components/PasteLink'
+import PriceCalculator, { NO_COSTS, costFormOf, costsFrom, tierFor } from '@/components/PriceCalculator'
+import { landed } from '../../shared/landed'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -46,12 +51,20 @@ export default function CreatePoolPage() {
   const [searchParams] = useSearchParams()
   const repoolId = searchParams.get('repool')
   const groupId = searchParams.get('group')
+  const requestId = searchParams.get('request')
   const { profile } = useAuth()
   const [poolType, setPoolType] = useState<PoolType>('product')
   const [loading, setLoading] = useState(false)
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [repoolTitle, setRepoolTitle] = useState<string | null>(null)
   const [groupName, setGroupName] = useState<string | null>(null)
+  // Working the price out from costs, or typing one that's already known.
+  const [pricing, setPricing] = useState<'costs' | 'final'>('costs')
+  const [costs, setCosts] = useState(NO_COSTS)
+  const [tiers, setTiers] = useState<LinkedProduct['tiers']>([])
+  const [minOrder, setMinOrder] = useState<number | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [options, setOptions] = useState<OptionForm[]>([])
 
   const [form, setForm] = useState({
     title: '',
@@ -100,6 +113,9 @@ export default function CreatePoolPage() {
       }
       const src = data as Pool
       setPoolType(src.pool_type)
+      setOptions((src.options ?? []).map(o => ({ name: o.name, values: o.values.join(', ') })))
+      if (src.costs) setCosts(costFormOf(src.costs))
+      else setPricing('final')
       setRepoolTitle(src.title ?? null)
       setForm(f => ({
         ...f,
@@ -125,11 +141,45 @@ export default function CreatePoolPage() {
     setForm(f => ({ ...f, [field]: value }))
   }
 
-  function pricePerParticipant(): number | null {
-    const unitPrice = parseFloat(form.unit_bulk_price)
-    const moq = parseInt(form.moq_units)
-    if (!isNaN(unitPrice) && !isNaN(moq) && moq > 0) return unitPrice * moq / moq
-    return null
+  // Somebody asked for this one on the requests page.
+  useEffect(() => {
+    if (!requestId) return
+    void db.from('product_requests').select('*').eq('id', requestId).maybeSingle().then(({ data }) => {
+      if (!data) return
+      const r = data as unknown as ProductRequest
+      setForm(f => ({ ...f, title: r.title, supplier_link: r.link, image_url: r.image_url ?? '' }))
+    })
+  }, [requestId])
+
+  async function uploadPhoto(file: File | undefined) {
+    if (!file) return
+    setUploading(true)
+    try {
+      set('image_url', await uploadToStorage(file))
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Could not upload that photo')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  function fillFrom(p: LinkedProduct) {
+    setForm(f => ({
+      ...f, supplier_link: p.link, title: p.title || f.title, image_url: p.image ?? f.image_url,
+      moq_units: p.min_order ? String(Math.max(2, p.min_order)) : f.moq_units,
+    }))
+    setTiers(p.tiers)
+    setMinOrder(p.min_order)
+    // An old price must not stay beside a new product.
+    setCosts(c => ({ ...c, unit_price: p.price ? String(p.price) : '', currency: p.currency ?? c.currency }))
+  }
+
+  /** Suppliers charge less for more, so the price follows unless it was typed in. */
+  function setUnits(value: string) {
+    set('moq_units', value)
+    if (tiers.length && Number(value) > 0 && tiers.some(t => String(t.price) === costs.unit_price)) {
+      setCosts(c => ({ ...c, unit_price: String(tierFor(tiers, Number(value)).price) }))
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -155,7 +205,9 @@ export default function CreatePoolPage() {
       let extras: Record<string, unknown> = {}
 
       if (poolType === 'product') {
-        const unitPrice = parseFloat(form.unit_bulk_price)
+        const breakdown = pricing === 'costs' ? costsFrom(costs, form.moq_units) : null
+        if (pricing === 'costs' && !breakdown) throw new Error('Check the costs. One of the numbers is missing.')
+        const unitPrice = breakdown ? landed(breakdown).each : parseFloat(form.unit_bulk_price)
         const moq = parseInt(form.moq_units)
         if (isNaN(unitPrice) || isNaN(moq)) throw new Error('Enter valid unit price and MOQ')
         extras = {
@@ -163,6 +215,9 @@ export default function CreatePoolPage() {
           unit_bulk_price: unitPrice,
           moq_units: moq,
           price_per_participant: parseFloat((unitPrice).toFixed(2)),
+          costs: breakdown,
+          options: optionsFrom(options),
+          request_id: requestId,
         }
       } else if (poolType === 'service') {
         const normal = parseFloat(form.normal_price)
@@ -343,6 +398,13 @@ export default function CreatePoolPage() {
 
         <Separator />
 
+        {poolType === 'product' && (
+          <div className="space-y-2">
+            <Label htmlFor="supplier_link" className="text-base font-semibold">Start from a link</Label>
+            <PasteLink id="supplier_link" value={form.supplier_link} onChange={v => set('supplier_link', v)} onRead={fillFrom} />
+          </div>
+        )}
+
         {/* Basic Info */}
         <Card>
           <CardHeader>
@@ -371,14 +433,17 @@ export default function CreatePoolPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="image_url">Image URL (optional)</Label>
-              <Input
-                id="image_url"
-                type="url"
-                placeholder="https://..."
-                value={form.image_url}
-                onChange={e => set('image_url', e.target.value)}
-              />
+              <Label htmlFor="image_url">Picture (optional)</Label>
+              <div className="flex gap-2">
+                <Input id="image_url" placeholder="Paste a picture's address" value={form.image_url} onChange={e => set('image_url', e.target.value)} />
+                <Button asChild variant="secondary" className="shrink-0">
+                  <label className="cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-ring">
+                    {uploading ? 'Uploading…' : 'Upload a photo'}
+                    <input type="file" accept="image/*" className="sr-only" disabled={uploading} onChange={e => { void uploadPhoto(e.target.files?.[0]); e.target.value = '' }} />
+                  </label>
+                </Button>
+              </div>
+              {/^(https:\/\/|\/api\/files\/)\S+$/.test(form.image_url) && <span className="relative block h-44 overflow-hidden rounded-[20px]"><Photo src={form.image_url} alt="Pool picture" /></span>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="deadline">Deadline to Fill *</Label>
@@ -406,55 +471,33 @@ export default function CreatePoolPage() {
                 Product Details
               </CardTitle>
               <CardDescription>
-                Set the bulk unit price and minimum order quantity (MOQ) you've negotiated or found.
+                How many you need to order, and what one costs once it's in Ghana.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="supplier_link">Supplier Link / Source (optional)</Label>
-                <Input
-                  id="supplier_link"
-                  type="url"
-                  placeholder="https://..."
-                  value={form.supplier_link}
-                  onChange={e => set('supplier_link', e.target.value)}
-                />
+                <Label htmlFor="moq_units">Units to order (the pool fills at this number) *</Label>
+                <Input id="moq_units" type="number" min="2" placeholder="e.g. 50" value={form.moq_units} onChange={e => setUnits(e.target.value)} required />
+                {minOrder !== null && Number(form.moq_units) > 0 && Number(form.moq_units) < minOrder && (
+                  <p className="text-[15px] font-medium">The supplier's page says at least {minOrder}.</p>
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <Segmented
+                label="How to set the price" value={pricing} onChange={setPricing}
+                options={[{ value: 'costs', label: 'Work out the price' }, { value: 'final', label: 'I know the price' }]}
+              />
+              {pricing === 'costs' ? <PriceCalculator form={costs} onChange={setCosts} units={form.moq_units} tiers={tiers} /> : (
                 <div className="space-y-1.5">
-                  <Label htmlFor="unit_bulk_price">Unit Bulk Price (GHS) *</Label>
-                  <Input
-                    id="unit_bulk_price"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={form.unit_bulk_price}
-                    onChange={e => set('unit_bulk_price', e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="moq_units">MOQ (units) *</Label>
-                  <Input
-                    id="moq_units"
-                    type="number"
-                    min="2"
-                    placeholder="e.g. 50"
-                    value={form.moq_units}
-                    onChange={e => set('moq_units', e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-              {pricePerParticipant() !== null && (
-                <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 flex items-center gap-2">
-                  <Info className="size-4 text-primary shrink-0" />
-                  <span className="text-sm">
-                    Each participant pays <strong className="text-primary">GHS {pricePerParticipant()?.toLocaleString()}</strong> per unit
-                  </span>
+                  <Label htmlFor="unit_bulk_price">Price for one (GHS) *</Label>
+                  <Input id="unit_bulk_price" type="number" min="0" step="0.01" placeholder="0.00" value={form.unit_bulk_price} onChange={e => set('unit_bulk_price', e.target.value)} required />
+                  <p className="text-[13px] text-muted-foreground">Include freight, duty and delivery to Ghana. You can't ask for more later.</p>
                 </div>
               )}
+              <Separator />
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Colours and sizes (optional)</p>
+                <OptionsEditor rows={options} onChange={setOptions} />
+              </div>
             </CardContent>
           </Card>
         )}

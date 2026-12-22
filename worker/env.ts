@@ -13,6 +13,8 @@ export interface Env {
   HUBTEL_CLIENT_SECRET?: string
   HUBTEL_SENDER_ID?: string
   HUBTEL_SMS_URL?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   STUCK_POOL_DAYS?: string

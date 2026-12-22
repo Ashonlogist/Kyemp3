@@ -45,9 +45,12 @@ Then merge to `main`, which deploys. When a change adds a migration, run
 | `PAYSTACK_SECRET_KEY` | All payments, refunds and payouts |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Emails, including password resets |
 | `HUBTEL_CLIENT_ID`, `HUBTEL_CLIENT_SECRET` | Text messages and sign-in codes (optional; the site hides codes without them) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Continue with Google" (optional; hidden without them) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Browser notifications (optional) |
 
 In Paystack, set the webhook address to `https://<site>/api/paystack/webhook`.
+For Google, create a "Web application" OAuth client in Google Cloud and allow the
+redirect address `https://<site>/api/auth/google/callback`.
 Set `SITE_URL` in `wrangler.jsonc` to the site's address; emails link to it.
 
 Sign up on the site, then make yourself the first admin:

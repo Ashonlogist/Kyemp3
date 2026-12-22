@@ -8,6 +8,7 @@ import { PickupScreen } from '@/components/checkout'
 import { Notice } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
+import { picksText } from '../../shared/options'
 
 export default function PickupPage() {
   const { id } = useParams<{ id: string }>()
@@ -75,7 +76,7 @@ export default function PickupPage() {
   return (
     <PickupScreen
       picture={{ src: order.pool.image_url, kind: order.pool.pool_type }} code={code} title={order.pool.title}
-      units={`${order.units} ${order.units === 1 ? 'unit' : 'units'}`} backTo={back} onShare={() => void share()}
+      units={picksText(order.picks) || `${order.units} ${order.units === 1 ? 'unit' : 'units'}`} backTo={back} onShare={() => void share()}
       action={
         <>
           <Button asChild size="xl" variant="glass" className="mt-2.5 w-full"><Link to={`/messages?user=${order.pool.organizer_id}`}>Ask about delivery instead</Link></Button>

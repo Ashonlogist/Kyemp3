@@ -20,10 +20,22 @@ export async function startServer() {
     compatibilityFlags: ['nodejs_compat'],
     d1Databases: ['DB'],
     r2Buckets: ['FILES'],
-    bindings: { PAYSTACK_SECRET_KEY: SECRET, RESEND_API_KEY: 're_pretend', SITE_URL: SITE, HUBTEL_CLIENT_ID: 'id', HUBTEL_CLIENT_SECRET: 'pretend' },
+    bindings: { PAYSTACK_SECRET_KEY: SECRET, RESEND_API_KEY: 're_pretend', SITE_URL: SITE, HUBTEL_CLIENT_ID: 'id', HUBTEL_CLIENT_SECRET: 'pretend', GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret' },
     serviceBindings: { ASSETS: () => new Response('<html>site</html>') },
     async outboundService(req) {
       const url = new URL(req.url)
+      if (bank.pages && req.method === 'GET') {
+        calls.push({ host: url.host, path: url.pathname })
+        const page = bank.pages[url.host + url.pathname]
+        if (page) return typeof page === 'string' ? new Response(page, { headers: { 'Content-Type': 'text/html' } }) : new Response(null, page)
+      }
+      if (url.host === 'oauth2.googleapis.com') {
+        const form = Object.fromEntries(new URLSearchParams(await req.text()))
+        calls.push({ host: url.host, path: url.pathname, body: form })
+        if (!bank.google) return Response.json({ error: 'invalid_grant' }, { status: 400 })
+        const claims = { iss: 'https://accounts.google.com', aud: 'google-id', exp: Date.now() / 1000 + 3600, email_verified: true, ...bank.google }
+        return Response.json({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x` })
+      }
       const body = req.method === 'POST' ? await req.json() : undefined
       calls.push({ host: url.host, path: url.pathname, body })
       if (url.host !== 'api.paystack.co') return Response.json({ id: 'ok' })

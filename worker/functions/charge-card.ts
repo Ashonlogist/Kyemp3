@@ -11,13 +11,13 @@ export default async function handler(req: Request, env: Env): Promise<Response>
   const secret = paystackKey(env);
   const db = new Db(env);
   const user = await requireUser(req, env);
-  const { pool_id, units = 1, payment_method_id } = await req.json<Record<string, any>>();
+  const { pool_id, units = 1, picks, payment_method_id } = await req.json<Record<string, any>>();
   if (!payment_method_id) throw new Error("payment_method_id is required");
 
   const { data: method } = await db.from("saved_payment_methods").select("*").eq("id", payment_method_id).eq("user_id", user.id).maybeSingle();
   if (!method) throw new Error("Saved card not found");
 
-  const order = await openPoolOrder(db, user, pool_id, units, { save_card: false });
+  const order = await openPoolOrder(db, user, pool_id, units, picks, { save_card: false });
   const reply = await paystack(secret, "/transaction/charge_authorization", { ...order.charge, authorization_code: method.paystack_authorization_code });
   if (!reply.status) {
     await order.fail();

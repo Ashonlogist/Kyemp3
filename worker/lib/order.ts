@@ -1,13 +1,14 @@
 import type { Db } from "../db.ts";
 import type { Viewer } from "../tables.ts";
 import { feesOn, paidFor } from "../../shared/fee.ts";
+import { tidyPicks, type Option } from "../../shared/options.ts";
 
 /**
  * Prices a place in a pool and saves it as a pending order, before any money is
  * asked for. Starting again replaces the earlier attempt; if that one gets paid
  * after all, it's refunded when it arrives.
  */
-export async function openPoolOrder(db: Db, user: Viewer, poolId: unknown, units: unknown, card: { save_card: boolean }) {
+export async function openPoolOrder(db: Db, user: Viewer, poolId: unknown, units: unknown, picked: unknown, card: { save_card: boolean }) {
   if (typeof poolId !== "string") throw new Error("pool_id is required");
   if (!Number.isInteger(units) || (units as number) < 1 || (units as number) > 10_000) throw new Error("Choose a whole number of units");
 
@@ -17,6 +18,7 @@ export async function openPoolOrder(db: Db, user: Viewer, poolId: unknown, units
 
   // A service is one place per person.
   const count = pool.pool_type === "service" ? 1 : units as number;
+  const picks = tidyPicks(pool.options as Option[] | null, picked, count);
   const each = pool.pool_type === "product" ? pool.price_per_participant ?? pool.unit_bulk_price
     : pool.pool_type === "service" ? pool.discounted_price : pool.price_per_unit;
   const amount = Math.round((each ?? 0) * count * 100) / 100;
@@ -31,7 +33,7 @@ export async function openPoolOrder(db: Db, user: Viewer, poolId: unknown, units
   // A refunded order keeps its history; joining again is a new one.
   if (existing?.status === "refunded") await db.from("pool_contributions").delete().eq("id", existing.id).eq("status", "refunded");
 
-  const order = { amount, ...fees, units: count, status: "pending", paystack_reference: reference, paystack_access_code: null };
+  const order = { amount, ...fees, units: count, picks, status: "pending", paystack_reference: reference, paystack_access_code: null };
   const { data: saved, error } = existing && existing.status !== "refunded"
     ? await db.from("pool_contributions").update(order).eq("id", existing.id).neq("status", "confirmed").select("id")
     : await db.from("pool_contributions").insert({ pool_id: poolId, user_id: user.id, ...order }).select("id");

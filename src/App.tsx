@@ -8,6 +8,7 @@ import SearchBar from '@/components/SearchBar'
 import { cn } from '@/lib/utils'
 import AuthPage from '@/pages/AuthPage'
 import ResetPasswordPage from '@/pages/ResetPasswordPage'
+import RequestsPage from '@/pages/RequestsPage'
 import TermsPage from '@/pages/TermsPage'
 import PoolsPage from '@/pages/PoolsPage'
 import HomePage from '@/pages/HomePage'
@@ -78,6 +79,7 @@ export default function App() {
             <Route path="/posts/:id" element={<Layout><PostDetailPage /></Layout>} />
             <Route path="/" element={<Layout><HomePage /></Layout>} />
             <Route path="/pools" element={<Layout><PoolsPage /></Layout>} />
+            <Route path="/requests" element={<Layout><RequestsPage /></Layout>} />
             <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />
             <Route path="/pools/:id" element={<Layout><PoolDetailPage /></Layout>} />
             <Route path="/pools/:id/join" element={<Layout><JoinPoolPage /></Layout>} />

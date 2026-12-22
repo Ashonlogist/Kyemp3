@@ -1,3 +1,7 @@
+import type { Costs } from '../../shared/landed'
+import type { Option, Pick } from '../../shared/options'
+import type { Stage } from '../../shared/tracking'
+
 export type PoolType = 'product' | 'service' | 'investment'
 
 export type PoolStatus =
@@ -98,6 +102,26 @@ export type AllocationStatus = 'pending' | 'handed_over' | 'shipped' | 'paid'
 export type GroupRole = 'owner' | 'admin' | 'member'
 export type ShareDestination = 'dm' | 'group' | 'external_social'
 
+/** Where an order is on its way to Ghana. */
+export interface PoolTrackingStep {
+  pool_id: string
+  stage: Stage
+  note: string
+  expected_at: string | null
+  created_at: string
+}
+
+export interface ProductRequest {
+  id: string
+  user_id: string
+  title: string
+  note: string
+  link: string
+  image_url: string | null
+  pool_id: string | null
+  created_at: string
+}
+
 export interface Pool {
   id: string
   organizer_id: string
@@ -116,6 +140,10 @@ export interface Pool {
   unit_bulk_price: number | null
   moq_units: number | null
   price_per_participant: number | null
+  options?: Option[] | null
+  /** Only filled in for the organizer and staff. */
+  costs?: Costs | null
+  request_id?: string | null
   // service fields
   provider_name: string | null
   normal_price: number | null
@@ -143,6 +171,7 @@ export interface PoolContribution {
   /** Paystack's charge, also on top. Not returned by refunds. */
   processing_fee_ghs?: number
   units: number
+  picks?: Pick[] | null
   status: ContributionStatus
   paystack_reference: string | null
   fulfillment_status: 'pending' | 'ready_pickup' | 'out_for_delivery' | 'delivered' | null

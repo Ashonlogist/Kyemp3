@@ -39,6 +39,7 @@ export default function AccountMenu() {
     { to: '/messages', label: 'Messages' },
     { to: '/groups', label: 'Groups' },
     { to: '/pools/new', label: 'Start a pool' },
+    { to: '/requests', label: 'Requests' },
     { to: '/markets/new', label: 'Open a market' },
     ...(isStaff ? [{ to: '/staff', label: 'Hand over orders' }] : []),
     ...(profile.role === 'admin' ? [{ to: '/admin', label: 'Admin' }] : []),

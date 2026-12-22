@@ -4,7 +4,10 @@ import { format } from 'date-fns'
 import { toast } from 'sonner'
 import { db } from '@/lib/db'
 import { flagDispute, poolStatusAction } from '@/lib/api'
-import type { Pool, PoolContribution, Profile } from '@/types'
+import type { Pool, PoolContribution, PoolTrackingStep, Profile } from '@/types'
+import { picksText } from '../../shared/options'
+import { CostLines } from '@/components/PriceCalculator'
+import { TrackingForm, TrackingSteps } from '@/components/PoolTracking'
 import { useAuth } from '@/contexts/AuthContext'
 import { FEE_PERCENT, PAYSTACK_PERCENT, closesLabel, firstName, ghs, isJoinable, poolFill, poolPrice, usualPrice, paidFor, withPoolStats } from '@/lib/pools'
 import { Bar, Icon, Money, Photo, RoundButton, RoundLink, Steps } from '@/components/kit'
@@ -39,9 +42,12 @@ export default function PoolDetailPage() {
   const navigate = useNavigate()
   const { profile } = useAuth()
   const userId = profile?.id
+  const isAdmin = profile?.role === 'admin'
   const [pool, setPool] = useState<Pool | null>(null)
   const [mine, setMine] = useState<PoolContribution | null>(null)
   const [members, setMembers] = useState<Pick<Profile, 'id' | 'display_name' | 'avatar_url'>[]>([])
+  const [tracking, setTracking] = useState<PoolTrackingStep[]>([])
+  const [toOrder, setToOrder] = useState<{ label: string; units: number }[]>([])
   // Assume there's money in it until the server says otherwise.
   const [hasMoney, setHasMoney] = useState(true)
   const [showChat, setShowChat] = useState(false)
@@ -61,19 +67,23 @@ export default function PoolDetailPage() {
     if (error) { toast.error("Couldn't load the latest on this pool", { id: 'pool-refresh' }); return }
     if (!data) { navigate('/pools'); return }
 
-    const [[withStats], { data: people }, { data: funded }, own] = await Promise.all([
+    const [[withStats], { data: people }, { data: funded }, own, { data: steps }, picks] = await Promise.all([
       withPoolStats([data as unknown as Pool]),
       db.rpc('kyemp3_pool_members', { p_pool: id }),
       db.rpc('kyemp3_pool_has_money', { p_pool: id }),
       userId
         ? db.from('pool_contributions').select('*').eq('pool_id', id).eq('user_id', userId).eq('status', 'confirmed').order('created_at', { ascending: false }).limit(1)
         : null,
+      db.from('pool_tracking').select('*').eq('pool_id', id),
+      data.options && userId && (data.organizer_id === userId || isAdmin) ? db.rpc('kyemp3_pool_picks', { p_pool: id }) : null,
     ])
+    setTracking((steps ?? []) as PoolTrackingStep[])
+    setToOrder((picks?.data ?? []) as typeof toOrder)
     setPool(withStats)
     setMembers((people ?? []) as typeof members)
     setHasMoney(funded !== false)
     if (!own?.error) setMine((own?.data?.[0] ?? null) as PoolContribution | null)
-  }, [id, navigate, userId])
+  }, [id, navigate, userId, isAdmin])
 
   useEffect(() => {
     void fetchPool()
@@ -96,7 +106,6 @@ export default function PoolDetailPage() {
   const organizer = pool.organizer
   const name = firstName(organizer?.display_name)
   const isOrganizer = profile?.id === pool.organizer_id
-  const isAdmin = profile?.role === 'admin'
   const canManage = isOrganizer || isAdmin
   const canDelete = isAdmin || (isOrganizer && !hasMoney)
   const joinable = isJoinable(pool)
@@ -140,6 +149,7 @@ export default function PoolDetailPage() {
 
   const next = pool.pool_type === 'product' ? [
     { title: 'The pool fills', body: `${name} places the order, and only then is the money released.` },
+    { title: 'It travels', body: 'Follow it on this page, from the supplier until it’s ready for you.' },
     { title: 'You collect', body: 'Show your pickup code, or ask the organizer about delivery.' },
     { title: "If it doesn't fill", body: `Your money goes back to your MoMo or card, minus Paystack's ${PAYSTACK_PERCENT}% charge.` },
   ] : pool.pool_type === 'service' ? [
@@ -155,6 +165,7 @@ export default function PoolDetailPage() {
   const facts: [string, ReactNode][] = pool.pool_type === 'product' ? [
     ['Bulk price per unit', ghs(pool.unit_bulk_price)],
     ['Minimum order', `${n(pool.moq_units ?? 0)} units`],
+    ...(pool.options ?? []).map(o => [o.name, o.values.join(', ')] as [string, ReactNode]),
     ...(pool.supplier_link ? [['Supplier', <a key="s" href={pool.supplier_link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Open their page</a>] as [string, ReactNode]] : []),
   ] : pool.pool_type === 'service' ? [
     ['Provider', pool.provider_name],
@@ -219,8 +230,9 @@ export default function PoolDetailPage() {
             </div>
           </div>
 
-          {STATUS_NOTE[pool.status] && <p className="text-[17px]">{STATUS_NOTE[pool.status]}</p>}
+          {STATUS_NOTE[pool.status] && !(tracking.length && pool.status === 'purchased') && <p className="text-[17px]">{STATUS_NOTE[pool.status]}</p>}
           {mine && <MyOrder order={mine} pool={pool} />}
+          {tracking.length > 0 && <TrackingSteps steps={tracking} />}
 
           <div className="flex items-center gap-3.5">
             <Link to={`/profile/${pool.organizer_id}`} className="flex min-w-0 flex-1 items-center gap-3.5">
@@ -273,6 +285,20 @@ export default function PoolDetailPage() {
                 )}
                 {canDelete && <Button variant="secondary" className="bg-background text-brand-text" onClick={() => setConfirming('delete')}>Delete</Button>}
               </div>
+              {toOrder.length > 0 && (
+                <div className="mt-5 border-t pt-5">
+                  <h3 className="mb-1.5 text-[17px] font-medium">What to order</h3>
+                  <dl>{toOrder.map(p => <div key={p.label} className="flex justify-between gap-4 py-1"><dt>{p.label}</dt><dd className="tabular-nums">{n(p.units)}</dd></div>)}</dl>
+                </div>
+              )}
+              {pool.costs && (
+                <details className="mt-5 border-t pt-4">
+                  <summary className="min-h-8 cursor-pointer text-[17px] font-medium">How the price was worked out</summary>
+                  <p className="mt-1 mb-2 text-[15px] text-muted-foreground">Per unit, for {n(pool.costs.units)} units at {pool.costs.unit_price} {pool.costs.currency}{pool.costs.currency !== 'GHS' && ` and ${ghs(pool.costs.rate)} to 1 ${pool.costs.currency}`}. Only you and Kyempɛ staff see this.</p>
+                  <CostLines costs={pool.costs} />
+                </details>
+              )}
+              {pool.status === 'purchased' && pool.pool_type === 'product' && <TrackingForm poolId={pool.id} steps={tracking} onSaved={fetchPool} />}
             </div>
           )}
 
@@ -380,7 +406,7 @@ function MyOrder({ order, pool }: { order: PoolContribution; pool: Pool }) {
   const courier = [order.delivery_partner, order.delivery_tracking_ref].filter(Boolean).join(', ')
   const [title, body] = status === 'out_for_delivery' ? ['On its way to you', courier]
     : status === 'delivered' ? ['Delivered', 'Report any damage within 48 hours, with photos.']
-    : ["You're in", `${order.units} ${order.units === 1 ? 'unit' : 'units'}, ${ghs(paidFor(order))} paid`]
+    : ["You're in", `${picksText(order.picks) || `${order.units} ${order.units === 1 ? 'unit' : 'units'}`}, ${ghs(paidFor(order))} paid`]
   return (
     <div className="rounded-[30px] bg-primary p-5 text-primary-foreground">
       <div className="text-xl font-medium">{title}</div>

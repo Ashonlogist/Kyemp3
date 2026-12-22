@@ -82,6 +82,81 @@ test('sign-in codes: work once, die after five wrong tries, and never for admins
   assert.ok((await admin.q({ table: 'sign_in_codes' })).error)
 })
 
+/** A browser with its own cookies that can make the trip to Google and back. */
+function browser() {
+  const jar = new Map()
+  const me = {
+    jar,
+    async go(path, body) {
+      const res = await s.send(path, { redirect: 'manual', method: body ? 'POST' : 'GET', headers: { cookie: [...jar].map(c => c.join('=')).join('; '), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
+      for (const c of res.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); v ? jar.set(k, v) : jar.delete(k) }
+      return res
+    },
+    async trip(who, change = q => q) {
+      const out = new URL((await me.go('/api/auth/google')).headers.get('location'))
+      me.out = out
+      s.bank.google = who
+      const q = change({ code: 'one-time', state: out.searchParams.get('state') })
+      return (await me.go('/api/auth/google/callback?' + new URLSearchParams(q))).headers.get('location')
+    },
+    who: async () => (await (await me.go('/api/auth/session')).json()).user,
+  }
+  return me
+}
+
+test('Google: someone new gives a phone number, then signs straight in next time', async () => {
+  const b = browser()
+  const adwoa = { sub: 'g-1', email: 'Adwoa@example.com', name: 'Adwoa Ɔsɛe' }
+  assert.equal(await b.trip(adwoa), '/auth?google=finish')
+  assert.equal(b.out.host, 'accounts.google.com')
+  assert.equal(b.out.searchParams.get('redirect_uri'), 'https://kyemp3.test/api/auth/google/callback')
+  const swap = s.calls.findLast(c => c.host === 'oauth2.googleapis.com').body
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', Buffer.from(swap.code_verifier))).toString('base64url')
+  assert.equal(b.out.searchParams.get('code_challenge'), hash)
+  assert.equal(await b.who(), null)
+  assert.deepEqual((await (await b.go('/api/auth/google/pending')).json()).pending, { email: 'adwoa@example.com', name: 'Adwoa Ɔsɛe' })
+  assert.match((await (await b.go('/api/auth/google/finish', { display_name: 'Adwoa', phone: '12' })).json()).error, /phone/)
+  assert.equal((await (await b.go('/api/auth/google/finish', { display_name: 'Adwoa', phone: '0277777771' })).json()).user.email, 'adwoa@example.com')
+  assert.match((await (await b.go('/api/auth/google/finish', { display_name: 'Again', phone: '0277777772' })).json()).error, /too long/)
+  assert.match((await (await b.go('/api/auth/email', { email: 'z@example.com', password: 'x' })).json()).error, /no password yet/)
+  // Google's ID decides, even if the email there has changed since.
+  const later = browser()
+  assert.equal(await later.trip({ ...adwoa, email: 'married@example.com' }), '/')
+  assert.equal((await later.who()).email, 'adwoa@example.com')
+  assert.match((await guest.post('auth/signin', { login: 'adwoa@example.com', password: '' })).error, /Wrong/)
+})
+
+test('Google: an account that has the email already is only connected after its password', async () => {
+  const yaa = await s.join('Yaa')
+  const google = { sub: 'g-2', email: yaa.email, name: 'Yaa' }
+  const b = browser()
+  assert.equal(await b.trip(google), '/auth?google=connect')
+  assert.equal(await b.who(), null)
+  assert.match((await (await b.go('/api/auth/google/finish', { display_name: 'Yaa', phone: '0277777773' })).json()).error, /already in use/)
+  // Signing in to some other account doesn't connect it.
+  await b.go('/api/auth/signin', { login: organizer.email, password: 'correct horse' })
+  assert.equal((await s.one('SELECT google_id g FROM users WHERE id = ?', organizer.id)).g, null)
+  const c = browser()
+  await c.trip(google)
+  await c.go('/api/auth/signin', { login: yaa.email, password: 'wrong' })
+  assert.equal(await browser().trip(google), '/auth?google=connect')
+  await c.go('/api/auth/signin', { login: yaa.email, password: 'correct horse' })
+  const d = browser()
+  assert.equal(await d.trip(google), '/')
+  assert.equal((await d.who()).id, yaa.id)
+})
+
+test('Google: forged, borrowed and unverified returns get nowhere', async () => {
+  const ok = { sub: 'g-3', email: 'new3@example.com', name: 'N' }
+  assert.equal(await browser().trip(ok, q => ({ ...q, state: 'a'.repeat(64) })), '/auth?google=failed')
+  const other = browser(); await other.trip(ok)
+  assert.equal(await browser().trip(ok, q => ({ ...q, state: other.out.searchParams.get('state') })), '/auth?google=failed')
+  for (const wrong of [{ email_verified: false }, { aud: 'someone-else' }, { iss: 'https://evil.test' }, { exp: 1 }]) assert.equal(await browser().trip({ ...ok, ...wrong }), '/auth?google=failed', JSON.stringify(wrong))
+  assert.equal(await browser().trip(null), '/auth?google=failed')
+  assert.equal(await browser().trip(ok, () => ({ error: 'access_denied' })), '/auth')
+  assert.ok((await admin.q({ table: 'google_pending' })).error)
+})
+
 test('changing email needs the password', async () => {
   assert.match((await kofi.post('auth/email', { email: 'new@example.com', password: 'wrong one' })).error, /password/)
   assert.ok((await kofi.post('auth/email', { email: 'kofi2@example.com', password: 'correct horse' })).ok)

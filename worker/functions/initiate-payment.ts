@@ -10,10 +10,10 @@ export default async function handler(req: Request, env: Env): Promise<Response>
   const secret = paystackKey(env);
   const db = new Db(env);
   const user = await requireUser(req, env);
-  const { pool_id, units = 1, channel, phone, save_card = false } = await req.json<Record<string, any>>();
+  const { pool_id, units = 1, picks, channel, phone, save_card = false } = await req.json<Record<string, any>>();
   const momo = channel === "mobile_money" ? momoFor(String(phone ?? "")) : null;
 
-  const order = await openPoolOrder(db, user, pool_id, units, { save_card: !momo && !!save_card });
+  const order = await openPoolOrder(db, user, pool_id, units, picks, { save_card: !momo && !!save_card });
   const reply = momo
     ? await paystack(secret, "/charge", { ...order.charge, mobile_money: momo })
     : await paystack(secret, "/transaction/initialize", { ...order.charge, callback_url: `${env.SITE_URL}/pools/${pool_id}` });

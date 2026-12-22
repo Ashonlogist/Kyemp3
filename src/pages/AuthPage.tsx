@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Mail, ArrowRight, Eye, EyeOff, User, Phone, Check } from 'lucide-react'
 import { auth, db } from '@/lib/db'
 import { Wordmark } from '@/components/Logo'
@@ -16,6 +16,23 @@ import { toast } from 'sonner'
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
 
+function GoogleButton() {
+  return (
+    <div className="space-y-5">
+      <a href="/api/auth/google" className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-[#747775] bg-white text-[15px] font-medium text-[#1F1F1F] transition-[background-color,scale] duration-200 hover:bg-[#F6F6F6] active:scale-[.97]">
+        <svg aria-hidden="true" viewBox="0 0 48 48" className="size-5">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+        </svg>
+        Continue with Google
+      </a>
+      <div className="flex items-center gap-3 text-sm text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
+    </div>
+  )
+}
+
 export default function AuthPage() {
   const navigate = useNavigate()
   const { refreshProfile } = useAuth()
@@ -30,11 +47,28 @@ export default function AuthPage() {
   const [agreeToTerms, setAgreeToTerms] = useState(false)
   const [resetSent, setResetSent] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
-  const [canText, setCanText] = useState(false)
+  const [options, setOptions] = useState({ codes: false, google: false })
+  const [params, setParams] = useSearchParams()
+  // Back from Google: `finish` is someone new, `connect` already has an account.
+  const [google, setGoogle] = useState<{ step: 'finish' | 'connect'; email: string } | null>(null)
   const [codeSent, setCodeSent] = useState(false)
   const [code, setCode] = useState('')
 
-  useEffect(() => { void auth.canTextCodes().then(setCanText) }, [])
+  useEffect(() => { void auth.options().then(setOptions) }, [])
+
+  const cameBack = params.get('google')
+  useEffect(() => {
+    if (!cameBack) return
+    void (async () => {
+      const who = cameBack === 'failed' ? null : await auth.googlePending()
+      if (!who) toast.error("Google sign-in didn't work. Please try again.")
+      else if (cameBack === 'connect') { setMode('signin'); setLogin(who.email); setGoogle({ step: 'connect', email: who.email }) }
+      else { setMode('signup'); setDisplayName(who.name); setGoogle({ step: 'finish', email: who.email }) }
+      setParams({}, { replace: true })
+    })()
+  }, [cameBack, setParams])
+
+  const finishing = mode === 'signup' && google?.step === 'finish'
 
   async function handleSendCode(e?: React.FormEvent) {
     e?.preventDefault()
@@ -54,12 +88,13 @@ export default function AuthPage() {
     e.preventDefault()
     if (!displayName.trim()) { toast.error('Please enter your name'); return }
     if (!phone.trim()) { toast.error('Please enter your phone number'); return }
-    if (!email.trim()) { toast.error('Please enter your email'); return }
-    if (password.length < 8) { toast.error('Password must be at least 8 characters'); return }
+    if (!finishing && !email.trim()) { toast.error('Please enter your email'); return }
+    if (!finishing && password.length < 8) { toast.error('Password must be at least 8 characters'); return }
     if (!agreeToTerms) { toast.error('Please read and accept the Terms & Conditions'); return }
     setLoading(true)
     try {
-      await auth.signUp({ email, password, display_name: displayName, phone })
+      if (finishing) await auth.finishGoogle({ display_name: displayName, phone })
+      else await auth.signUp({ email, password, display_name: displayName, phone })
       await refreshProfile()
       toast.success('Welcome to Kyempɛ!')
       navigate('/')
@@ -144,7 +179,7 @@ export default function AuthPage() {
 
           {/* Mobile logo */}
           <Link to="/" className="inline-block rounded-sm lg:hidden"><Wordmark className="h-[25px]" /></Link>
-          <h1 key={`${mode}${codeSent}`} className="animate-slide-up text-[46px] leading-none font-medium tracking-[-0.023em]">{{ signup: 'Join Kyempɛ', signin: 'Welcome back', forgot: 'Reset your password', code: codeSent ? 'Enter your code' : 'Sign in with a code' }[mode]}</h1>
+          <h1 key={`${mode}${codeSent}${finishing}`} className="animate-slide-up text-[46px] leading-none font-medium tracking-[-0.023em]">{{ signup: finishing ? 'Almost there' : 'Join Kyempɛ', signin: 'Welcome back', forgot: 'Reset your password', code: codeSent ? 'Enter your code' : 'Sign in with a code' }[mode]}</h1>
 
           {/* Mode indicator */}
           <div className="relative bg-muted rounded-full p-1 flex">
@@ -169,6 +204,17 @@ export default function AuthPage() {
               )
             })}
           </div>
+
+          {options.google && !google && (mode === 'signup' || mode === 'signin') && <GoogleButton />}
+          {finishing && (
+            <p className="leading-relaxed">
+              You're joining as <strong className="font-semibold">{google.email}</strong>. We need your phone number for orders and MoMo.{' '}
+              <button type="button" onClick={() => setGoogle(null)} className="font-medium underline underline-offset-4">Use a different email</button>
+            </p>
+          )}
+          {mode === 'signin' && google?.step === 'connect' && (
+            <p role="status" className="leading-relaxed">You already have an account with {google.email}. Enter its password once to connect Google. If you've forgotten it, reset it below.</p>
+          )}
 
           {/* ── Sign Up ── */}
           {mode === 'signup' && (
@@ -207,6 +253,7 @@ export default function AuthPage() {
                 </div>
               </div>
 
+              {!finishing && <>
               <div className="space-y-1.5 animate-slide-up stagger-2">
                 <Label htmlFor="signup-email" className="text-[15px]">Email</Label>
                 <div className="relative">
@@ -246,6 +293,8 @@ export default function AuthPage() {
                   </button>
                 </div>
               </div>
+
+              </>}
 
               <div className="animate-slide-up stagger-4">
                 <div className="flex items-start gap-3 rounded-lg border border-muted-foreground/20 bg-muted/40 p-3 transition-colors hover:border-primary/40 hover:bg-muted/70">
@@ -352,7 +401,7 @@ export default function AuthPage() {
                 <button type="button" onClick={() => { setResetSent(false); setMode('forgot') }} className="min-h-11 text-[15px] font-medium underline underline-offset-4">
                   Forgot your password?
                 </button>
-                {canText && (
+                {options.codes && (
                   <button type="button" onClick={() => { setCodeSent(false); if (login.includes('@')) setLogin(''); setMode('code') }} className="min-h-11 text-[15px] font-medium underline underline-offset-4">
                     Text me a code instead
                   </button>

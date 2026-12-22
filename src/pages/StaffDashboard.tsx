@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
+import { picksText, type Pick } from '../../shared/options'
 import { db } from '@/lib/db'
 import { fulfillmentAction } from '@/lib/api'
 import type { Pool } from '@/types'
@@ -19,6 +20,7 @@ interface Order {
   id: string
   pool_id: string
   amount: number
+  picks?: Pick[] | null
   fee_ghs?: number
   processing_fee_ghs?: number
   units: number
@@ -190,7 +192,7 @@ function OrderRow({ order: o, busy, run, openForm }: {
       <UserAvatar display_name={o.user?.display_name} avatar_url={o.user?.avatar_url} className="size-[46px]" />
       <div className="min-w-32 flex-1">
         <div className="truncate text-[17px] font-medium tracking-[-0.004em]">{nameOf(o)}</div>
-        <div className="text-[15px] text-muted-foreground">{how}, {unitsOf(o)}</div>
+        <div className="text-[15px] text-muted-foreground">{how}, {o.picks?.length ? picksText(o.picks) : unitsOf(o)}</div>
         {o.user?.phone && <a href={`tel:${o.user.phone}`} className="text-[15px] text-muted-foreground underline underline-offset-2">{o.user.phone}</a>}
       </div>
       <div className="flex items-center gap-1.5 text-[15px] text-muted-foreground">

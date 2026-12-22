@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { picksText } from '../../shared/options'
 import { Wallet, Loader2, Clock, CheckCircle2, XCircle, ShieldCheck, ArrowRight, PackageCheck, Layers } from 'lucide-react'
 import { db } from '@/lib/db'
 import { paidFor, refundFor } from '@/lib/pools'
@@ -143,7 +144,7 @@ export default function MyPoolsPage() {
           <div className="font-semibold text-sm truncate">{pool?.title ?? 'Unknown pool'}</div>
           <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap mt-0.5">
             <span className="capitalize">{statusLabel(pool?.status ?? '')}</span>
-            {c.units > 1 && <span>· {c.units} units</span>}
+            {c.picks?.length ? <span>· {picksText(c.picks)}</span> : c.units > 1 && <span>· {c.units} units</span>}
             {pool?.deadline && <span>· {format(new Date(pool.deadline), 'MMM d')}</span>}
           </div>
           {c.fulfillment_status && c.fulfillment_status !== 'pending' && (

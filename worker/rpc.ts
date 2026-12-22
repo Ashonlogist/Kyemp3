@@ -1,3 +1,4 @@
+import { pickLabel, type Pick } from '../shared/options.ts'
 import { DbError } from '../shared/query.ts'
 import { Db } from './db.ts'
 import type { Env } from './env.ts'
@@ -22,6 +23,16 @@ export async function rpc(name: string, args: Args, me: Viewer | null, env: Env)
     }
     case 'kyemp3_pool_has_money':
       return !!await db.sql("SELECT 1 FROM pool_contributions WHERE pool_id = ? AND status IN ('pending', 'confirmed') LIMIT 1", String(args.p_pool)).first()
+
+    // What the organizer has to order, without saying who wants which.
+    case 'kyemp3_pool_picks': {
+      const { data: pool } = await db.from('pools').select('organizer_id').eq('id', String(args.p_pool)).maybeSingle()
+      if (!me || !pool || (pool.organizer_id !== me.id && me.role === 'member')) throw new DbError("You don't have permission to do that", 'denied', 403)
+      const { data } = await db.from('pool_contributions').select('picks').eq('pool_id', String(args.p_pool)).eq('status', 'confirmed')
+      const units = new Map<string, number>()
+      for (const row of data ?? []) for (const p of (row.picks ?? []) as Pick[]) units.set(pickLabel(p), (units.get(pickLabel(p)) ?? 0) + p.units)
+      return [...units].map(([label, n]) => ({ label, units: n })).sort((a, b) => a.label.localeCompare(b.label))
+    }
 
     case 'kyemp3_set_user_role': {
       adminOnly()
