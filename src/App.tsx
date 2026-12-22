@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import AuthPage from '@/pages/AuthPage'
 import ResetPasswordPage from '@/pages/ResetPasswordPage'
 import RequestsPage from '@/pages/RequestsPage'
+import ConfirmPage from '@/pages/ConfirmPage'
 import WelcomePage from '@/pages/WelcomePage'
 import TermsPage from '@/pages/TermsPage'
 import PoolsPage from '@/pages/PoolsPage'
@@ -73,6 +74,7 @@ export default function App() {
           <Routes>
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/confirm" element={<ConfirmPage />} />
             <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/verify" element={<VerificationPage />} />

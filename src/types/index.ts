@@ -37,6 +37,7 @@ export interface Profile {
   followers_count: number
   following_count: number
   phone_verified: boolean
+  email_verified: boolean
   otp_secret: string | null
 }
 

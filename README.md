@@ -43,8 +43,8 @@ Then merge to `main`, which deploys. When a change adds a migration, run
 | Secret | Needed for |
 | --- | --- |
 | `PAYSTACK_SECRET_KEY` | All payments, refunds and payouts |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Emails, including password resets |
-| `HUBTEL_CLIENT_ID`, `HUBTEL_CLIENT_SECRET` | Text messages and sign-in codes (optional; the site hides codes without them) |
+| `RESEND_KEY`, `EMAIL_FROM` | Emails, including password resets and confirming email addresses |
+| `HUBTEL_CLIENT_ID`, `HUBTEL_CLIENT_SECRET` | Text messages, sign-in codes and confirming phone numbers (optional; the site hides codes without them) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Continue with Google" (optional; hidden without them) |
 | `SUPPORT_FORWARD_TO` | Who gets support emails, with commas between. Each must be confirmed in Cloudflare Email Routing |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Browser notifications (optional) |

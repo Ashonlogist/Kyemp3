@@ -6,6 +6,7 @@ import { uploadToStorage, listSavedCards, removeCard, payoutAccountAction } from
 import { loadPreferences, setPreference, hasPushSubscription, enablePush, disablePush, isPushSupported, DEFAULT_PREFS, CATEGORY_LABELS, CHANNEL_LABELS, type NotificationPref } from '@/lib/push'
 import type { PoolContribution, Profile, VerificationLevel, SavedPaymentMethod, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
+import { useUnconfirmed } from '@/hooks/useUnconfirmed'
 import { useTheme } from '@/contexts/ThemeContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -47,6 +48,7 @@ export default function ProfilePage() {
   const [editingBio, setEditingBio] = useState(false)
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
+  const waiting = useUnconfirmed(profile)
   const [emailPassword, setEmailPassword] = useState('')
   const [phone, setPhone] = useState('')
   const [socialHandle, setSocialHandle] = useState('')
@@ -449,13 +451,13 @@ export default function ProfilePage() {
                       <Input id="pf-email-password" type="password" autoComplete="current-password" value={emailPassword} onChange={e => setEmailPassword(e.target.value)} className="mt-1" />
                     </div>
                   )}
-                  <p className="text-[11px] text-muted-foreground mt-1">You'll need to confirm a new email before it takes effect.</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">A new email needs confirming again.</p>
                 </div>
                 <div>
                   <Label htmlFor="pf-phone">Phone number</Label>
                   <Input id="pf-phone" placeholder="+233..." value={phone} onChange={e => setPhone(e.target.value)} className="mt-1" />
                   {profile.phone_verified && (
-                    <p className="text-[11px] text-muted-foreground mt-1">Changing your phone will unmark it as verified.</p>
+                    <p className="text-[11px] text-muted-foreground mt-1">A new number needs confirming again.</p>
                   )}
                 </div>
                 <div>
@@ -484,6 +486,15 @@ export default function ProfilePage() {
                 ) : (
                   <p className="text-sm text-muted-foreground italic">No bio yet.</p>
                 )}
+                <dl className="space-y-1 text-[15px]">
+                  {([['phone', 'Phone', profile.phone, profile.phone_verified], ['email', 'Email', profile.email, profile.email_verified]] as const).map(([kind, label, value, done]) => value && (
+                    <div key={kind} className="flex min-h-11 items-center justify-between gap-3">
+                      <div className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="truncate">{value}</dd></div>
+                      {done ? <span className="flex shrink-0 items-center gap-1 text-success"><ShieldCheck aria-hidden="true" className="size-4" />Confirmed</span>
+                        : waiting?.includes(kind) && <Button asChild size="sm" variant="outline"><Link to="/confirm" state={{ next: '/profile' }}>Confirm<span className="sr-only"> your {kind}</span></Link></Button>}
+                    </div>
+                  ))}
+                </dl>
                 <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground">
                   {profile.location && <span>{profile.location}</span>}
                   {profile.website && (

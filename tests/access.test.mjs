@@ -280,6 +280,7 @@ test('photos: public ones open, identity documents only for owner and admin', as
   assert.equal((await ama.raw(id.url)).status, 200); assert.equal((await admin.raw(id.url)).status, 200)
   for (const who of [kofi, staff, guest]) assert.equal((await who.raw(id.url)).status, 404)
   assert.equal((await guest.raw(id.url.replace('/kyc/', '/public/..%2Fkyc%2F'))).status, 404)
+  await s.run('UPDATE profiles SET phone_verified = 1, email_verified = 1 WHERE id IN (?, ?)', ama.id, kofi.id)
   assert.ok((await ama.add('verification_requests', { id_document_url: 'https://evil.test/x', selfie_url: id.url })).error)
   assert.ok((await kofi.add('verification_requests', { id_document_url: id.url, selfie_url: id.url })).error)
   assert.equal((await ama.add('verification_requests', { id_document_url: id.url, selfie_url: id.url })).status, 'pending')

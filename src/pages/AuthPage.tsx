@@ -47,7 +47,7 @@ export default function AuthPage() {
   const [agreeToTerms, setAgreeToTerms] = useState(false)
   const [resetSent, setResetSent] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
-  const [options, setOptions] = useState({ codes: false, google: false })
+  const [options, setOptions] = useState({ codes: false, google: false, emails: false })
   const [params, setParams] = useSearchParams()
   // Back from Google: `finish` is someone new, `connect` already has an account.
   const [google, setGoogle] = useState<{ step: 'finish' | 'connect'; email: string } | null>(null)
@@ -96,7 +96,9 @@ export default function AuthPage() {
       if (finishing) await auth.finishGoogle({ display_name: displayName, phone })
       else await auth.signUp({ email, password, display_name: displayName, phone })
       await refreshProfile()
-      navigate('/welcome', { replace: true })
+      // Google has checked the email already.
+      if (options.codes || (options.emails && !finishing)) navigate('/confirm', { replace: true, state: { next: '/welcome' } })
+      else navigate('/welcome', { replace: true })
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Sign up failed')
     } finally {

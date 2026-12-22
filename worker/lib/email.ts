@@ -1,11 +1,11 @@
 // Shared email helper for the server (uses Resend).
-// No-ops silently if RESEND_API_KEY is not set, so functions still work
+// No-ops silently if RESEND_KEY is not set, so functions still work
 // without email until the user configures Resend + DNS.
 
 import type { Db } from "../db.ts";
 import type { Env } from "../env.ts";
 
-const EMAIL_FROM = "Kyemp3 <no-reply@ashonlogist.website>";
+const EMAIL_FROM = "Kyemp3 <no-reply@kyemp3.store>";
 
 export interface EmailMessage {
   type?: string;
@@ -60,14 +60,14 @@ function buildHtml(input: EmailMessage): string {
 
 /** Emails somebody by their account. Does nothing until email is set up. */
 export async function sendEmail(db: Db, input: EmailInput): Promise<void> {
-  if (!db.env.RESEND_API_KEY) return;
+  if (!db.env.RESEND_KEY) return;
   const { data: profile } = await db.from("profiles").select("email").eq("id", input.userId).maybeSingle();
   if (profile?.email) await sendEmailTo(db.env, profile.email, input);
 }
 
-/** Best effort: a failed email never stops what caused it. */
-export async function sendEmailTo(env: Env, to: string, input: EmailMessage): Promise<void> {
-  if (!env.RESEND_API_KEY) return;
+/** Best effort: a failed email never stops what caused it. True if Resend took it. */
+export async function sendEmailTo(env: Env, to: string, input: EmailMessage): Promise<boolean> {
+  if (!env.RESEND_KEY) return false;
   try {
     // Links only ever lead to our own site.
     const site = env.SITE_URL;
@@ -75,7 +75,7 @@ export async function sendEmailTo(env: Env, to: string, input: EmailMessage): Pr
     const action = input.action && site ? { label: input.action.label, url: new URL(path, site).href } : null;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${env.RESEND_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: env.EMAIL_FROM ?? EMAIL_FROM,
         to: [to],
@@ -85,7 +85,9 @@ export async function sendEmailTo(env: Env, to: string, input: EmailMessage): Pr
       }),
     });
     if (!res.ok) console.error("Resend error:", await res.text());
+    return res.ok;
   } catch (err) {
     console.error("Email send failed (non-fatal):", err);
+    return false;
   }
 }

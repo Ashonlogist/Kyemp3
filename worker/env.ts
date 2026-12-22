@@ -7,7 +7,7 @@ export interface Env {
   // Secrets, set with `npx wrangler secret put NAME`. Only Paystack is required:
   // email, SMS and push are skipped until theirs are there.
   PAYSTACK_SECRET_KEY?: string
-  RESEND_API_KEY?: string
+  RESEND_KEY?: string
   EMAIL_FROM?: string
   HUBTEL_CLIENT_ID?: string
   HUBTEL_CLIENT_SECRET?: string

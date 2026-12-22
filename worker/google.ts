@@ -102,5 +102,6 @@ export async function connect(db: Db, req: Request, userId: string): Promise<voi
   const who = await pendingOf(db, req)
   if (!who) return
   await db.sql('UPDATE OR IGNORE users SET google_id = ? WHERE id = ? AND email = ? AND google_id IS NULL', who.google_id, userId, who.email).run()
+  await db.sql('UPDATE profiles SET email_verified = 1 WHERE id = ? AND email = ?', userId, who.email).run()
   await forget(db, req)
 }

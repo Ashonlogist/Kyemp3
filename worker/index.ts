@@ -2,6 +2,7 @@
 
 import { DbError, type Query } from '../shared/query.ts'
 import { cleanUp, handleAuth, viewerOf } from './auth.ts'
+import { needConfirmed } from './confirm.ts'
 import { Db } from './db.ts'
 import type { Env } from './env.ts'
 import { handleFiles } from './files.ts'
@@ -87,6 +88,7 @@ async function api(req: Request, env: Env, ctx: ExecutionContext): Promise<Respo
       if (text.length > 100_000) throw new DbError('That is too much data at once', 'size', 413)
       const viewer = await viewerOf(req, env)
       const query = checked(JSON.parse(text))
+      if (viewer && query.table === 'verification_requests' && query.op === 'insert') await needConfirmed(new Db(env), env, viewer)
       const result = await new Db(env, viewer).run(query)
       if (query.table === 'dms' && query.op === 'insert') ctx.waitUntil(emailAboutDm(env, viewer!, query.values![0]))
       return json(result)

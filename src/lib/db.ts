@@ -40,12 +40,14 @@ export const auth = {
   /** `login` is a phone number or an email. */
   async signIn(login: string, password: string) { become((await api<Session>('auth/signin', { login, password })).user) },
   /** Which extra ways to sign in are switched on. */
-  options: () => api<{ codes: boolean; google: boolean }>('auth/options').catch(() => ({ codes: false, google: false })),
+  options: () => api<{ codes: boolean; google: boolean; emails: boolean }>('auth/options').catch(() => ({ codes: false, google: false, emails: false })),
   /** Someone back from Google who still has a step to do. */
   googlePending: () => api<{ pending: { email: string; name: string } | null }>('auth/google/pending').then(r => r.pending).catch(() => null),
   async finishGoogle(input: { display_name: string; phone: string }) { become((await api<Session>('auth/google/finish', input)).user) },
   sendCode: (phone: string) => api('auth/send-code', { phone }),
   async signInWithCode(phone: string, code: string) { become((await api<Session>('auth/code', { phone, code })).user) },
+  sendConfirmCode: (kind: 'phone' | 'email') => api('auth/confirm/send', { kind }),
+  confirm: (kind: 'phone' | 'email', code: string) => api('auth/confirm', { kind, code }),
   async signOut() { await api('auth/signout', {}); become(null) },
   changeEmail: (email: string, password: string) => api('auth/email', { email, password }),
   forgotPassword: (login: string) => api('auth/forgot', { login }),

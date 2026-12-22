@@ -3,6 +3,7 @@
 
 import { ghanaPhone } from '../shared/phone.ts'
 import { DbError } from '../shared/query.ts'
+import { canEmail, newCode, sendConfirmCode, useConfirmCode } from './confirm.ts'
 import { Db } from './db.ts'
 import type { Env } from './env.ts'
 import { canGoogle, connect, cookie, forget, goToGoogle, pendingOf, readCookie, redirect, remember, whoCameBack } from './google.ts'
@@ -73,6 +74,7 @@ export const cleanUp = (db: Db) => db.env.DB.batch([
   db.sql('DELETE FROM password_resets WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM google_pending WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM sign_in_codes WHERE expires_at < ?', new Date().toISOString()),
+  db.sql('DELETE FROM confirm_codes WHERE expires_at < ?', new Date().toISOString()),
 ])
 
 // ── Sessions ──
@@ -131,7 +133,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
     const viewer = await viewerOf(req, env)
     return json({ user: viewer ? await userInfo(db, viewer.id) : null })
   }
-  if (action === 'options') return json({ codes: canText(env), google: canGoogle(env) })
+  if (action === 'options') return json({ codes: canText(env), google: canGoogle(env), emails: canEmail(env) })
   if (action.startsWith('google') && !canGoogle(env)) return redirect('/auth')
   if (action === 'google' && req.method === 'GET') return goToGoogle(req, env)
   if (action === 'google/callback' && req.method === 'GET') return backFromGoogle(db, req, env)
@@ -180,7 +182,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       try {
         await env.DB.batch([
           db.sql('INSERT INTO users (id, email, password_hash, google_id) VALUES (?, ?, ?, ?)', id, who.email, NOBODY, who.google_id),
-          db.sql('INSERT INTO profiles (id, email, phone, display_name) VALUES (?, ?, ?, ?)', id, who.email, phone, name),
+          db.sql('INSERT INTO profiles (id, email, phone, display_name, email_verified) VALUES (?, ?, ?, ?, 1)', id, who.email, phone, name),
         ])
       } catch (err) {
         if (String(err).includes('UNIQUE')) throw bad('That email or phone number is already in use.', 409)
@@ -215,7 +217,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       await limit(db, `code:${phone}`, 3, 30)
       // Admins and staff handle money and orders, so a stolen SIM isn't enough.
       if (await db.sql("SELECT 1 FROM profiles WHERE phone = ? AND role = 'member'", phone).first()) {
-        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
+        const code = newCode()
         await db.sql(
           `INSERT INTO sign_in_codes (phone, code_hash, expires_at) VALUES (?, ?, ?)
            ON CONFLICT (phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, tries = 0`,
@@ -240,8 +242,17 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       const used = await db.sql('DELETE FROM sign_in_codes WHERE phone = ? AND code_hash = ? RETURNING phone', phone, given).first()
       const user = used && await db.sql("SELECT id FROM profiles WHERE phone = ? AND role = 'member'", phone).first<{ id: string }>()
       if (!user) throw wrong
+      await db.sql('UPDATE profiles SET phone_verified = 1 WHERE id = ? AND phone = ?', user.id, phone).run()
       return startSession(db, req, user.id)
     }
+
+    case 'confirm/send':
+      await sendConfirmCode(db, env, await requireUser(req, env), ip, body.kind)
+      return json({ ok: true })
+
+    case 'confirm':
+      await useConfirmCode(db, await requireUser(req, env), body.kind, body.code)
+      return json({ ok: true })
 
     case 'signout': {
       const token = readCookie(req, COOKIE)
@@ -261,6 +272,8 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       await env.DB.batch([
         db.sql('UPDATE users SET email = ? WHERE id = ?', email, me.id),
         db.sql('UPDATE profiles SET email = ? WHERE id = ?', email, me.id),
+        // Links already sent to the old address stop working.
+        db.sql('DELETE FROM password_resets WHERE user_id = ?', me.id),
       ])
       if (before!.email !== email) await sendEmailTo(env, before!.email, {
         subject: 'Your Kyemp3 email was changed',
@@ -276,7 +289,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       if (!phone && !login.includes('@')) throw bad('Enter your phone number or email')
       await limit(db, `forgot:${ip}`, 20, 60)
       await limit(db, `forgot:${phone ?? login.slice(0, 254)}`, 3, 60)
-      if (!env.RESEND_API_KEY) throw bad("Password reset emails aren't set up yet. Please contact support.", 503)
+      if (!env.RESEND_KEY) throw bad("Password reset emails aren't set up yet. Please contact support.", 503)
       const user = await db.sql(
         `SELECT u.id, u.email FROM users u JOIN profiles p ON p.id = u.id WHERE ${phone ? 'p.phone' : 'u.email'} = ?`, phone ?? login,
       ).first<{ id: string; email: string }>()
@@ -304,6 +317,8 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       if (!used || used.expires_at < new Date().toISOString()) throw bad('This link has expired. Ask for a new one.')
       await env.DB.batch([
         db.sql('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), used.user_id),
+        // They could only have the link by opening that email.
+        db.sql('UPDATE profiles SET email_verified = 1 WHERE id = ?', used.user_id),
         db.sql('DELETE FROM sessions WHERE user_id = ?', used.user_id),
         db.sql('DELETE FROM password_resets WHERE user_id = ?', used.user_id),
       ])

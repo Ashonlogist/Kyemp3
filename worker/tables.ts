@@ -16,7 +16,7 @@ export interface Viewer { id: string; role: 'member' | 'staff' | 'admin' }
 type Me = Viewer | null
 
 const COLUMNS = {
-  profiles: 'id phone display_name email role trust_score:num avatar_url created_at:time updated_at:time is_verified:bool kyc_status kyc_data:json bio location website social_handle followers_count:int following_count:int phone_verified:bool verification_level',
+  profiles: 'id phone display_name email role trust_score:num avatar_url created_at:time updated_at:time is_verified:bool kyc_status kyc_data:json bio location website social_handle followers_count:int following_count:int phone_verified:bool email_verified:bool verification_level',
   groups: 'id name description cover_image_url creator_id created_at:time',
   pools: 'id organizer_id pool_type title description image_url status deadline:time supplier_link unit_bulk_price:num moq_units:int price_per_participant:num provider_name normal_price:num discounted_price:num required_participants:int instrument_name price_per_unit:num min_units_required:int total_amount_needed:num created_at:time updated_at:time confirmed_at:time purchased_at:time fulfilled_at:time visibility group_id options:json costs:json request_id',
   chat_rooms: 'id pool_id created_at:time',

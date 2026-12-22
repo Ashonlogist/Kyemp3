@@ -7,6 +7,7 @@ import {
 import { uploadPrivate } from '@/lib/api'
 import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
+import { useUnconfirmed } from '@/hooks/useUnconfirmed'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -26,6 +27,7 @@ interface Upload {
 export default function VerificationPage() {
   const { profile, refreshProfile } = useAuth()
   const navigate = useNavigate()
+  const waiting = useUnconfirmed(profile)
   const [step, setStep] = useState<Step>('docs')
   const [submitting, setSubmitting] = useState(false)
   const [idUpload, setIdUpload] = useState<Upload | null>(null)
@@ -122,6 +124,18 @@ export default function VerificationPage() {
           We couldn't approve your documents. Please make sure your ID is clear, legible, and matches your profile, then try again.
         </p>
         <Button size="lg" onClick={() => setStep('docs')}>Re-submit</Button>
+      </div>
+    )
+  }
+
+  if (waiting?.length) {
+    const what = waiting.length > 1 ? 'phone number and email' : waiting[0] === 'phone' ? 'phone number' : 'email'
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4 animate-slide-up">
+        <ShieldCheck className="size-16 text-primary mx-auto" />
+        <h2 className="text-2xl font-extrabold">First, confirm your {what}</h2>
+        <p className="text-muted-foreground">We'll send you a code. Then you can add your ID.</p>
+        <Button asChild size="lg"><Link to="/confirm" state={{ next: '/verify' }}>Send my code</Link></Button>
       </div>
     )
   }

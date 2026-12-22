@@ -39,7 +39,7 @@ export async function vapidHeader(endpoint: string, publicKey: string, privateKe
   }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const part = (o: object) => b64(utf8(JSON.stringify(o)));
   const claim = `${part({ typ: "JWT", alg: "ES256" })}.${part({
-    aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:no-reply@ashonlogist.website",
+    aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:no-reply@kyemp3.store",
   })}`;
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(claim));
   return `vapid t=${claim}.${b64(signature)}, k=${publicKey}`;
