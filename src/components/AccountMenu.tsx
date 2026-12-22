@@ -41,6 +41,7 @@ export default function AccountMenu() {
     { to: '/pools/new', label: 'Start a pool' },
     { to: '/requests', label: 'Requests' },
     { to: '/markets/new', label: 'Open a market' },
+    { to: '/welcome', label: 'How it works' },
     ...(isStaff ? [{ to: '/staff', label: 'Hand over orders' }] : []),
     ...(profile.role === 'admin' ? [{ to: '/admin', label: 'Admin' }] : []),
   ]

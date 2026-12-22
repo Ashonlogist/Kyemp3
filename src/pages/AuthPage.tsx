@@ -96,8 +96,7 @@ export default function AuthPage() {
       if (finishing) await auth.finishGoogle({ display_name: displayName, phone })
       else await auth.signUp({ email, password, display_name: displayName, phone })
       await refreshProfile()
-      toast.success('Welcome to Kyempɛ!')
-      navigate('/')
+      navigate('/welcome', { replace: true })
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Sign up failed')
     } finally {
