@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Pool, PoolType } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { VISIBLE_POOL_STATUSES, isJoinable, withPoolStats } from '@/lib/pools'
@@ -41,7 +41,7 @@ export default function PoolsPage() {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data, error } = await supabase.from('pools').select('*').in('status', VISIBLE_POOL_STATUSES)
+      const { data, error } = await db.from('pools').select('*').in('status', VISIBLE_POOL_STATUSES)
       if (error || !data) { if (!cancelled) setLoading(false); return }
       const next = await withPoolStats(data as Pool[])
       if (cancelled) return

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { marketCheckout, marketCheckPayment, type MarketCartItem } from '@/lib/api'
 import type { Market, MarketProduct } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -32,8 +32,8 @@ export default function MarketCheckoutPage() {
     void (async () => {
       const items = (location.state as { items?: MarketCartItem[] } | null)?.items ?? []
       const [mRes, pRes] = await Promise.all([
-        supabase.from('markets').select('*').eq('id', id).maybeSingle(),
-        supabase.from('market_products').select('*').eq('market_id', id),
+        db.from('markets').select('*').eq('id', id).maybeSingle(),
+        db.from('market_products').select('*').eq('market_id', id),
       ])
       if (cancelled) return
       const products = new Map(((pRes.data ?? []) as MarketProduct[]).map(p => [p.id, p]))

@@ -1,6 +1,4 @@
-import { supabase } from '@/lib/supabase'
-
-const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+import { api, db } from '@/lib/db'
 
 export interface NotificationPref {
   user_id: string
@@ -39,7 +37,7 @@ export function isPushSupported(): boolean {
 }
 
 export async function loadPreferences(userId: string): Promise<NotificationPref[]> {
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('notification_preferences')
     .select('*')
     .eq('user_id', userId)
@@ -48,7 +46,7 @@ export async function loadPreferences(userId: string): Promise<NotificationPref[
 }
 
 export async function setPreference(pref: NotificationPref): Promise<void> {
-  const { error } = await supabase
+  const { error } = await db
     .from('notification_preferences')
     .upsert(
       {
@@ -64,7 +62,7 @@ export async function setPreference(pref: NotificationPref): Promise<void> {
 }
 
 export async function hasPushSubscription(userId: string): Promise<boolean> {
-  const { data } = await supabase
+  const { data } = await db
     .from('push_subscriptions')
     .select('id')
     .eq('user_id', userId)
@@ -74,7 +72,8 @@ export async function hasPushSubscription(userId: string): Promise<boolean> {
 
 export async function enablePush(userId: string): Promise<void> {
   if (!isPushSupported()) throw new Error('Push notifications aren’t supported in this browser')
-  if (!VAPID_PUBLIC_KEY) throw new Error('Push isn’t configured yet — try again later')
+  const { key } = await api<{ key: string | null }>('push-key')
+  if (!key) throw new Error('Push isn’t configured yet — try again later')
 
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') throw new Error('Notification permission wasn’t granted')
@@ -82,11 +81,11 @@ export async function enablePush(userId: string): Promise<void> {
   const reg = await navigator.serviceWorker.register('/sw.js')
   const subscription = await reg.pushManager.subscribe({
     userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+    applicationServerKey: urlBase64ToUint8Array(key),
   })
 
   const json = subscription.toJSON()
-  const { error } = await supabase.from('push_subscriptions').upsert(
+  const { error } = await db.from('push_subscriptions').upsert(
     {
       user_id: userId,
       endpoint: subscription.endpoint,
@@ -104,7 +103,7 @@ export async function disablePush(userId: string): Promise<void> {
   const sub = await reg?.pushManager.getSubscription()
   if (sub) await sub.unsubscribe()
 
-  const { error } = await supabase.from('push_subscriptions').delete().eq('user_id', userId)
+  const { error } = await db.from('push_subscriptions').delete().eq('user_id', userId)
   if (error) throw error
 }
 

@@ -1,7 +1,7 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Mail, ArrowRight, Eye, EyeOff, User, Phone, Check } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { auth, db } from '@/lib/db'
 import { Wordmark } from '@/components/Logo'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -13,8 +13,7 @@ import { TermsContent } from '@/components/TermsContent'
 import { TERMS_META } from '@/content/terms'
 import { toast } from 'sonner'
 
-type AuthMode = 'signin' | 'signup'
-
+type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
 
 export default function AuthPage() {
   const navigate = useNavigate()
@@ -28,9 +27,27 @@ export default function AuthPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [agreeToTerms, setAgreeToTerms] = useState(false)
+  const [resetSent, setResetSent] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
+  const [canText, setCanText] = useState(false)
+  const [codeSent, setCodeSent] = useState(false)
+  const [code, setCode] = useState('')
 
-  const formattedPhone = '+233' + phone.replace(/\D/g, '').replace(/^0/, '')
+  useEffect(() => { void auth.canTextCodes().then(setCanText) }, [])
+
+  async function handleSendCode(e?: React.FormEvent) {
+    e?.preventDefault()
+    setLoading(true)
+    try {
+      await auth.sendCode(login)
+      setCode('')
+      setCodeSent(true)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Could not send the code')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   async function handleSignUp(e: React.FormEvent) {
     e.preventDefault()
@@ -41,75 +58,52 @@ export default function AuthPage() {
     if (!agreeToTerms) { toast.error('Please read and accept the Terms & Conditions'); return }
     setLoading(true)
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: {
-            display_name: displayName.trim(),
-            phone: formattedPhone,
-          },
-        },
-      })
-      if (error) throw error
-
-      if (!data.session) {
-        toast.info('Account created! Check your email to confirm, then sign in.')
-        return
-      }
-
-      if (data.user) {
-        await supabase.from('profiles').upsert({
-          id: data.user.id,
-          display_name: displayName.trim(),
-          email: email.trim(),
-          phone: formattedPhone,
-        })
-      }
-
+      await auth.signUp({ email, password, display_name: displayName, phone })
       await refreshProfile()
       toast.success('Welcome to Kyempɛ!')
       navigate('/')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Sign up failed'
-      toast.error(msg.includes('already registered') ? 'That email is already in use.' : msg)
+      toast.error(err instanceof Error ? err.message : 'Sign up failed')
     } finally {
       setLoading(false)
     }
   }
 
-  async function handleSignIn(e: React.FormEvent) {
+  async function handleForgot(e: React.FormEvent) {
     e.preventDefault()
-    if (!login.trim() || !password) { toast.error('Enter your phone number or email and password'); return }
     setLoading(true)
     try {
-      let email: string | null = null
+      await auth.forgotPassword(login)
+      setResetSent(true)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Could not send the link')
+    } finally {
+      setLoading(false)
+    }
+  }
 
-      if (login.includes('@')) {
-        email = login.trim()
-      } else {
-        const p = '+233' + login.replace(/\D/g, '').replace(/^0/, '')
-        try {
-          const res = await fetch(`${window.location.origin}/.netlify/functions/resolve-email?phone=${encodeURIComponent(p)}`)
-          if (res.ok) {
-            const data = await res.json()
-            email = data.email ?? null
-          }
-        } catch {
-          email = null
-        }
-        if (!email) { toast.error('No account found with that phone number.'); return }
-      }
+  function handleSignIn(e: React.FormEvent) {
+    e.preventDefault()
+    if (!login.trim() || !password) { toast.error('Enter your phone number or email and password'); return }
+    void enter(() => auth.signIn(login, password))
+  }
 
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error) throw error
+  function handleCode(e: React.FormEvent) {
+    e.preventDefault()
+    void enter(() => auth.signInWithCode(login, code))
+  }
+
+  async function enter(signIn: () => Promise<void>) {
+    setLoading(true)
+    try {
+      await signIn()
       await refreshProfile()
 
-      const { data: { session } } = await supabase.auth.getSession()
+      const session = await auth.getSession()
       const uid = session?.user?.id
       let role: string | null = null
       if (uid) {
-        const { data: prof } = await supabase
+        const { data: prof } = await db
           .from('profiles')
           .select('role')
           .eq('id', uid)
@@ -120,8 +114,7 @@ export default function AuthPage() {
       toast.success('Welcome back!')
       navigate(role === 'staff' ? '/staff' : role === 'admin' ? '/admin' : '/')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Sign in failed'
-      toast.error(msg.includes('Invalid login') ? 'Wrong phone number/email or password' : msg)
+      toast.error(err instanceof Error ? err.message : 'Sign in failed')
     } finally {
       setLoading(false)
     }
@@ -150,7 +143,7 @@ export default function AuthPage() {
 
           {/* Mobile logo */}
           <Link to="/" className="inline-block rounded-sm lg:hidden"><Wordmark className="h-[25px]" /></Link>
-          <h1 className="text-[46px] leading-none font-medium tracking-[-0.023em]">{mode === 'signup' ? 'Join Kyempɛ' : 'Welcome back'}</h1>
+          <h1 className="text-[46px] leading-none font-medium tracking-[-0.023em]">{{ signup: 'Join Kyempɛ', signin: 'Welcome back', forgot: 'Reset your password', code: codeSent ? 'Enter your code' : 'Sign in with a code' }[mode]}</h1>
 
           {/* Mode indicator */}
           <div className="bg-muted rounded-full p-1 flex">
@@ -352,6 +345,17 @@ export default function AuthPage() {
                 </div>
               </div>
 
+              <div className="flex flex-wrap gap-x-6">
+                <button type="button" onClick={() => { setResetSent(false); setMode('forgot') }} className="min-h-11 text-[15px] font-medium underline underline-offset-4">
+                  Forgot your password?
+                </button>
+                {canText && (
+                  <button type="button" onClick={() => { setCodeSent(false); if (login.includes('@')) setLogin(''); setMode('code') }} className="min-h-11 text-[15px] font-medium underline underline-offset-4">
+                    Text me a code instead
+                  </button>
+                )}
+              </div>
+
               <Button
                 type="submit"
                 size="lg"
@@ -373,6 +377,54 @@ export default function AuthPage() {
               </Button>
             </form>
           )}
+
+          {/* ── Sign in with a texted code ── */}
+          {mode === 'code' && (codeSent ? (
+            <form onSubmit={handleCode} className="space-y-4">
+              <p role="status" className="leading-relaxed">If {login} has an account, we've texted it a 6-digit code. It works for 10 minutes.</p>
+              <div className="space-y-1.5">
+                <Label htmlFor="code" className="text-[15px]">Code</Label>
+                <Input id="code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code"
+                  placeholder="000000" autoFocus className="h-11 bg-muted/50 border-muted-foreground/20 tabular-nums" required />
+              </div>
+              <Button type="submit" size="lg" className="w-full h-12 font-bold text-base" disabled={loading || code.length !== 6}>
+                {loading ? 'One moment…' : 'Sign in'}
+              </Button>
+              <div className="flex flex-wrap gap-x-6">
+                <button type="button" disabled={loading} onClick={() => void handleSendCode()} className="min-h-11 text-[15px] font-medium underline underline-offset-4">Send a new code</button>
+                <button type="button" onClick={() => setCodeSent(false)} className="min-h-11 text-[15px] font-medium underline underline-offset-4">Change number</button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSendCode} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="code-phone" className="text-[15px]">Phone number</Label>
+                <Input id="code-phone" type="tel" autoComplete="tel" value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000"
+                  className="h-11 bg-muted/50 border-muted-foreground/20" required />
+              </div>
+              <Button type="submit" size="lg" className="w-full h-12 font-bold text-base" disabled={loading}>
+                {loading ? 'Sending…' : 'Text me a code'}
+              </Button>
+            </form>
+          ))}
+
+          {/* ── Forgotten password ── */}
+          {mode === 'forgot' && (resetSent ? (
+            <p role="status" className="leading-relaxed">
+              If that account exists, we've emailed it a link to choose a new password. It works for the next hour.
+            </p>
+          ) : (
+            <form onSubmit={handleForgot} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="forgot-login" className="text-[15px]">Phone number or email</Label>
+                <Input id="forgot-login" value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000 or you@example.com"
+                  className="h-11 bg-muted/50 border-muted-foreground/20" required />
+              </div>
+              <Button type="submit" size="lg" className="w-full h-12 font-bold text-base" disabled={loading}>
+                {loading ? 'Sending…' : 'Email me a link'}
+              </Button>
+            </form>
+          ))}
 
           <p className="text-xs text-center text-muted-foreground">
             By continuing you agree to our{' '}

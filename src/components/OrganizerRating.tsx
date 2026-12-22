@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Star } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,7 +24,7 @@ export default function OrganizerRating({ organizerId, poolId, onSubmitted }: Pr
     if (!profile || rating === 0) return
     setSubmitting(true)
     try {
-      const { error } = await supabase.from('organizer_reviews').insert({
+      const { error } = await db.from('organizer_reviews').insert({
         organizer_id: organizerId,
         reviewer_id: profile.id,
         pool_id: poolId,
@@ -32,17 +32,6 @@ export default function OrganizerRating({ organizerId, poolId, onSubmitted }: Pr
         comment: comment.trim() || null,
       })
       if (error) throw error
-
-      // Recalculate organizer trust score (average of all ratings)
-      const { data: reviews } = await supabase
-        .from('organizer_reviews')
-        .select('rating')
-        .eq('organizer_id', organizerId)
-      if (reviews && reviews.length > 0) {
-        const avg = reviews.reduce((s, r) => s + r.rating, 0) / reviews.length
-        await supabase.from('profiles').update({ trust_score: parseFloat(avg.toFixed(1)) })
-          .eq('id', organizerId)
-      }
 
       toast.success('Review submitted. Thank you!')
       onSubmitted?.()

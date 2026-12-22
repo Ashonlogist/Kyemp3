@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft, Send, Users, Plus, LayoutGrid, Store, UserPlus, Trash2
 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
+import { addOnce, watchNew } from '@/lib/live'
 import type { Group, GroupMessage, GroupMember } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { sendGroupMessage, addGroupMember, removeGroupMember } from '@/lib/api'
@@ -40,8 +41,8 @@ export default function GroupDetailPage() {
   const load = useCallback(async () => {
     if (!id) return
     const [gRes, mRes] = await Promise.all([
-      supabase.from('groups').select('*').eq('id', id).maybeSingle(),
-      supabase.from('group_members').select('*, user:profiles!user_id(id, display_name, avatar_url, verification_level, is_verified)').eq('group_id', id),
+      db.from('groups').select('*').eq('id', id).maybeSingle(),
+      db.from('group_members').select('*, user:profiles!user_id(id, display_name, avatar_url, verification_level, is_verified)').eq('group_id', id),
     ])
     if (!gRes.data) { setNotFound(true); setLoading(false); return }
     setGroup(gRes.data as Group)
@@ -53,7 +54,7 @@ export default function GroupDetailPage() {
 
   const loadMessages = useCallback(async () => {
     if (!id) return
-    const { data } = await supabase
+    const { data } = await db
       .from('group_messages')
       .select('*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified), pool:pools(*), market:markets(*)')
       .eq('group_id', id)
@@ -66,24 +67,9 @@ export default function GroupDetailPage() {
 
   useEffect(() => {
     if (!id) return
-    const channel = supabase
-      .channel(`group-messages-${id}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'group_messages',
-        filter: `group_id=eq.${id}`,
-      }, async payload => {
-        const msg = payload.new as GroupMessage
-        const { data: full } = await supabase
-          .from('group_messages')
-          .select('*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified), pool:pools(*), market:markets(*)')
-          .eq('id', msg.id)
-          .maybeSingle()
-        if (full) setMessages(prev => [...prev, full as GroupMessage])
-      })
-      .subscribe()
-    return () => { supabase.removeChannel(channel) }
+    return watchNew<GroupMessage>(
+      { table: 'group_messages', column: 'group_id', value: id, select: '*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified), pool:pools(*), market:markets(*)' },
+      row => setMessages(prev => addOnce(prev, row)))
   }, [id])
 
   async function handleSend() {

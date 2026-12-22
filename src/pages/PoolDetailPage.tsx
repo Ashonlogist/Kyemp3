@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { flagDispute, poolStatusAction } from '@/lib/api'
 import type { Pool, PoolContribution, Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -52,7 +52,7 @@ export default function PoolDetailPage() {
 
   const fetchPool = useCallback(async () => {
     if (!id) return
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('pools')
       .select('*, organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url, created_at, is_verified, verification_level)')
       .eq('id', id)
@@ -63,10 +63,10 @@ export default function PoolDetailPage() {
 
     const [[withStats], { data: people }, { data: funded }, own] = await Promise.all([
       withPoolStats([data as unknown as Pool]),
-      supabase.rpc('kyemp3_pool_members', { p_pool: id }),
-      supabase.rpc('kyemp3_pool_has_money', { p_pool: id }),
+      db.rpc('kyemp3_pool_members', { p_pool: id }),
+      db.rpc('kyemp3_pool_has_money', { p_pool: id }),
       userId
-        ? supabase.from('pool_contributions').select('*').eq('pool_id', id).eq('user_id', userId).eq('status', 'confirmed').order('created_at', { ascending: false }).limit(1)
+        ? db.from('pool_contributions').select('*').eq('pool_id', id).eq('user_id', userId).eq('status', 'confirmed').order('created_at', { ascending: false }).limit(1)
         : null,
     ])
     setPool(withStats)
@@ -123,7 +123,7 @@ export default function PoolDetailPage() {
 
   async function deletePool() {
     const ok = await run(async () => {
-      const { error } = await supabase.from('pools').delete().eq('id', pool!.id)
+      const { error } = await db.from('pools').delete().eq('id', pool!.id)
       if (error) throw new Error(error.message)
     }, 'Pool deleted', 'Could not delete the pool')
     if (ok) navigate('/pools')

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, PackageCheck, Truck, HandMetal, Banknote, Loader2 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Market, MarketSelection, MarketAllocation, Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -36,8 +36,8 @@ export default function MarketAllocatePage() {
   const fetchAll = useCallback(async () => {
     if (!id) return
     const [mRes, selRes] = await Promise.all([
-      supabase.from('markets').select('*').eq('id', id).maybeSingle(),
-      supabase
+      db.from('markets').select('*').eq('id', id).maybeSingle(),
+      db
         .from('market_selections')
         .select('*, product:market_products(id, name, unit_price), buyer:profiles!buyer_id(id, display_name, avatar_url, verification_level, is_verified)')
         .eq('market_id', id)
@@ -50,8 +50,8 @@ export default function MarketAllocatePage() {
     const sels = (selRes.data ?? []) as unknown as Row[]
     if (sels.length > 0) {
       const ids = sels.map(s => s.id)
-      const { data: allocData } = await supabase.from('market_allocations').select('*').in('market_selection_id', ids)
-      const allocMap = new Map((allocData ?? []).map((a: MarketAllocation) => [a.market_selection_id, a]))
+      const { data: allocData } = await db.from('market_allocations').select('*').in('market_selection_id', ids)
+      const allocMap = new Map(((allocData ?? []) as MarketAllocation[]).map(a => [a.market_selection_id, a]))
       setRows(sels.map(s => ({ ...s, allocation: allocMap.get(s.id) })))
     } else {
       setRows([])
@@ -66,7 +66,7 @@ export default function MarketAllocatePage() {
     try {
       const alloc = rows.find(r => r.id === rowId)?.allocation
       if (!alloc) throw new Error('Allocation not found')
-      const { error } = await supabase.from('market_allocations').update({ status }).eq('id', alloc.id)
+      const { error } = await db.from('market_allocations').update({ status }).eq('id', alloc.id)
       if (error) throw error
       setRows(prev => prev.map(r => r.id === rowId ? { ...r, allocation: { ...r.allocation!, status } } : r))
       toast.success('Status updated')

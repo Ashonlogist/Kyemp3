@@ -1,7 +1,8 @@
 import { useState, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Trash2, ArrowLeft, X } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
+import { addOnce, watchNew } from '@/lib/live'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Notification } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -27,8 +28,6 @@ const TYPE_COLORS: Record<string, string> = {
 }
 
 export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'glass' }) {
-  // Two bells can be mounted at once, and Supabase rejects a second use of a channel name.
-  const channelId = useId()
   const { profile } = useAuth()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [open, setOpen] = useState(false)
@@ -41,19 +40,8 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
     if (!profile) return
     fetchNotifications()
 
-    const channel = supabase
-      .channel(`notifications-${channelId}`)
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'notifications',
-        filter: `user_id=eq.${profile.id}`,
-      }, payload => {
-        setNotifications(prev => [payload.new as Notification, ...prev])
-      })
-      .subscribe()
-
-    return () => { supabase.removeChannel(channel) }
+    return watchNew<Notification>({ table: 'notifications', column: 'user_id', value: profile.id, everyMs: 20_000 },
+      row => setNotifications(prev => addOnce(prev, row, 'start')))
   }, [profile])
 
   useEffect(() => {
@@ -69,7 +57,7 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
 
   async function fetchNotifications() {
     if (!profile) return
-    const { data } = await supabase
+    const { data } = await db
       .from('notifications')
       .select('*')
       .eq('user_id', profile.id)
@@ -80,7 +68,7 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
 
   async function markAllRead() {
     if (!profile) return
-    await supabase
+    await db
       .from('notifications')
       .update({ read: true })
       .eq('user_id', profile.id)
@@ -90,13 +78,13 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
 
   async function clearAll() {
     if (!profile) return
-    await supabase.from('notifications').delete().eq('user_id', profile.id)
+    await db.from('notifications').delete().eq('user_id', profile.id)
     setNotifications([])
     setOpen(false)
   }
 
   async function markRead(id: string) {
-    await supabase.from('notifications').update({ read: true }).eq('id', id)
+    await db.from('notifications').update({ read: true }).eq('id', id)
     setNotifications(prev => prev.map(x => x.id === id ? { ...x, read: true } : x))
     if (reading?.id === id) setReading(prev => prev ? { ...prev, read: true } : prev)
   }
@@ -108,7 +96,7 @@ export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'g
   }
 
   async function deleteNotification(id: string) {
-    await supabase.from('notifications').delete().eq('id', id)
+    await db.from('notifications').delete().eq('id', id)
     setNotifications(prev => prev.filter(x => x.id !== id))
     setReading(null)
   }

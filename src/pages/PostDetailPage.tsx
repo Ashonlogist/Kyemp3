@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import PostCard from '@/components/PostCard'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -19,7 +19,7 @@ export default function PostDetailPage() {
     if (!id) return
     let cancelled = false
     setLoading(true)
-    supabase
+    db
       .from('posts')
       .select('*, user:profiles(*)')
       .eq('id', id)

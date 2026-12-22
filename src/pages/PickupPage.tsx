@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { fulfillmentAction } from '@/lib/api'
 import type { Pool, PoolContribution } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -21,7 +21,7 @@ export default function PickupPage() {
     if (!id || authLoading) return
     if (!profile) { setLoading(false); return }
     let cancelled = false
-    void supabase.from('pool_contributions').select('*, pool:pools(*)')
+    void db.from('pool_contributions').select('*, pool:pools(*)')
       .eq('pool_id', id).eq('user_id', profile.id).eq('status', 'confirmed').maybeSingle()
       .then(({ data }) => {
         if (cancelled) return

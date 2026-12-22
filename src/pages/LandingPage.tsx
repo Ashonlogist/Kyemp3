@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Pool } from '@/types'
 import { ghs, isJoinable, poolFill, poolPrice, usualPrice, withPoolStats } from '@/lib/pools'
 import { Wordmark } from '@/components/Logo'
@@ -60,7 +60,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     let cancelled = false
-    void supabase.from('pools').select('*').eq('status', 'open').gt('deadline', new Date().toISOString())
+    void db.from('pools').select('*').eq('status', 'open').gt('deadline', new Date().toISOString())
       .order('deadline').limit(30)
       .then(async ({ data }) => {
         const open = (await withPoolStats((data ?? []) as Pool[])).filter(p => isJoinable(p) && poolFill(p).left > 0)

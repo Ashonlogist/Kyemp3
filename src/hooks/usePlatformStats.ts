@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 
 export interface PlatformStats {
   members: number
@@ -16,13 +16,13 @@ export function usePlatformStats() {
     void (async () => {
       try {
         const [{ count: members }, { count: pools }, { count: markets }, { data: statsRows }] = await Promise.all([
-          supabase.from('profiles').select('id', { count: 'exact', head: true }),
-          supabase.from('pools').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-          supabase.from('markets').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-          supabase.from('pool_stats').select('total_raised'),
+          db.from('profiles').select('id', { count: 'exact', head: true }),
+          db.from('pools').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+          db.from('markets').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+          db.from('pool_stats').select('total_raised'),
         ])
         if (!mounted) return
-        const raised = (statsRows ?? []).reduce((sum, r) => sum + (r.total_raised ?? 0), 0)
+        const raised = (statsRows ?? []).reduce((sum: number, r: { total_raised: number | null }) => sum + (r.total_raised ?? 0), 0)
         setStats({
           members: members ?? 0,
           pools: pools ?? 0,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loader2, MessageCircle, Send, Trash2 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -47,11 +47,11 @@ export default function CommentSection({
 
   const load = useCallback(async () => {
     setLoading(true)
-    const target = postId ? { post_id: postId } : { pool_id: poolId }
-    const { data, error: err } = await supabase
+    const [column, id] = postId ? ['post_id', postId] : ['pool_id', poolId]
+    const { data, error: err } = await db
       .from('comments')
       .select('*, user:profiles(*)')
-      .match(target)
+      .eq(column, id)
       .order('created_at', { ascending: true })
     if (!err) {
       const rows = (data ?? []) as unknown as CommentRow[]
@@ -82,7 +82,7 @@ export default function CommentSection({
     if (!content || !currentUserId || posting) return
     setPosting(true)
     setError('')
-    const { error: err } = await supabase.from('comments').insert({
+    const { error: err } = await db.from('comments').insert({
       post_id: postId ?? null,
       pool_id: poolId ?? null,
       parent_id: replyTo?.id ?? null,
@@ -100,7 +100,7 @@ export default function CommentSection({
   }
 
   async function remove(comment: CommentRow) {
-    const { error: err } = await supabase.from('comments').delete().eq('id', comment.id)
+    const { error: err } = await db.from('comments').delete().eq('id', comment.id)
     if (!err) void load()
   }
 

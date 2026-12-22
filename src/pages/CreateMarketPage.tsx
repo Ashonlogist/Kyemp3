@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Plus, Trash2, ShieldCheck, Store, Image as ImageIcon, Link2, Users } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Group } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -45,7 +45,7 @@ export default function CreateMarketPage() {
 
   useEffect(() => {
     if (!profile) return
-    supabase
+    db
       .from('group_members')
       .select('group:groups(id, name)')
       .eq('user_id', profile.id)
@@ -94,7 +94,7 @@ export default function CreateMarketPage() {
         }
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('markets')
         .insert({
           creator_id: profile.id,
@@ -112,7 +112,7 @@ export default function CreateMarketPage() {
       if (error) throw error
 
       if (valid.length > 0) {
-        const { error: prodErr } = await supabase
+        const { error: prodErr } = await db
           .from('market_products')
           .insert(valid.map(p => ({ market_id: data.id, ...p })))
         if (prodErr) throw prodErr

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { fulfillmentAction } from '@/lib/api'
 import type { Pool } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -49,12 +49,12 @@ export default function StaffDashboard() {
   const [form, setForm] = useState<{ kind: 'delivery' | 'dispatch'; order: Order } | null>(null)
 
   const load = useCallback(async () => {
-    const { data: poolData, error } = await supabase
+    const { data: poolData, error } = await db
       .from('pools').select('*').in('status', ['confirmed_purchasing', 'purchased', 'fulfilled']).order('deadline', { ascending: false })
     if (error) { toast.error("Couldn't load the orders"); setLoading(false); return }
     const list = (poolData ?? []) as Pool[]
     const { data: orderData } = list.length > 0
-      ? await supabase
+      ? await db
         .from('pool_contributions').select('*, user:profiles!user_id(display_name, phone, avatar_url)')
         .in('pool_id', list.map(p => p.id)).eq('status', 'confirmed').order('created_at')
       : { data: [] }

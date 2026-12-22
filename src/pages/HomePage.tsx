@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Pool, Post, Profile, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { closesLabel, ghs, isJoinable, poolFill, withPoolStats } from '@/lib/pools'
@@ -44,11 +44,11 @@ function MemberHome({ profile }: { profile: Profile }) {
 
   const loadFeed = useCallback(async () => {
     const [{ data: postData }, { data: poolData }, { data: joined }, { data: follows }, { data: peopleData }] = await Promise.all([
-      supabase.from('posts').select('*, user:profiles(*)').order('created_at', { ascending: false }).limit(30),
-      supabase.from('pools').select('*').eq('status', 'open').gt('deadline', new Date().toISOString()).order('deadline').limit(12),
-      supabase.from('pool_contributions').select('pool:pools(*)').eq('user_id', userId).eq('status', 'confirmed'),
-      supabase.from('follows').select('following_id').eq('follower_id', userId),
-      supabase
+      db.from('posts').select('*, user:profiles(*)').order('created_at', { ascending: false }).limit(30),
+      db.from('pools').select('*').eq('status', 'open').gt('deadline', new Date().toISOString()).order('deadline').limit(12),
+      db.from('pool_contributions').select('pool:pools(*)').eq('user_id', userId).eq('status', 'confirmed'),
+      db.from('follows').select('following_id').eq('follower_id', userId),
+      db
         .from('profiles')
         .select('id, display_name, avatar_url, trust_score, followers_count, is_verified, verification_level')
         .neq('id', userId)

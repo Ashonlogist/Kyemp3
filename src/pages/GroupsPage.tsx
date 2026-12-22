@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Users, Plus, MessageCircle } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Group, GroupMember } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,7 @@ export default function GroupsPage() {
     if (!profile) return
     void (async () => {
       try {
-        const { data } = await supabase
+        const { data } = await db
           .from('group_members')
           .select('role, group:groups(*, creator:profiles!creator_id(id, display_name, avatar_url, verification_level, is_verified))')
           .eq('user_id', profile.id)
@@ -27,7 +27,7 @@ export default function GroupsPage() {
           .map(r => ({ ...r.group, my_role: r.role }))
         if (list.length > 0) {
           const ids = list.map(g => g.id)
-          const { data: members } = await supabase.from('group_members').select('group_id').in('group_id', ids)
+          const { data: members } = await db.from('group_members').select('group_id').in('group_id', ids)
           const counts = new Map<string, number>()
           for (const m of (members ?? []) as { group_id: string }[]) {
             counts.set(m.group_id, (counts.get(m.group_id) ?? 0) + 1)

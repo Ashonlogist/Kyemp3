@@ -25,3 +25,7 @@ Thumbs.db
 
 # Local Netlify folder
 .netlify
+
+# Local Cloudflare data and builds
+.wrangler/
+.dev.vars

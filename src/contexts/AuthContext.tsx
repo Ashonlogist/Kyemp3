@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { auth, db } from '@/lib/db'
 import type { Profile } from '@/types'
 
 interface AuthContextValue {
@@ -21,7 +21,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   async function fetchProfile(userId: string) {
-    const { data } = await supabase
+    const { data } = await db
       .from('profiles')
       .select('*')
       .eq('id', userId)
@@ -30,41 +30,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function refreshProfile() {
-    const { data: { session } } = await supabase.auth.getSession()
+    const session = await auth.getSession()
     if (session?.user) {
       await fetchProfile(session.user.id)
     }
   }
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        fetchProfile(session.user.id).finally(() => setLoading(false))
-      } else {
-        setLoading(false)
-      }
+    void auth.getSession().then(async session => {
+      if (session) await fetchProfile(session.user.id)
+      setLoading(false)
     })
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      ;(async () => {
-        if (session?.user) {
-          // On sign-up the profile row may not exist yet — retry once after a short delay
-          await fetchProfile(session.user.id)
-          if (!profile && event === 'SIGNED_IN') {
-            setTimeout(() => fetchProfile(session.user.id), 1000)
-          }
-        } else {
-          setProfile(null)
-        }
-        setLoading(false)
-      })()
+    return auth.onChange(session => {
+      if (session) void fetchProfile(session.user.id)
+      else setProfile(null)
     })
-
-    return () => subscription.unsubscribe()
   }, [])
 
   async function signOut() {
-    await supabase.auth.signOut()
+    await auth.signOut()
     setProfile(null)
   }
 

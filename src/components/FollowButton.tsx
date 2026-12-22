@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
@@ -18,7 +18,7 @@ export default function FollowButton({ userId, initialFollowing = false, onFollo
   useEffect(() => {
     if (!profile || profile.id === userId) return
     let cancelled = false
-    void supabase.from('follows').select('id').eq('follower_id', profile.id).eq('following_id', userId).maybeSingle()
+    void db.from('follows').select('id').eq('follower_id', profile.id).eq('following_id', userId).maybeSingle()
       .then(({ data }) => { if (!cancelled) setFollowing(!!data) })
     return () => { cancelled = true }
   }, [profile, userId])
@@ -28,12 +28,12 @@ export default function FollowButton({ userId, initialFollowing = false, onFollo
     setLoading(true)
     try {
       if (following) {
-        await supabase.from('follows')
+        await db.from('follows')
           .delete()
           .eq('follower_id', profile.id)
           .eq('following_id', userId)
       } else {
-        await supabase.from('follows').insert({
+        await db.from('follows').insert({
           follower_id: profile.id,
           following_id: userId,
         })

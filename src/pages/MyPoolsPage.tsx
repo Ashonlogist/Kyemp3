@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Wallet, Loader2, Clock, CheckCircle2, XCircle, ShieldCheck, ArrowRight, PackageCheck, Layers } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { paidFor, refundFor } from '@/lib/pools'
 import type { PoolContribution, Pool, PoolStats } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -34,7 +34,7 @@ export default function MyPoolsPage() {
     if (!profile) return
     let cancelled = false
     const load = async () => {
-      const { data } = await supabase
+      const { data } = await db
         .from('pool_contributions')
         .select('*, pool:pools(id, title, image_url, pool_type, status, organizer_id, deadline, moq_units, required_participants, total_amount_needed)')
         .eq('user_id', profile.id)
@@ -45,7 +45,7 @@ export default function MyPoolsPage() {
 
       const poolIds = Array.from(new Set(contribs.map(c => c.pool_id)))
       if (poolIds.length > 0) {
-        const { data: statRows } = await supabase
+        const { data: statRows } = await db
           .from('pool_stats')
           .select('*')
           .in('pool_id', poolIds)
@@ -54,7 +54,7 @@ export default function MyPoolsPage() {
         setStats(map)
       }
 
-      const org = await supabase
+      const org = await db
         .from('pools')
         .select('*')
         .eq('organizer_id', profile.id)

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BarChart3, ImagePlus, Loader2, Trash2, X } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { uploadToStorage } from '@/lib/api'
 import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
@@ -56,11 +56,9 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
     try {
       let imageUrl: string | null = null
       if (imageFile) {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.user) throw new Error('Not authenticated')
-        imageUrl = await uploadToStorage(`${session.user.id}/posts`, imageFile)
+        imageUrl = await uploadToStorage(imageFile)
       }
-      const { error: err } = await supabase.from('posts').insert({
+      const { error: err } = await db.from('posts').insert({
         user_id: profile.id,
         content: body || null,
         image_url: imageUrl,

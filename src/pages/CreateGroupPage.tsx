@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, Users } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,7 +25,7 @@ export default function CreateGroupPage() {
     if (!trimmed) { toast.error('Enter a group name'); return }
     setLoading(true)
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('groups')
         .insert({
           name: trimmed,

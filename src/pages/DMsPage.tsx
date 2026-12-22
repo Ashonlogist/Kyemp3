@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
+import { addOnce, watchNew } from '@/lib/live'
 import { useAuth } from '@/contexts/AuthContext'
-import { sendNotificationEmail, siteUrl } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -37,31 +37,21 @@ export default function DMsPage() {
   useEffect(() => {
     if (!profile) return
     fetchDMs()
-    const channel = supabase
-      .channel('dms')
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'dms',
-        filter: `recipient_id=eq.${profile.id}`,
-      }, payload => {
-        const dm = payload.new as DM & { sender: Profile; recipient: Profile }
-        setDms(prev => [dm, ...prev])
-      })
-      .subscribe()
-    return () => { supabase.removeChannel(channel) }
+    return watchNew<DM & { sender: Profile; recipient: Profile }>(
+      { table: 'dms', column: 'recipient_id', value: profile.id, select: '*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified), recipient:profiles!recipient_id(id, display_name, avatar_url, verification_level, is_verified)' },
+      row => setDms(prev => addOnce(prev, row, 'start')))
   }, [profile])
 
   useEffect(() => {
     if (!profile) return
     Promise.all([
-      supabase
+      db
         .from('follows')
-        .select(`follower:profiles!follows_follower_id_fkey(${PROFILE_SELECT})`)
+        .select(`follower:profiles!follower_id(${PROFILE_SELECT})`)
         .eq('following_id', profile.id),
-      supabase
+      db
         .from('follows')
-        .select(`following:profiles!follows_following_id_fkey(${PROFILE_SELECT})`)
+        .select(`following:profiles!following_id(${PROFILE_SELECT})`)
         .eq('follower_id', profile.id),
     ]).then(([f, g]) => {
       const followers = ((f.data ?? []) as unknown as { follower: Profile | null }[])
@@ -75,10 +65,10 @@ export default function DMsPage() {
   }, [profile])
 
   async function fetchDMs() {
-    const { data } = await supabase
+    const { data } = await db
       .from('dms')
       .select('*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified), recipient:profiles!recipient_id(id, display_name, avatar_url, verification_level, is_verified)')
-      .or(`sender_id.eq.${profile?.id},recipient_id.eq.${profile?.id}`)
+      .or([['sender_id', 'eq', profile?.id], ['recipient_id', 'eq', profile?.id]])
       .order('created_at', { ascending: false })
       .limit(200)
     const list = (data ?? []) as (DM & { sender: Profile; recipient: Profile })[]
@@ -124,7 +114,7 @@ export default function DMsPage() {
     if (!reply.trim() || !profile) return
     setSending(true)
     try {
-      const { data, error } = await supabase.from('dms').insert({
+      const { data, error } = await db.from('dms').insert({
         sender_id: profile.id,
         recipient_id: recipientId,
         content: reply.trim(),
@@ -138,14 +128,6 @@ export default function DMsPage() {
         return [...map.values()]
       })
       setReply('')
-      void sendNotificationEmail({
-        userId: recipientId,
-        type: 'dm',
-        subject: `New message from ${profile.display_name ?? 'a Kyemp3 user'}`,
-        title: `New message from ${profile.display_name ?? 'a Kyemp3 user'}`,
-        body: reply.trim().slice(0, 200),
-        action: { label: 'Open messages', url: siteUrl('/messages') },
-      })
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to send'
       toast.error(msg)
@@ -155,7 +137,7 @@ export default function DMsPage() {
   }
 
   async function markRead(dmId: string) {
-    await supabase.from('dms').update({ read: true }).eq('id', dmId)
+    await db.from('dms').update({ read: true }).eq('id', dmId)
     setDms(prev => prev.map(d => d.id === dmId ? { ...d, read: true } : d))
   }
 

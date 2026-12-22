@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Clock, ShieldCheck, Star, User, LogOut, Heart, MessageCircle, Users, Edit3, Mail } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Profile, Pool, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -37,7 +37,7 @@ export default function PublicProfilePage() {
   }, [userId])
 
   async function fetchProfile() {
-    const { data } = await supabase
+    const { data } = await db
       .from('profiles')
       .select('*')
       .eq('id', userId)
@@ -47,7 +47,7 @@ export default function PublicProfilePage() {
   }
 
   async function fetchPools() {
-    const { data } = await supabase
+    const { data } = await db
       .from('pools')
       .select('*, organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url)')
       .eq('organizer_id', userId)

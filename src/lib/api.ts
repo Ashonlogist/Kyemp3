@@ -1,12 +1,4 @@
-import { supabase, supabaseUrl as SUPABASE_URL, supabaseAnonKey as ANON_KEY } from '@/lib/supabase'
-
-async function authHeaders(): Promise<HeadersInit> {
-  const { data: { session } } = await supabase.auth.getSession()
-  return {
-    Authorization: `Bearer ${session?.access_token ?? ANON_KEY}`,
-    'Content-Type': 'application/json',
-  }
-}
+import { api, auth, db } from '@/lib/db'
 
 export async function initiatePayment(params: {
   pool_id: string
@@ -15,14 +7,7 @@ export async function initiatePayment(params: {
   phone?: string
   save_card?: boolean
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-initiate-payment`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Payment initiation failed')
-  return data as {
+  return api<{
     reference: string
     channel: string
     authorization_url: string | null
@@ -30,32 +15,25 @@ export async function initiatePayment(params: {
     display_text: string | null
     status: string
     amount: number
-  }
+  }>('fn/initiate-payment', params)
 }
 
 export async function checkPayment(reference: string) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-check-payment`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ reference }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Payment check failed')
-  return data as {
+  return api<{
     status: 'success' | 'pending' | 'failed'
     contribution_status?: string
     gateway_status?: string
     display_text?: string
     message?: string
-  }
+  }>('fn/check-payment', { reference })
 }
 
 // ── Saved cards (3a) ──
 
 export async function listSavedCards() {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('saved_payment_methods')
     .select('*')
     .eq('user_id', session.user.id)
@@ -69,31 +47,17 @@ export async function chargeCard(params: {
   units: number
   payment_method_id: string
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-charge-card`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Card charge failed')
-  return data as {
+  return api<{
     status: 'success' | 'pending' | 'failed'
     reference?: string
     gateway_status?: string
     display_text?: string
     message?: string
-  }
+  }>('fn/charge-card', params)
 }
 
 export async function removeCard(payment_method_id: string) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-card-remove`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ payment_method_id }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Could not remove card')
-  return data as { ok: boolean; payment_method_id: string }
+  return api<{ ok: boolean; payment_method_id: string }>('fn/card-remove', { payment_method_id })
 }
 
 // ── Payout accounts (3b) ──
@@ -107,14 +71,7 @@ export async function payoutAccountAction(params: {
   name?: string
   account_id?: string
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-payout-account`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Payout account action failed')
-  return data
+  return api<any>('fn/payout-account', params)
 }
 
 export async function payoutTransferAction(params: {
@@ -125,14 +82,7 @@ export async function payoutTransferAction(params: {
   transfer_id?: string
   otp?: string
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-payout-transfer`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Payout transfer action failed')
-  return data
+  return api<any>('fn/payout-transfer', params)
 }
 
 export async function poolStatusAction(params: {
@@ -140,14 +90,7 @@ export async function poolStatusAction(params: {
   pool_id: string
   reason?: string
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-pool-status`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? `Pool status action failed (${res.status})`)
-  return data as { ok: boolean; pool_id: string; status: string; refunds?: { started: number; failed: number } }
+  return api<{ ok: boolean; pool_id: string; status: string; refunds?: { started: number; failed: number } }>('fn/pool-status', params)
 }
 
 export async function fulfillmentAction(params: {
@@ -160,76 +103,39 @@ export async function fulfillmentAction(params: {
   partner?: string
   tracking_ref?: string
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-fulfillment`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? `Fulfillment action failed (${res.status})`)
-  return data
+  return api<any>('fn/fulfillment', params)
 }
 
 export async function deleteUser(userId: string) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-admin-delete-user`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ user_id: userId }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? `Delete user failed (${res.status})`)
-  return data as { ok: boolean; user_id: string }
+  return api<{ ok: boolean; user_id: string }>('fn/admin-delete-user', { user_id: userId })
 }
 
 export async function processDeadlines() {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-process-deadlines`, {
-    method: 'POST',
-    headers: await authHeaders(),
-  })
-  let data: Record<string, unknown> = {}
-  try {
-    data = await res.json()
-  } catch {
-    data = {}
-  }
-  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : `Failed to process deadlines (${res.status})`)
-  return data
+  return api<{ processed: number; refunds_retried?: number }>('fn/process-deadlines', {})
 }
 
 export async function notifyPoolSubmitted(poolId: string) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-pool-create`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ pool_id: poolId }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? `Pool submission alert failed (${res.status})`)
-  return data as { ok: boolean; pool_id: string }
+  return api<{ ok: boolean; pool_id: string }>('fn/pool-create', { pool_id: poolId })
 }
 
 export async function flagDispute(poolId: string, reason: string) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-dispute-flag`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ pool_id: poolId, reason }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? `Dispute flag failed (${res.status})`)
-  return data as { ok: boolean; pool_id: string }
+  return api<{ ok: boolean; pool_id: string }>('fn/dispute-flag', { pool_id: poolId, reason })
 }
 
-export async function uploadToStorage(folder: string, file: File): Promise<string> {
-  const { data: { session } } = await supabase.auth.getSession()
+export async function uploadToStorage(file: File): Promise<string> {
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const ext = file.name.split('.').pop() ?? 'jpg'
-  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
-  const path = `${folder}/${name}`
-  const { error } = await supabase.storage.from('uploads').upload(path, file, {
-    cacheControl: '3600',
-    upsert: false,
-  })
-  if (error) throw error
-  return `${SUPABASE_URL}/storage/v1/object/public/uploads/${path}`
+  return upload('public', file)
+}
+
+/** Identity documents. Only their owner and admins can open these. */
+export const uploadPrivate = (file: File) => upload('kyc', file)
+
+async function upload(folder: 'public' | 'kyc', file: File): Promise<string> {
+  const res = await fetch(`/api/files/${folder}`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(data?.error ?? 'Upload failed')
+  return data.url
 }
 
 interface NotificationEmailPayload {
@@ -244,19 +150,7 @@ interface NotificationEmailPayload {
 
 export async function sendNotificationEmail(payload: NotificationEmailPayload): Promise<void> {
   try {
-    const { data: { session } } = await supabase.auth.getSession()
-    const res = await fetch('/.netlify/functions/send-email', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session?.access_token ?? ''}`,
-      },
-      body: JSON.stringify({ ...payload, action: payload.action ?? null }),
-    })
-    if (!res.ok) {
-      const text = await res.text().catch(() => '')
-      console.warn(`Email send failed (${res.status}):`, text.slice(0, 500))
-    }
+    await api('fn/send-email', { ...payload, action: payload.action ?? null })
   } catch (err) {
     console.warn('Email send failed (non-fatal):', err)
   }
@@ -269,9 +163,9 @@ export function siteUrl(path = '/'): string {
 // ── Social / KYC API ──
 
 export async function followUser(userId: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('follows').insert({
+  const { error } = await db.from('follows').insert({
     follower_id: session.user.id,
     following_id: userId,
   })
@@ -279,9 +173,9 @@ export async function followUser(userId: string) {
 }
 
 export async function unfollowUser(userId: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('follows')
+  const { error } = await db.from('follows')
     .delete()
     .eq('follower_id', session.user.id)
     .eq('following_id', userId)
@@ -289,9 +183,9 @@ export async function unfollowUser(userId: string) {
 }
 
 export async function likePool(poolId: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('likes').insert({
+  const { error } = await db.from('likes').insert({
     user_id: session.user.id,
     pool_id: poolId,
   })
@@ -299,9 +193,9 @@ export async function likePool(poolId: string) {
 }
 
 export async function unlikePool(poolId: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('likes')
+  const { error } = await db.from('likes')
     .delete()
     .eq('user_id', session.user.id)
     .eq('pool_id', poolId)
@@ -309,9 +203,9 @@ export async function unlikePool(poolId: string) {
 }
 
 export async function sendDM(recipientId: string, content: string, poolId?: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('dms').insert({
+  const { error } = await db.from('dms').insert({
     sender_id: session.user.id,
     recipient_id: recipientId,
     content,
@@ -321,9 +215,9 @@ export async function sendDM(recipientId: string, content: string, poolId?: stri
 }
 
 export async function submitVerification(idDocumentUrl: string, selfieUrl: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('verification_requests').insert({
+  const { error } = await db.from('verification_requests').insert({
     user_id: session.user.id,
     id_document_url: idDocumentUrl,
     selfie_url: selfieUrl,
@@ -333,13 +227,13 @@ export async function submitVerification(idDocumentUrl: string, selfieUrl: strin
 }
 
 export async function getChatRoom(poolId: string) {
-  const { data } = await supabase
+  const { data } = await db
     .from('chat_rooms')
     .select('*')
     .eq('pool_id', poolId)
     .maybeSingle()
   if (!data) {
-    const { data: newRoom, error } = await supabase
+    const { data: newRoom, error } = await db
       .from('chat_rooms')
       .insert({ pool_id: poolId })
       .select()
@@ -351,9 +245,9 @@ export async function getChatRoom(poolId: string) {
 }
 
 export async function sendMessage(chatRoomId: string, content: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('messages').insert({
+  const { error } = await db.from('messages').insert({
     chat_room_id: chatRoomId,
     sender_id: session.user.id,
     content,
@@ -362,70 +256,13 @@ export async function sendMessage(chatRoomId: string, content: string) {
 }
 
 export async function getMessages(chatRoomId: string) {
-  const { data } = await supabase
+  const { data } = await db
     .from('messages')
     .select('*, sender:profiles!sender_id(id, display_name, avatar_url)')
     .eq('chat_room_id', chatRoomId)
     .order('created_at', { ascending: true })
     .limit(200)
   return (data ?? []) as unknown as Array<{ id: string; chat_room_id: string; sender_id: string; content: string; created_at: string; sender: { id: string; display_name: string | null; avatar_url: string | null } }>
-}
-
-// ── Phone OTP ──
-
-export async function sendPhoneOTP(phone: string) {
-  const { data, error } = await supabase.auth.signInWithOtp({
-    phone,
-    options: {
-      shouldCreateUser: true,
-      channel: 'sms',
-    },
-  })
-  if (error) throw error
-  return data
-}
-
-export async function verifyPhoneOTP(phone: string, token: string) {
-  const { data, error } = await supabase.auth.verifyOtp({
-    phone,
-    token,
-    type: 'sms',
-  })
-  if (error) throw error
-  return data
-}
-
-export async function signUpWithPhone(phone: string, password: string, display_name: string, email: string) {
-  const { data, error } = await supabase.auth.signUp({
-    phone,
-    password,
-    options: {
-      data: {
-        display_name,
-        email,
-      },
-    },
-  })
-  if (error) throw error
-  return data
-}
-
-export async function signInWithPhoneOTP(phone: string) {
-  const { data, error } = await supabase.auth.signInWithOtp({
-    phone,
-  })
-  if (error) throw error
-  return data
-}
-
-export async function verifyPhoneOTPForLogin(phone: string, token: string) {
-  const { data, error } = await supabase.auth.verifyOtp({
-    phone,
-    token,
-    type: 'sms',
-  })
-  if (error) throw error
-  return data
 }
 
 // ── Markets ──
@@ -443,14 +280,7 @@ export async function marketCheckout(params: {
   save_card?: boolean
   payment_method_id?: string
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-checkout`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Market checkout failed')
-  return data as {
+  return api<{
     reference?: string
     channel: string
     authorization_url?: string | null
@@ -459,24 +289,17 @@ export async function marketCheckout(params: {
     status?: string
     gateway_status?: string | null
     amount?: number
-  }
+  }>('fn/market-checkout', params)
 }
 
 export async function marketCheckPayment(reference: string) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-check-payment`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ reference }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Order check failed')
-  return data as {
+  return api<{
     status: 'success' | 'pending' | 'failed'
     order_status?: string
     gateway_status?: string
     display_text?: string
     message?: string
-  }
+  }>('fn/market-check-payment', { reference })
 }
 
 export async function marketOrderAction(params: {
@@ -484,35 +307,15 @@ export async function marketOrderAction(params: {
   action: 'edit' | 'cancel'
   quantity?: number
 }) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-order`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify(params),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Order action failed')
-  return data as { ok: boolean; selection_id: string; refund_initiated?: boolean; amount?: number }
+  return api<{ ok: boolean; selection_id: string; refund_initiated?: boolean; amount?: number }>('fn/market-order', params)
 }
 
 export async function marketCloseAction(market_id: string) {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-close`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ market_id }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? 'Could not close market')
-  return data as { ok: boolean; market_id: string }
+  return api<{ ok: boolean; market_id: string }>('fn/market-close', { market_id })
 }
 
 export async function marketDeadlines() {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/kyemp3-market-deadlines`, {
-    method: 'POST',
-    headers: await authHeaders(),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to process market deadlines')
-  return data as { processed: number; closed: Array<{ market_id: string; title: string }> }
+  return api<{ processed: number; closed: Array<{ market_id: string; title: string }> }>('fn/market-deadlines', {})
 }
 
 // ── Groups ──
@@ -523,9 +326,9 @@ export async function sendGroupMessage(params: {
   message_type?: 'text' | 'pool_share' | 'market_share'
   reference_id?: string | null
 }) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('group_messages').insert({
+  const { error } = await db.from('group_messages').insert({
     group_id: params.group_id,
     sender_id: session.user.id,
     content: params.content,
@@ -536,9 +339,9 @@ export async function sendGroupMessage(params: {
 }
 
 export async function addGroupMember(groupId: string, userId: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('group_members').insert({
+  const { error } = await db.from('group_members').insert({
     group_id: groupId,
     user_id: userId,
     role: 'member',
@@ -547,9 +350,9 @@ export async function addGroupMember(groupId: string, userId: string) {
 }
 
 export async function removeGroupMember(groupId: string, userId: string) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase
+  const { error } = await db
     .from('group_members')
     .delete()
     .eq('group_id', groupId)
@@ -566,9 +369,9 @@ export async function recordShareEvent(params: {
   destination_id?: string | null
   platform?: string | null
 }) {
-  const { data: { session } } = await supabase.auth.getSession()
+  const session = await auth.getSession()
   if (!session?.user) throw new Error('Not authenticated')
-  const { error } = await supabase.from('share_events').insert({
+  const { error } = await db.from('share_events').insert({
     pool_id: params.pool_id ?? null,
     market_id: params.market_id ?? null,
     shared_by_user_id: session.user.id,

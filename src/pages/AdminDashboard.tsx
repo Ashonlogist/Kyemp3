@@ -2,7 +2,7 @@ import { useState, useEffect, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
+import { api, db } from '@/lib/db'
 import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser, payoutTransferAction } from '@/lib/api'
 import type { Pool, DisputeFlag, VerificationRequest, VerificationLevel, Profile, PayoutTransfer, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -117,7 +117,7 @@ export default function AdminDashboard() {
   }
 
   async function fetchShares() {
-    const { data } = await supabase
+    const { data } = await db
       .from('share_events')
       .select('*, pool:pools!pool_id(title), market:markets!market_id(title), group:groups!destination_id(name), sharer:profiles!shared_by_user_id(display_name)')
       .order('created_at', { ascending: false })
@@ -126,7 +126,7 @@ export default function AdminDashboard() {
   }
 
   async function fetchUsers() {
-    const { data } = await supabase
+    const { data } = await db
       .from('profiles')
       .select('*')
       .order('created_at', { ascending: false })
@@ -140,12 +140,12 @@ export default function AdminDashboard() {
     }
     setRoleUpdating(target.id)
     try {
-      const { error } = await supabase.rpc('kyemp3_set_user_role', {
+      const { error } = await db.rpc('kyemp3_set_user_role', {
         p_user_id: target.id,
         p_new_role: newRole,
       })
       if (error) throw error
-      await supabase.from('notifications').insert(
+      await db.from('notifications').insert(
         newRole === 'member'
           ? {
               user_id: target.id,
@@ -193,13 +193,13 @@ export default function AdminDashboard() {
   async function setVerificationLevel(target: Profile, level: VerificationLevel) {
     setVerifying(target.id)
     try {
-      const { error } = await supabase.rpc('kyemp3_set_verification', {
+      const { error } = await db.rpc('kyemp3_set_verification', {
         p_user_id: target.id,
         p_verified: level !== 'none',
         p_level: level,
       })
       if (error) throw error
-      await supabase.from('notifications').insert(
+      await db.from('notifications').insert(
         level === 'none'
           ? {
               user_id: target.id,
@@ -254,7 +254,7 @@ export default function AdminDashboard() {
     }
     setScoreUpdating(target.id)
     try {
-      const { error } = await supabase.from('profiles')
+      const { error } = await db.from('profiles')
         .update({ trust_score: value })
         .eq('id', target.id)
       if (error) throw error
@@ -269,7 +269,7 @@ export default function AdminDashboard() {
 
   async function deletePool(poolId: string) {
     try {
-      const { error } = await supabase.from('pools').delete().eq('id', poolId)
+      const { error } = await db.from('pools').delete().eq('id', poolId)
       if (error) throw error
       toast.success('Pool deleted')
       fetchAll()
@@ -290,7 +290,7 @@ export default function AdminDashboard() {
   }
 
   async function fetchVerifications() {
-    const { data } = await supabase
+    const { data } = await db
       .from('verification_requests')
       .select('*, user:profiles!user_id(id, display_name, trust_score)')
       .order('created_at', { ascending: false })
@@ -299,9 +299,9 @@ export default function AdminDashboard() {
 
   async function fetchPools() {
     const [{ data: pending }, { data: active }] = await Promise.all([
-      supabase.from('pools').select('*, organizer:profiles!organizer_id(display_name, trust_score)')
+      db.from('pools').select('*, organizer:profiles!organizer_id(display_name, trust_score)')
         .eq('status', 'pending_approval').order('created_at'),
-      supabase.from('pools').select('*, organizer:profiles!organizer_id(display_name, trust_score)')
+      db.from('pools').select('*, organizer:profiles!organizer_id(display_name, trust_score)')
         .in('status', ['open', 'confirmed_purchasing', 'purchased']).order('deadline'),
     ])
     setPendingPools((pending ?? []) as unknown as Pool[])
@@ -309,7 +309,7 @@ export default function AdminDashboard() {
   }
 
   async function fetchDisputes() {
-    const { data } = await supabase
+    const { data } = await db
       .from('dispute_flags')
       .select('*, pool:pools(title), flagger:profiles!flagger_id(display_name)')
       .eq('status', 'open').order('created_at')
@@ -318,8 +318,8 @@ export default function AdminDashboard() {
 
   async function fetchLedger() {
     const [{ data: contribs, error }, { data: sent, error: sentError }] = await Promise.all([
-      supabase.from('pool_contributions').select('amount, status, pool_id, pool:pools(title, status)').in('status', ['confirmed', 'pending']),
-      supabase.from('payout_transfers').select('pool_id, amount_ghs, transfer_fee_ghs').eq('status', 'success'),
+      db.from('pool_contributions').select('amount, status, pool_id, pool:pools(title, status)').in('status', ['confirmed', 'pending']),
+      db.from('payout_transfers').select('pool_id, amount_ghs, transfer_fee_ghs').eq('status', 'success'),
     ])
     // Without both halves the balance would be wrong, so keep the last good one.
     if (error || sentError) { toast.error("Couldn't load the escrow balance"); return }
@@ -355,14 +355,14 @@ export default function AdminDashboard() {
 
   async function fetchPayouts() {
     const [{ data: txns }, { data: pools }, { data: contribs }, { data: accounts }, { data: active }] = await Promise.all([
-      supabase.from('payout_transfers')
+      db.from('payout_transfers')
         .select('*, pool:pools(title, status), payout_account:payout_accounts(id, bank_name, account_number_masked), triggerer:profiles!triggered_by(display_name)')
         .order('created_at', { ascending: false }),
-      supabase.from('pools').select('*, organizer:profiles!organizer_id(display_name)')
+      db.from('pools').select('*, organizer:profiles!organizer_id(display_name)')
         .in('status', ['purchased', 'fulfilled']).order('deadline'),
-      supabase.from('pool_contributions').select('amount, pool_id').eq('status', 'confirmed'),
-      supabase.from('payout_accounts').select('*'),
-      supabase.from('payout_transfers').select('*').in('status', ['pending', 'otp', 'success']),
+      db.from('pool_contributions').select('amount, pool_id').eq('status', 'confirmed'),
+      db.from('payout_accounts').select('*'),
+      db.from('payout_transfers').select('*').in('status', ['pending', 'otp', 'success']),
     ])
 
     setTransfers((txns ?? []) as unknown as PayoutTransfer[])
@@ -380,7 +380,7 @@ export default function AdminDashboard() {
       if (!activeByPool[t.pool_id]) activeByPool[t.pool_id] = t
     }
 
-    setEligiblePools((pools ?? []).map(p => ({
+    setEligiblePools(((pools ?? []) as (Pool & { organizer: any })[]).map(p => ({
       pool: p as Pool,
       total: byPool[(p as Pool).id] ?? 0,
       payoutAccount: accountsByOrganizer[(p as Pool).organizer_id] ?? null,
@@ -487,7 +487,7 @@ export default function AdminDashboard() {
   }
 
   async function resolveDispute(disputeId: string, notes: string) {
-    const { error } = await supabase.from('dispute_flags')
+    const { error } = await db.from('dispute_flags')
       .update({ status: 'resolved', admin_notes: notes }).eq('id', disputeId)
     if (error) { toast.error('Failed to resolve'); return }
     toast.success('Dispute resolved')
@@ -514,17 +514,7 @@ export default function AdminDashboard() {
     }
     setForceFollowing(true)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const res = await fetch('/.netlify/functions/force-follow', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session?.access_token ?? ''}`,
-        },
-        body: JSON.stringify({ targetId: forceFollowTarget }),
-      })
-      const data = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(data?.error ?? `Request failed (${res.status})`)
+      const data = await api<{ total: number }>('fn/force-follow', { targetId: forceFollowTarget })
       toast.success(`All ${data.total} users now follow this account`)
       fetchUsers()
     } catch (err: unknown) {
@@ -535,7 +525,7 @@ export default function AdminDashboard() {
   }
 
   async function reviewVerification(reqId: string, status: 'approved' | 'rejected', notes: string) {
-    const { error } = await supabase.from('verification_requests')
+    const { error } = await db.from('verification_requests')
       .update({
         status,
         admin_notes: notes,
@@ -548,14 +538,14 @@ export default function AdminDashboard() {
     if (status === 'approved') {
       const req = verificationRequests.find(r => r.id === reqId)
       if (req) {
-        const { error: verr } = await supabase.rpc('kyemp3_set_verification', {
+        const { error: verr } = await db.rpc('kyemp3_set_verification', {
           p_user_id: req.user_id,
           p_verified: true,
           p_level: 'blue',
           p_kyc_status: 'verified',
         })
         if (verr) { toast.error(verr.message); return }
-        await supabase.from('notifications').insert({
+        await db.from('notifications').insert({
           user_id: req.user_id,
           title: "You're now Verified (Blue) on Kyemp3",
           body: `${profile?.display_name ?? 'An admin'} approved your KYC verification at the blue tier. Your badge now shows on your profile and across the platform.`,
@@ -579,7 +569,7 @@ export default function AdminDashboard() {
       if (reqId) {
         const req = verificationRequests.find(r => r.id === reqId)
         if (req) {
-          await supabase.from('notifications').insert({
+          await db.from('notifications').insert({
             user_id: req.user_id,
             title: 'Verification rejected',
             body: `Your KYC verification was rejected${notes ? `: ${notes}` : ''}. You can resubmit from your account settings.`,

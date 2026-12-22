@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { isPast } from 'date-fns'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Market } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { closesLabel } from '@/lib/pools'
@@ -21,10 +21,10 @@ export default function MarketsPage() {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('markets').select('*').in('status', ['open', 'closed', 'fulfilled']).order('created_at', { ascending: false })
       if (!error && data && data.length > 0) {
-        const { data: stats } = await supabase.from('market_stats').select('*').in('market_id', data.map(m => m.id))
+        const { data: stats } = await db.from('market_stats').select('*').in('market_id', data.map((m: Market) => m.id))
         const byId = new Map(((stats ?? []) as Stats[]).map(s => [s.market_id, s]))
         if (!cancelled) setMarkets((data as Market[]).map(m => ({ ...m, buyer_count: byId.get(m.id)?.buyer_count ?? 0 })))
       } else if (!error && !cancelled) setMarkets([])

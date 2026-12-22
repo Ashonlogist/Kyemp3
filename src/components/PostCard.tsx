@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, Loader2, Trash2 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { Icon } from '@/components/kit'
 import FollowButton from '@/components/FollowButton'
 import { cn } from '@/lib/utils'
@@ -37,9 +37,9 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
   useEffect(() => {
     let cancelled = false
     const q: PromiseLike<unknown>[] = [
-      supabase.from('comments').select('id', { count: 'exact', head: true }).eq('post_id', post.id),
+      db.from('comments').select('id', { count: 'exact', head: true }).eq('post_id', post.id),
     ]
-    if (isPoll) q.push(supabase.from('poll_votes').select('*').eq('post_id', post.id))
+    if (isPoll) q.push(db.from('poll_votes').select('*').eq('post_id', post.id))
     Promise.all(q).then(([c, v]) => {
       if (cancelled) return
       const count = (c as { count: number | null }).count ?? 0
@@ -64,12 +64,12 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
   async function vote(index: number) {
     if (!currentUserId || myVote !== null || voting) return
     setVoting(true)
-    const { error: delErr } = await supabase.from('poll_votes').delete().eq('post_id', post.id).eq('user_id', currentUserId)
+    const { error: delErr } = await db.from('poll_votes').delete().eq('post_id', post.id).eq('user_id', currentUserId)
     if (!delErr) {
-      await supabase.from('poll_votes').insert({ post_id: post.id, user_id: currentUserId, option_index: index })
+      await db.from('poll_votes').insert({ post_id: post.id, user_id: currentUserId, option_index: index })
     }
     setVoting(false)
-    const { data } = await supabase.from('poll_votes').select('*').eq('post_id', post.id)
+    const { data } = await db.from('poll_votes').select('*').eq('post_id', post.id)
     setVotes((data ?? []) as PollVote[])
     setMyVote(index)
   }
@@ -77,7 +77,7 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
   async function remove() {
     if (!canDelete) return
     setDeleting(true)
-    const { error } = await supabase.from('posts').delete().eq('id', post.id)
+    const { error } = await db.from('posts').delete().eq('id', post.id)
     setDeleting(false)
     if (!error) onDeleted?.(post.id)
   }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { isPast } from 'date-fns'
 import { toast } from 'sonner'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Market, MarketProduct, MarketSelection } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { marketCloseAction, marketOrderAction } from '@/lib/api'
@@ -39,14 +39,14 @@ export default function MarketDetailPage() {
   const fetchData = useCallback(async () => {
     if (!id) return
     const [mRes, pRes, sRes, gRes, oRes] = await Promise.all([
-      supabase.from('markets').select('*, creator:profiles!creator_id(id, display_name, avatar_url, verification_level, is_verified)').eq('id', id).maybeSingle(),
-      supabase.from('market_products').select('*').eq('market_id', id).order('created_at', { ascending: true }),
-      supabase.from('market_stats').select('buyer_count, selection_count, total_raised').eq('market_id', id).maybeSingle(),
+      db.from('markets').select('*, creator:profiles!creator_id(id, display_name, avatar_url, verification_level, is_verified)').eq('id', id).maybeSingle(),
+      db.from('market_products').select('*').eq('market_id', id).order('created_at', { ascending: true }),
+      db.from('market_stats').select('buyer_count, selection_count, total_raised').eq('market_id', id).maybeSingle(),
       userId
-        ? supabase.from('group_members').select('group:groups(id, name)').eq('user_id', userId)
+        ? db.from('group_members').select('group:groups(id, name)').eq('user_id', userId)
         : Promise.resolve({ data: [] as unknown[] }),
       userId
-        ? supabase.from('market_selections').select('*, product:market_products(*)').eq('market_id', id).eq('buyer_id', userId)
+        ? db.from('market_selections').select('*, product:market_products(*)').eq('market_id', id).eq('buyer_id', userId)
           .in('status', ['pending', 'confirmed', 'paid', 'refunded'])
         : Promise.resolve({ data: [] as unknown[] }),
     ])

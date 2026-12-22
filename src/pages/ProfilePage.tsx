@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon, CreditCard, Trash2, Landmark, Plus, BellRing } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { auth, db } from '@/lib/db'
 import { uploadToStorage, listSavedCards, removeCard, payoutAccountAction } from '@/lib/api'
 import { loadPreferences, setPreference, hasPushSubscription, enablePush, disablePush, isPushSupported, DEFAULT_PREFS, CATEGORY_LABELS, CHANNEL_LABELS, type NotificationPref } from '@/lib/push'
 import type { PoolContribution, Profile, VerificationLevel, SavedPaymentMethod, PayoutAccount } from '@/types'
@@ -47,6 +47,7 @@ export default function ProfilePage() {
   const [editingBio, setEditingBio] = useState(false)
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
+  const [emailPassword, setEmailPassword] = useState('')
   const [phone, setPhone] = useState('')
   const [socialHandle, setSocialHandle] = useState('')
   const [bio, setBio] = useState('')
@@ -77,7 +78,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!profile) return
-    supabase
+    db
       .from('pool_contributions')
       .select('*, pool:pools(id, title, pool_type, status, organizer_id)')
       .eq('user_id', profile.id)
@@ -102,7 +103,7 @@ export default function ProfilePage() {
     let cancelled = false
     setLoadingPayouts(true)
     const load = async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('payout_accounts')
         .select('*')
         .eq('organizer_id', profile.id)
@@ -212,7 +213,7 @@ export default function ProfilePage() {
       setAccountNumber('')
       setRecipientName('')
       setResolvedName('')
-      const { data } = await supabase
+      const { data } = await db
         .from('payout_accounts')
         .select('*')
         .eq('organizer_id', profile.id)
@@ -282,30 +283,22 @@ export default function ProfilePage() {
 
       if (phone.trim()) {
         updates.phone = phone.trim()
-        if (phone.trim() !== profile.phone) {
-          updates.phone_verified = false
-          updates.otp_secret = null
-        }
       }
 
       const emailChanged = email.trim() && email.trim() !== profile.email
       if (emailChanged) {
-        const { error: authErr } = await supabase.auth.updateUser({ email: email.trim() })
-        if (authErr) throw authErr
-        updates.email = email.trim()
+        await auth.changeEmail(email, emailPassword)
+        setEmailPassword('')
       }
 
-      const { error } = await supabase.from('profiles').update(updates).eq('id', profile.id)
+      const { error } = await db.from('profiles').update(updates).eq('id', profile.id)
       if (error) throw error
 
       await refreshProfile()
       setEditingBio(false)
-      toast.success(emailChanged
-        ? 'Profile updated — check your inbox to confirm the new email'
-        : 'Profile updated')
+      toast.success('Profile updated')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update profile'
-      toast.error(msg.includes('already been registered') ? 'That email is already in use' : msg)
+      toast.error(err instanceof Error ? err.message : 'Failed to update profile')
     } finally {
       setSavingProfile(false)
     }
@@ -319,8 +312,8 @@ export default function ProfilePage() {
     }
     setUploadingAvatar(true)
     try {
-      const url = await uploadToStorage(`${profile.id}/avatars`, file)
-      const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', profile.id)
+      const url = await uploadToStorage(file)
+      const { error } = await db.from('profiles').update({ avatar_url: url }).eq('id', profile.id)
       if (error) throw error
       await refreshProfile()
       toast.success('Profile picture updated')
@@ -450,6 +443,12 @@ export default function ProfilePage() {
                 <div>
                   <Label htmlFor="pf-email">Email</Label>
                   <Input id="pf-email" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} className="mt-1" />
+                  {email.trim() !== (profile.email ?? '') && (
+                    <div className="mt-3">
+                      <Label htmlFor="pf-email-password">Your password, to change your email</Label>
+                      <Input id="pf-email-password" type="password" autoComplete="current-password" value={emailPassword} onChange={e => setEmailPassword(e.target.value)} className="mt-1" />
+                    </div>
+                  )}
                   <p className="text-[11px] text-muted-foreground mt-1">You'll need to confirm a new email before it takes effect.</p>
                 </div>
                 <div>

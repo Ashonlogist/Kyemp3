@@ -7,6 +7,7 @@ import Navbar, { BottomNav } from '@/components/Navbar'
 import SearchBar from '@/components/SearchBar'
 import { cn } from '@/lib/utils'
 import AuthPage from '@/pages/AuthPage'
+import ResetPasswordPage from '@/pages/ResetPasswordPage'
 import TermsPage from '@/pages/TermsPage'
 import PoolsPage from '@/pages/PoolsPage'
 import HomePage from '@/pages/HomePage'
@@ -69,6 +70,7 @@ export default function App() {
           <Toaster position="top-center" richColors />
           <Routes>
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/verify" element={<VerificationPage />} />
             <Route path="/messages" element={<Layout><DMsPage /></Layout>} />

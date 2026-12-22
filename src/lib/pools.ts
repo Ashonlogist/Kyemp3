@@ -1,10 +1,10 @@
 import { differenceInCalendarDays, isPast } from 'date-fns'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Pool, PoolStats } from '@/types'
 
 export const VISIBLE_POOL_STATUSES = ['open', 'confirmed_purchasing', 'purchased', 'fulfilled']
 
-export { FEE_PERCENT, PAYSTACK_PERCENT, TRANSFER_FEE_GHS, feesOn, paidFor, refundFor, transferFee } from '../../supabase/functions/_shared/fee'
+export { FEE_PERCENT, PAYSTACK_PERCENT, TRANSFER_FEE_GHS, feesOn, paidFor, refundFor, transferFee } from '../../shared/fee'
 
 export function ghs(n: number | null | undefined): string {
   return `GHS ${(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n ?? 0) ? 0 : 2, maximumFractionDigits: 2 })}`
@@ -71,7 +71,7 @@ export function closesLabel(date: string): string {
 
 export async function withPoolStats(pools: Pool[]): Promise<Pool[]> {
   if (pools.length === 0) return pools
-  const { data } = await supabase.from('pool_stats').select('*').in('pool_id', pools.map(p => p.id))
+  const { data } = await db.from('pool_stats').select('*').in('pool_id', pools.map(p => p.id))
   const stats = new Map(((data ?? []) as PoolStats[]).map(s => [s.pool_id, s]))
   return pools.map(p => {
     const s = stats.get(p.id)

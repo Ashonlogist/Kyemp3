@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { RoundButton } from '@/components/kit'
 import { toast } from 'sonner'
@@ -15,7 +15,7 @@ export default function LikeButton({ poolId, tone = 'glass' }: { poolId: string;
   useEffect(() => {
     if (!profile) return
     let cancelled = false
-    void supabase.from('likes').select('id').eq('user_id', profile.id).eq('pool_id', poolId).maybeSingle()
+    void db.from('likes').select('id').eq('user_id', profile.id).eq('pool_id', poolId).maybeSingle()
       .then(({ data }) => { if (!cancelled) setLiked(!!data) })
     return () => { cancelled = true }
   }, [profile, poolId])
@@ -24,8 +24,8 @@ export default function LikeButton({ poolId, tone = 'glass' }: { poolId: string;
     if (!profile) return navigate('/auth')
     setSaving(true)
     const { error } = liked
-      ? await supabase.from('likes').delete().eq('user_id', profile.id).eq('pool_id', poolId)
-      : await supabase.from('likes').insert({ user_id: profile.id, pool_id: poolId })
+      ? await db.from('likes').delete().eq('user_id', profile.id).eq('pool_id', poolId)
+      : await db.from('likes').insert({ user_id: profile.id, pool_id: poolId })
     if (error) toast.error(error.message)
     else setLiked(!liked)
     setSaving(false)

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
+import { addOnce, watchNew } from '@/lib/live'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,9 +31,17 @@ export default function PoolChatRoom({ poolId, onClose }: Props) {
     loadChatRoom()
   }, [profile, poolId])
 
+  const roomId = chatRoom?.id
+  useEffect(() => {
+    if (!roomId) return
+    return watchNew<Message & { sender: Profile }>(
+      { table: 'messages', column: 'chat_room_id', value: roomId, select: '*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified)' },
+      row => setMessages(prev => addOnce(prev, row)))
+  }, [roomId])
+
   async function loadChatRoom() {
     try {
-      const { data: room } = await supabase
+      const { data: room } = await db
         .from('chat_rooms')
         .select('id')
         .eq('pool_id', poolId)
@@ -42,7 +51,7 @@ export default function PoolChatRoom({ poolId, onClose }: Props) {
       if (room) {
         roomId = room.id
       } else {
-        const { data: newRoom, error: roomErr } = await supabase
+        const { data: newRoom, error: roomErr } = await db
           .from('chat_rooms')
           .insert({ pool_id: poolId })
           .select('id')
@@ -53,7 +62,7 @@ export default function PoolChatRoom({ poolId, onClose }: Props) {
 
       setChatRoom({ id: roomId })
 
-      const { data: msgs } = await supabase
+      const { data: msgs } = await db
         .from('messages')
         .select('*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified)')
         .eq('chat_room_id', roomId)
@@ -61,20 +70,6 @@ export default function PoolChatRoom({ poolId, onClose }: Props) {
         .limit(200)
 
       setMessages((msgs ?? []) as (Message & { sender: Profile })[])
-
-      const channel = supabase
-        .channel(`chat-room-${roomId}`)
-        .on('postgres_changes', {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages',
-          filter: `chat_room_id=eq.${roomId}`,
-        }, payload => {
-          setMessages(prev => [...prev, payload.new as (Message & { sender: Profile })])
-        })
-        .subscribe()
-
-      return () => { supabase.removeChannel(channel) }
     } catch (err) {
       console.error('Failed to load chat room:', err)
     } finally {
@@ -86,11 +81,12 @@ export default function PoolChatRoom({ poolId, onClose }: Props) {
     if (!input.trim() || !chatRoom || !profile) return
     setSending(true)
     try {
-      await supabase.from('messages').insert({
+      const { data, error } = await db.from('messages').insert({
         chat_room_id: chatRoom.id,
-        sender_id: profile.id,
         content: input.trim(),
-      })
+      }).select('*, sender:profiles!sender_id(id, display_name, avatar_url, verification_level, is_verified)').single()
+      if (error) throw error
+      setMessages(prev => addOnce(prev, data))
       setInput('')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to send message'

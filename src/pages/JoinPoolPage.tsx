@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { chargeCard, checkPayment, initiatePayment } from '@/lib/api'
 import type { Pool } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
@@ -30,7 +30,7 @@ export default function JoinPoolPage() {
     if (!id) return
     let cancelled = false
     void (async () => {
-      const { data } = await supabase.from('pools').select('*').eq('id', id).maybeSingle()
+      const { data } = await db.from('pools').select('*').eq('id', id).maybeSingle()
       const [withStats] = data ? await withPoolStats([data as Pool]) : []
       if (cancelled) return
       setPool(withStats ?? null)

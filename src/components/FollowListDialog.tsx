@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loader2, MessageCircle, Users } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import type { Profile } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -39,7 +39,7 @@ export default function FollowListDialog({
     setLoading(true)
     setTab(initialTab)
     if (profile) {
-      supabase
+      db
         .from('follows')
         .select('following_id')
         .eq('follower_id', profile.id)
@@ -48,13 +48,13 @@ export default function FollowListDialog({
         })
     }
     Promise.all([
-      supabase
+      db
         .from('follows')
-        .select('follower:profiles!follows_follower_id_fkey(*)')
+        .select('follower:profiles!follower_id(*)')
         .eq('following_id', userId),
-      supabase
+      db
         .from('follows')
-        .select('following:profiles!follows_following_id_fkey(*)')
+        .select('following:profiles!following_id(*)')
         .eq('follower_id', userId),
     ]).then(([f, g]) => {
       const fRows = (f.data ?? []) as unknown as { follower: Profile | null }[]
@@ -71,7 +71,7 @@ export default function FollowListDialog({
 
   function refreshFollowingIds() {
     if (!profile) return
-    supabase
+    db
       .from('follows')
       .select('following_id')
       .eq('follower_id', profile.id)

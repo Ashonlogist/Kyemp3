@@ -4,7 +4,8 @@ import {
   ShieldCheck, CheckCircle2, AlertCircle, ArrowLeft, ArrowRight,
   IdCard, Camera, UploadCloud, X, Eye, Lock, BadgeCheck, Hourglass, FileWarning,
 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { uploadPrivate } from '@/lib/api'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -41,15 +42,6 @@ export default function VerificationPage() {
     e.target.value = ''
   }
 
-  async function uploadFile(file: File, key: string): Promise<string> {
-    const { data, error } = await supabase.storage
-      .from('kyc-documents')
-      .upload(`${profile!.id}/${crypto.randomUUID()}-${key}`, file, { cacheControl: '3600', upsert: false })
-    if (error) throw error
-    const { data: urlData } = await supabase.storage.from('kyc-documents').getPublicUrl(data.path)
-    return urlData.publicUrl
-  }
-
   async function handleSubmit() {
     if (!profile || !idUpload?.file || !selfieUpload?.file) {
       toast.error('Upload both documents to continue')
@@ -58,17 +50,16 @@ export default function VerificationPage() {
     setSubmitting(true)
     try {
       const [idDocumentUrl, selfieUrl] = await Promise.all([
-        uploadFile(idUpload.file, 'id'),
-        uploadFile(selfieUpload.file, 'selfie'),
+        uploadPrivate(idUpload.file),
+        uploadPrivate(selfieUpload.file),
       ])
-      const { error } = await supabase.from('verification_requests').insert({
+      const { error } = await db.from('verification_requests').insert({
         user_id: profile.id,
         id_document_url: idDocumentUrl,
         selfie_url: selfieUrl,
         status: 'pending',
       })
       if (error) throw error
-      await supabase.from('profiles').update({ kyc_status: 'pending' }).eq('id', profile.id)
       await refreshProfile()
       toast.success('Verification submitted! You will be notified once reviewed.')
     } catch (err: unknown) {

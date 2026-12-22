@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, Info, ShieldCheck, RotateCcw, Users } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { notifyPoolSubmitted, siteUrl } from '@/lib/api'
 import type { Pool, PoolType } from '@/types'
@@ -77,7 +77,7 @@ export default function CreatePoolPage() {
   useEffect(() => {
     if (!groupId) return
     void (async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('groups')
         .select('name')
         .eq('id', groupId)
@@ -89,7 +89,7 @@ export default function CreatePoolPage() {
   useEffect(() => {
     if (!repoolId) return
     ;(async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('pools')
         .select('*')
         .eq('id', repoolId)
@@ -188,7 +188,7 @@ export default function CreatePoolPage() {
         }
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('pools')
         .insert({ ...base, ...extras })
         .select('id')
@@ -206,7 +206,7 @@ export default function CreatePoolPage() {
       // If created from a group context, record the share + notify members.
       if (groupId) {
         try {
-          await supabase.from('share_events').insert({
+          await db.from('share_events').insert({
             pool_id: data.id,
             shared_by_user_id: profile.id,
             destination_type: 'group',

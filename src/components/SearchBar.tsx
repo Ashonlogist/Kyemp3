@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Users, Package, Store, MessagesSquare, X, Star, TrendingUp, ChevronRight } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/db'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import UserAvatar from '@/components/UserAvatar'
@@ -81,29 +81,29 @@ export default function SearchBar({ mode }: { mode: 'inline' | 'overlay' }) {
     setLoading(true)
     const limit = overlay ? 6 : 4
     Promise.all([
-      supabase
+      db
         .from('profiles')
         .select('id, display_name, avatar_url, bio, trust_score, followers_count, is_verified, verification_level')
-        .or(`display_name.ilike.%${debounced}%,bio.ilike.%${debounced}%`)
+        .or([['display_name', 'ilike', debounced], ['bio', 'ilike', debounced]])
         .limit(limit),
-      supabase
+      db
         .from('pools')
         .select('id, title, image_url, status, pool_type, price_per_participant, discounted_price, price_per_unit, organizer:profiles!organizer_id(display_name)')
         .in('status', POOL_STATUSES)
-        .or(`title.ilike.%${debounced}%,description.ilike.%${debounced}%`)
+        .or([['title', 'ilike', debounced], ['description', 'ilike', debounced]])
         .order('created_at', { ascending: false })
         .limit(limit),
-      supabase
+      db
         .from('markets')
         .select('id, title, cover_image_url, status')
         .in('status', ['open', 'closed'])
-        .or(`title.ilike.%${debounced}%,description.ilike.%${debounced}%`)
+        .or([['title', 'ilike', debounced], ['description', 'ilike', debounced]])
         .order('created_at', { ascending: false })
         .limit(limit),
-      supabase
+      db
         .from('groups')
         .select('id, name, description')
-        .ilike('name', `%${debounced}%`)
+        .ilike('name', debounced)
         .order('created_at', { ascending: false })
         .limit(limit),
     ])

@@ -8,6 +8,8 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     strictPort: false,
+    // `npm run dev:api` runs the backend here.
+    proxy: { '/api': 'http://localhost:8787' },
   },
   resolve: {
     alias: {
