@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { DEAD_POOL_STATUSES, refundPool } from "../_shared/refund.ts";
 import { notifyUser, notifyRole } from "../_shared/notify.ts";
 
 // Days a pool may sit in confirmed_purchasing before admins get a "stuck pool"
@@ -47,6 +48,24 @@ Deno.serve(async (req: Request) => {
 
     const now = new Date().toISOString();
 
+    // Finish refunds for pools that ended earlier: ones Paystack turned down,
+    // and pools an admin cancelled before cancelling sent money back.
+    let refundsRetried = 0;
+    const { data: owed } = await supabase
+      .from("pool_contributions")
+      .select("pool_id, pool:pools!inner(id, title, status)")
+      .eq("status", "confirmed")
+      .in("pool.status", DEAD_POOL_STATUSES);
+    const owedPools = new Map<string, { id: string; title: string }>();
+    for (const row of owed ?? []) {
+      const pool = (Array.isArray(row.pool) ? row.pool[0] : row.pool) as { id: string; title: string };
+      owedPools.set(row.pool_id, pool);
+    }
+    for (const pool of owedPools.values()) {
+      const { started } = await refundPool(supabase, PAYSTACK_SECRET, pool, "The pool didn't go ahead");
+      refundsRetried += started;
+    }
+
     // Find all open pools past their deadline
     const { data: expiredPools } = await supabase
       .from("pools")
@@ -56,7 +75,7 @@ Deno.serve(async (req: Request) => {
 
     if (!expiredPools || expiredPools.length === 0) {
       return new Response(
-        JSON.stringify({ processed: 0, message: "No expired pools found" }),
+        JSON.stringify({ processed: 0, refunds_retried: refundsRetried, message: "No expired pools found" }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -95,71 +114,9 @@ Deno.serve(async (req: Request) => {
         .update({ status: "failed_refunded" })
         .eq("id", pool.id);
 
-      // Get all confirmed contributions to refund
-      const { data: contribs } = await supabase
-        .from("pool_contributions")
-        .select("id, user_id, amount, paystack_reference")
-        .eq("pool_id", pool.id)
-        .eq("status", "confirmed");
+      const { started: refundsInitiated } = await refundPool(supabase, PAYSTACK_SECRET, pool, "The pool didn't fill in time");
 
-      let refundsInitiated = 0;
-
-      for (const contrib of contribs ?? []) {
-        if (!contrib.paystack_reference) continue;
-
-        // Initiate Paystack refund
-        const refundRes = await fetch("https://api.paystack.co/refund", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${PAYSTACK_SECRET}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            transaction: contrib.paystack_reference,
-            amount: Math.round(contrib.amount * 100),
-            merchant_note: `Pool failed — ${pool.title}`,
-          }),
-        });
-
-        const refundData = await refundRes.json();
-        const refundId = refundData.data?.id ? String(refundData.data.id) : null;
-        const refundStatus = refundData.status ? "pending" : "failed";
-
-        // Record refund event
-        await supabase.from("refund_events").insert({
-          contribution_id: contrib.id,
-          pool_id: pool.id,
-          user_id: contrib.user_id,
-          amount: contrib.amount,
-          paystack_refund_id: refundId,
-          status: refundStatus,
-          reason: `Pool did not fill by deadline`,
-        });
-
-        if (refundStatus === "pending") {
-          refundsInitiated++;
-        }
-
-        // Notify participant
-        await notifyUser(supabase, contrib.user_id, "payments", {
-          title: "Pool failed — refund initiated",
-          body: `"${pool.title}" didn't fill in time. Your GHS ${contrib.amount.toLocaleString()} will be refunded within 3–5 business days.`,
-          type: "pool_failed",
-          poolId: pool.id,
-          email: {
-            subject: `"${pool.title}" didn't fill — refund on the way`,
-            title: "Pool failed — refund initiated",
-            body: `Unfortunately "${pool.title}" didn't reach its target before the deadline. Your contribution is being refunded.`,
-            rows: [
-              { label: "Amount", value: `GHS ${contrib.amount.toLocaleString()}` },
-              { label: "Status", value: refundStatus === "pending" ? "Refund initiated" : "Refund failed — contact support" },
-            ],
-            action: { label: "View pools", url: "/pools" },
-          },
-        });
-      }
-
-      // Also refund pending contributions (cancel them)
+      // Nobody has paid these yet, so there's nothing to send back
       await supabase
         .from("pool_contributions")
         .update({ status: "failed" })
@@ -220,7 +177,7 @@ Deno.serve(async (req: Request) => {
     }
 
     return new Response(
-      JSON.stringify({ processed: results.length, results }),
+      JSON.stringify({ processed: results.length, refunds_retried: refundsRetried, results }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err: unknown) {

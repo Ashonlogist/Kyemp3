@@ -77,10 +77,8 @@ export default function PublicProfilePage() {
 
   return (
     <div className="min-h-screen">
-      <div className="relative hero-gradient overflow-hidden">
-        <div className="absolute size-64 rounded-full bg-white/10 blur-3xl -top-16 -right-16 animate-float-slow" />
-        <div className="absolute size-48 rounded-full bg-yellow-400/10 blur-3xl bottom-0 -left-12 animate-float" />
-        <div className="max-w-2xl mx-auto px-4 py-10 flex flex-wrap items-center justify-between gap-4">
+      <div className="mx-auto max-w-2xl px-4 pt-4">
+        <div className="rounded-[36px] bg-ink p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
               <UserAvatar
@@ -88,11 +86,11 @@ export default function PublicProfilePage() {
                 display_name={targetProfile.display_name}
                 verification_level={targetProfile.verification_level}
                 is_verified={targetProfile.is_verified}
-                className="size-20 rounded-full ring-4 ring-white/20 shadow-xl"
+                className="size-20 rounded-full "
               />
             </div>
             <div className="min-w-0">
-              <h1 className="text-2xl font-black text-white">
+              <h1 className="text-[32px] leading-none font-medium text-white">
                 <DisplayName
                   name={targetProfile.display_name}
                   level={targetProfile.verification_level}
@@ -101,7 +99,7 @@ export default function PublicProfilePage() {
                 />
               </h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                {targetProfile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
+                {targetProfile.role === 'admin' && <Badge variant="accent" className="text-xs">Admin</Badge>}
                 {targetProfile.is_verified && (
                   <Badge variant={VERIFIED_BADGE[targetProfile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">
                     <ShieldCheck className="size-3" />
@@ -109,17 +107,17 @@ export default function PublicProfilePage() {
                   </Badge>
                 )}
                 <div className="flex items-center gap-1 bg-white/15 rounded-full px-2 py-0.5">
-                  <Star className="size-3 fill-gold text-gold" />
-                  <span className="text-xs font-bold text-white">{targetProfile.trust_score?.toFixed(1) ?? '—'}</span>
+                  <Star className="size-3 fill-current text-white" />
+                  <span className="text-xs font-medium text-white">{targetProfile.trust_score?.toFixed(1) ?? '—'}</span>
                 </div>
               </div>
             </div>
           </div>
           {profile && profile.id !== targetProfile.id && (
             <div className="flex gap-2 flex-wrap">
-              <FollowButton userId={targetProfile.id} followersCount={targetProfile.followers_count} />
-              <Button variant="outline" size="sm" className="border-white/30 text-white bg-white/10 hover:bg-white/20 backdrop-blur-sm" asChild>
-                <Link to="/messages">
+              <FollowButton userId={targetProfile.id} />
+              <Button variant="outline" size="sm" className="bg-white/14 text-white hover:bg-white/24" asChild>
+                <Link to={`/messages?user=${targetProfile.id}`}>
                   <Mail className="size-4 mr-1" />Message
                 </Link>
               </Button>
@@ -128,7 +126,7 @@ export default function PublicProfilePage() {
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 pt-4 pb-8 space-y-5">
+      <div className="max-w-2xl mx-auto px-4 pt-3.5 pb-8 space-y-3.5">
         <Card>
           <CardContent className="pt-5 space-y-4">
             {targetProfile.bio ? (

@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { feesOn, paidFor } from "../_shared/fee.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -93,7 +94,7 @@ Deno.serve(async (req: Request) => {
     const prodById = new Map((products as { id: string; name: string; unit_price: number; max_quantity: number | null; min_quantity: number | null }[]).map((p) => [p.id, p]));
 
     let amount = 0;
-    const validated: { market_product_id: string; quantity: number; amount: number }[] = [];
+    const validated: { market_product_id: string; quantity: number; amount: number; fee_ghs: number; processing_fee_ghs: number }[] = [];
     for (const item of items as { market_product_id: string; quantity: number }[]) {
       const qty = Math.floor(Number(item.quantity));
       if (!qty || qty <= 0) throw new Error("Invalid quantity");
@@ -107,11 +108,13 @@ Deno.serve(async (req: Request) => {
       }
       const line = Math.round(Number(prod.unit_price) * qty * 100) / 100;
       amount += line;
-      validated.push({ market_product_id: prod.id, quantity: qty, amount: line });
+      validated.push({ market_product_id: prod.id, quantity: qty, amount: line, ...feesOn(line) });
     }
     if (amount <= 0) throw new Error("Invalid order amount");
 
-    const amountPesewas = Math.round(amount * 100);
+    // Each line carries its own fees, so one line can be refunded exactly.
+    const total = Math.round(validated.reduce((sum, v) => sum + paidFor(v), 0) * 100) / 100;
+    const amountPesewas = Math.round(total * 100);
     const reference = `kyemp3m_${market_id.slice(0, 8)}_${user.id.slice(0, 8)}_${Date.now()}`;
     const email = profile?.email ?? `${user.id}@kyemp3.local`;
 
@@ -122,6 +125,38 @@ Deno.serve(async (req: Request) => {
       display_name: profile?.display_name ?? "",
       save_card: channel === "card" && !!save_card,
     };
+
+    // A buyer has one order row per product, so a second checkout would replace
+    // the first. Never let that happen to one that's already paid for.
+    const { data: alreadyPaid, error: paidErr } = await supabase
+      .from("market_selections")
+      .select("market_product_id")
+      .eq("market_id", market_id)
+      .eq("buyer_id", user.id)
+      .in("market_product_id", productIds)
+      .in("status", ["confirmed", "paid"]);
+    if (paidErr) throw new Error("Could not check your earlier orders. Please try again.");
+    if (alreadyPaid && alreadyPaid.length > 0) {
+      throw new Error(`You've already paid for "${prodById.get(alreadyPaid[0].market_product_id)?.name}" in this market`);
+    }
+
+    // Save the order before asking for money, so every payment has an order to
+    // land on. One reference covers the whole cart.
+    const { error: saveErr } = await supabase.from("market_selections").upsert(
+      validated.map((v) => ({
+        market_id,
+        market_product_id: v.market_product_id,
+        buyer_id: user.id,
+        quantity: v.quantity,
+        amount: v.amount,
+        fee_ghs: v.fee_ghs,
+        processing_fee_ghs: v.processing_fee_ghs,
+        status: "pending",
+        paystack_reference: reference,
+      })),
+      { onConflict: "market_id,market_product_id,buyer_id" },
+    );
+    if (saveErr) throw new Error("Could not record your order. Please try again.");
 
     let txStatus: string | null = null;
     let gatewayStatus: string | null = null;
@@ -199,26 +234,10 @@ Deno.serve(async (req: Request) => {
           channel,
           authorization_url: initData.data?.authorization_url ?? null,
           access_code: initData.data?.access_code ?? null,
-          amount,
+          amount: total,
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
-    }
-
-    // Upsert pending selections for this cart (one reference covers all).
-    for (const v of validated) {
-      const selPayload = {
-        market_id,
-        market_product_id: v.market_product_id,
-        buyer_id: user.id,
-        quantity: v.quantity,
-        amount: v.amount,
-        status: "pending",
-        paystack_reference: reference,
-      };
-      await supabase.from("market_selections").upsert(selPayload, {
-        onConflict: "market_id,market_product_id,buyer_id",
-      });
     }
 
     return new Response(
@@ -228,7 +247,7 @@ Deno.serve(async (req: Request) => {
         status: txStatus ?? "pending",
         gateway_status: gatewayStatus,
         display_text: displayText ?? "Payment pending verification…",
-        amount,
+        amount: total,
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

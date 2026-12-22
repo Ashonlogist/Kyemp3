@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { notifyUser } from "../_shared/notify.ts";
+import { transferFee } from "../_shared/fee.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -86,8 +87,13 @@ Deno.serve(async (req: Request) => {
         .select("amount")
         .eq("pool_id", pool_id)
         .eq("status", "confirmed");
-      const total = (contributions ?? []).reduce((s, c) => s + Number(c.amount), 0);
-      if (total <= 0) throw new Error("No confirmed contributions to pay out");
+      const held = (contributions ?? []).reduce((s, c) => s + Number(c.amount), 0);
+      if (held <= 0) throw new Error("No confirmed contributions to pay out");
+
+      // Paystack's transfer charge comes out of the payout, not out of our fee.
+      const transfer_fee_ghs = transferFee(account.recipient_type);
+      const total = Math.round((held - transfer_fee_ghs) * 100) / 100;
+      if (total <= 0) throw new Error("This payout is smaller than Paystack's transfer charge");
 
       const amountPesewas = Math.round(total * 100);
       const reference = `kyemp3_payout_${pool_id.slice(0, 8)}_${Date.now()}`;
@@ -97,6 +103,7 @@ Deno.serve(async (req: Request) => {
         .insert({
           pool_id,
           amount_ghs: total,
+          transfer_fee_ghs,
           recipient_id: pool.organizer_id,
           payout_account_id: account.id,
           recipient_code: account.recipient_code,
@@ -134,7 +141,7 @@ Deno.serve(async (req: Request) => {
 
         await notifyUser(supabase, pool.organizer_id, "payments", {
           title: "Payout sent",
-          body: `Your payout of GHS ${total.toFixed(2)} for "${pool.title}" has been initiated.`,
+          body: `Your payout of GHS ${total.toFixed(2)} for "${pool.title}" has been initiated, after Paystack's GHS ${transfer_fee_ghs} transfer charge.`,
           type: "payout_initiated",
           poolId: pool_id,
         });

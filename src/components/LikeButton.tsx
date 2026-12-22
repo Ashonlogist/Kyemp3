@@ -1,66 +1,40 @@
-import { useState } from 'react'
-import { Heart } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
-import { Button } from '@/components/ui/button'
+import { RoundButton } from '@/components/kit'
 import { toast } from 'sonner'
 
-interface Props {
-  poolId: string
-  initialLikes?: number
-  initialLiked?: boolean
-  onLikeChange?: () => void
-}
-
-export default function LikeButton({ poolId, initialLikes = 0, initialLiked = false, onLikeChange }: Props) {
+/** Members can only read their own likes, so this shows a state and no count. */
+export default function LikeButton({ poolId, tone = 'glass' }: { poolId: string; tone?: 'glass' | 'soft' }) {
   const { profile } = useAuth()
-  const [liked, setLiked] = useState(initialLiked)
-  const [count, setCount] = useState(initialLikes)
-  const [loading, setLoading] = useState(false)
+  const navigate = useNavigate()
+  const [liked, setLiked] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!profile) return
+    let cancelled = false
+    void supabase.from('likes').select('id').eq('user_id', profile.id).eq('pool_id', poolId).maybeSingle()
+      .then(({ data }) => { if (!cancelled) setLiked(!!data) })
+    return () => { cancelled = true }
+  }, [profile, poolId])
 
   async function toggle() {
-    if (!profile) return
-    setLoading(true)
-    try {
-      if (liked) {
-        await supabase.from('likes')
-          .delete()
-          .eq('user_id', profile.id)
-          .eq('pool_id', poolId)
-        setCount(c => c - 1)
-      } else {
-        await supabase.from('likes').insert({
-          user_id: profile.id,
-          pool_id: poolId,
-        })
-        setCount(c => c + 1)
-      }
-      setLiked(!liked)
-      onLikeChange?.()
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Action failed'
-      toast.error(msg)
-    } finally {
-      setLoading(false)
-    }
+    if (!profile) return navigate('/auth')
+    setSaving(true)
+    const { error } = liked
+      ? await supabase.from('likes').delete().eq('user_id', profile.id).eq('pool_id', poolId)
+      : await supabase.from('likes').insert({ user_id: profile.id, pool_id: poolId })
+    if (error) toast.error(error.message)
+    else setLiked(!liked)
+    setSaving(false)
   }
 
-  if (!profile) return null
-
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={toggle}
-      disabled={loading}
-      className={`gap-1.5 ${liked ? 'text-destructive hover:text-destructive' : 'text-muted-foreground hover:text-destructive'}`}
-    >
-      {loading ? (
-        <Heart className="size-4 animate-pulse" />
-      ) : (
-        <Heart className={`size-4 ${liked ? 'fill-destructive' : ''}`} />
-      )}
-      {count}
-    </Button>
+    <RoundButton
+      icon="heart" tone={tone} filled={liked} label={liked ? 'Unlike' : 'Like'} aria-pressed={liked}
+      onClick={() => void toggle()} disabled={saving} className={liked ? 'text-brand' : undefined}
+    />
   )
 }

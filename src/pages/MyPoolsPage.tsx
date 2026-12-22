@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Wallet, Loader2, Clock, CheckCircle2, XCircle, ShieldCheck, ArrowRight, PackageCheck, Layers } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { paidFor, refundFor } from '@/lib/pools'
 import type { PoolContribution, Pool, PoolStats } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -154,7 +155,7 @@ export default function MyPoolsPage() {
         </div>
         <div className="text-right shrink-0">
           <div className={`font-bold text-sm ${isRefunded ? 'text-muted-foreground' : 'text-foreground'}`}>
-            {isRefunded ? '–' : ''}GHS {c.amount.toLocaleString()}
+            {isRefunded ? '–' : ''}GHS {(isRefunded ? refundFor(c) : paidFor(c)).toLocaleString()}
           </div>
           <div className="flex items-center gap-0.5 justify-end text-primary opacity-0 group-hover:opacity-100 transition-opacity text-xs font-semibold">
             View <ArrowRight className="size-3" />

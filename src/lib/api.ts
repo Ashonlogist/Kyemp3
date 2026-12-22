@@ -1,7 +1,4 @@
-import { supabase } from '@/lib/supabase'
-
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string
-const ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+import { supabase, supabaseUrl as SUPABASE_URL, supabaseAnonKey as ANON_KEY } from '@/lib/supabase'
 
 async function authHeaders(): Promise<HeadersInit> {
   const { data: { session } } = await supabase.auth.getSession()
@@ -150,7 +147,7 @@ export async function poolStatusAction(params: {
   })
   const data = await res.json()
   if (!res.ok) throw new Error(data.error ?? `Pool status action failed (${res.status})`)
-  return data as { ok: boolean; pool_id: string; status: string }
+  return data as { ok: boolean; pool_id: string; status: string; refunds?: { started: number; failed: number } }
 }
 
 export async function fulfillmentAction(params: {

@@ -55,7 +55,7 @@ export default function ShareSheet({ open, onOpenChange, poolId = null, marketId
     const { sendGroupMessage } = await import('@/lib/api')
     await sendGroupMessage({
       group_id: groupId,
-      content: `${label === 'market' ? 'Check out this market' : 'Check out this pool'} — ${url}`,
+      content: `${label === 'market' ? 'Check out this market' : 'Check out this pool'}: ${url}`,
       message_type: marketId ? 'market_share' : 'pool_share',
       reference_id: marketId ?? poolId,
     })
@@ -66,7 +66,7 @@ export default function ShareSheet({ open, onOpenChange, poolId = null, marketId
 
   async function shareToDM(recipientId: string) {
     const { sendDM } = await import('@/lib/api')
-    await sendDM(recipientId, `${label === 'market' ? 'Check out this market' : 'Check out this pool'} — ${url}`)
+    await sendDM(recipientId, `${label === 'market' ? 'Check out this market' : 'Check out this pool'}: ${url}`)
     await logShare('dm', recipientId, null)
     onOpenChange(false)
     navigate(`/messages?user=${recipientId}`)
@@ -78,7 +78,7 @@ export default function ShareSheet({ open, onOpenChange, poolId = null, marketId
         <DialogHeader>
           <DialogTitle>Share this {label}</DialogTitle>
           <DialogDescription>
-            Invite others to join, group up, and unlock better deals together.
+            The more people see it, the sooner it fills.
           </DialogDescription>
         </DialogHeader>
 
@@ -86,7 +86,7 @@ export default function ShareSheet({ open, onOpenChange, poolId = null, marketId
           <div className="space-y-2">
             <Label>Link</Label>
             <div className="flex gap-2">
-              <Input readOnly value={url} className="flex-1 font-mono text-xs" />
+              <Input readOnly value={url} className="flex-1 " />
               <Button size="icon" variant="outline" onClick={() => void copyLink()} aria-label="Copy link">
                 {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
               </Button>
@@ -103,9 +103,9 @@ export default function ShareSheet({ open, onOpenChange, poolId = null, marketId
                   <button
                     key={g.id}
                     onClick={() => void shareToGroup(g.id)}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border/70 hover:border-primary/40 hover:bg-primary/5 transition-colors text-left"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-[18px] bg-muted hover:bg-accent transition-colors text-left"
                   >
-                    <div className="size-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                    <div className="size-9 rounded-full bg-background flex items-center justify-center shrink-0">
                       <Users className="size-4 text-primary" />
                     </div>
                     <span className="text-sm font-semibold truncate flex-1">{g.name}</span>
@@ -141,11 +141,11 @@ export default function ShareSheet({ open, onOpenChange, poolId = null, marketId
           )}
 
           <a
-            href={`https://wa.me/?text=${encodeURIComponent(`${label === 'market' ? 'Join this market on Kyemp3' : 'Join this pool on Kyemp3'}: ${url}`)}`}
+            href={`https://wa.me/?text=${encodeURIComponent(`${label === 'market' ? 'Join this market on Kyempɛ' : 'Join this pool on Kyempɛ'}: ${url}`)}`}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => void logShare('external_social', null, 'whatsapp')}
-            className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-emerald-500/40 p-3 text-sm font-semibold text-emerald-600 hover:bg-emerald-500/10 transition-colors"
+            className="w-full flex items-center justify-center gap-2 min-h-[58px] rounded-full bg-primary text-[17px] font-medium text-primary-foreground hover:bg-primary/85 transition-colors"
           >
             <LinkIcon className="size-4" />
             Share on WhatsApp

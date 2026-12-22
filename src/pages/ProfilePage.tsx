@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
 import FollowListDialog from '@/components/FollowListDialog'
+import { TRANSFER_FEE_GHS, paidFor, refundFor } from '@/lib/pools'
 import { usePlatformStats } from '@/hooks/usePlatformStats'
 
 const VERIFIED_BADGE: Record<Exclude<VerificationLevel, 'none'> | 'none', { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
@@ -84,8 +85,8 @@ export default function ProfilePage() {
       .then(({ data }) => {
         const contribs = (data ?? []) as unknown as PoolContribution[]
         setContributions(contribs)
-        setTotalContributed(contribs.filter(c => c.status === 'confirmed').reduce((s, c) => s + c.amount, 0))
-        setTotalRefunded(contribs.filter(c => c.status === 'refunded').reduce((s, c) => s + c.amount, 0))
+        setTotalContributed(contribs.filter(c => c.status === 'confirmed').reduce((s, c) => s + paidFor(c), 0))
+        setTotalRefunded(contribs.filter(c => c.status === 'refunded').reduce((s, c) => s + refundFor(c), 0))
         setLoading(false)
       })
   }, [profile])
@@ -348,10 +349,8 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen">
       {/* Hero profile banner */}
-      <div className="relative hero-gradient overflow-hidden">
-        <div className="absolute size-64 rounded-full bg-white/10 blur-3xl -top-16 -right-16 animate-float-slow" />
-        <div className="absolute size-48 rounded-full bg-yellow-400/10 blur-3xl bottom-0 -left-12 animate-float" />
-        <div className="max-w-2xl mx-auto px-4 py-10 flex flex-wrap items-center justify-between gap-4">
+      <div className="mx-auto max-w-2xl px-4 pt-4">
+        <div className="rounded-[36px] bg-ink p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
               <UserAvatar
@@ -359,7 +358,7 @@ export default function ProfilePage() {
                 display_name={profile.display_name}
                 verification_level={profile.verification_level}
                 is_verified={profile.is_verified}
-                className="size-16 rounded-full ring-4 ring-white/20 shadow-xl"
+                className="size-20 rounded-full "
               />
               <input
                 ref={avatarRef}
@@ -379,7 +378,7 @@ export default function ProfilePage() {
               </button>
             </div>
             <div className="min-w-0">
-              <h1 className="text-xl font-black text-white">
+              <h1 className="text-[32px] leading-none font-medium text-white">
                 <DisplayName
                   name={profile.display_name}
                   level={profile.verification_level}
@@ -388,7 +387,7 @@ export default function ProfilePage() {
                 />
               </h1>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                {profile.role === 'admin' && <Badge variant="destructive" className="text-xs">Admin</Badge>}
+                {profile.role === 'admin' && <Badge variant="accent" className="text-xs">Admin</Badge>}
                 {profile.role === 'staff' && <Badge variant="accent" className="text-xs">Staff</Badge>}
                 {profile.is_verified && (
                   <Badge variant={VERIFIED_BADGE[profile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">
@@ -400,8 +399,8 @@ export default function ProfilePage() {
                   <Badge variant="warning" className="text-xs">Verification Pending</Badge>
                 )}
                 <div className="flex items-center gap-1 bg-white/15 rounded-full px-2 py-0.5">
-                  <Star className="size-3 fill-gold text-gold" />
-                  <span className="text-xs font-bold text-white">{profile.trust_score?.toFixed(1) ?? '—'}</span>
+                  <Star className="size-3 fill-current text-white" />
+                  <span className="text-xs font-medium text-white">{profile.trust_score?.toFixed(1) ?? '—'}</span>
                 </div>
               </div>
             </div>
@@ -410,15 +409,15 @@ export default function ProfilePage() {
             variant="outline"
             size="sm"
             onClick={handleSignOut}
-            className="border-white/30 text-white bg-white/10 hover:bg-white/20 backdrop-blur-sm shrink-0"
+            className="bg-white/14 text-white hover:bg-white/24 shrink-0"
           >
             <LogOut className="size-4" />
-            <span className="hidden sm:inline">Sign Out</span>
+            <span>Sign out</span>
           </Button>
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 pt-4 pb-8 space-y-5">
+      <div className="max-w-2xl mx-auto px-4 pt-3.5 pb-8 space-y-3.5">
         {/* Platform stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Link to="/pools" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
@@ -431,7 +430,7 @@ export default function ProfilePage() {
           </Link>
           <div className="bg-card border border-border/60 rounded-2xl p-4">
             <div className="text-2xl font-black text-primary">GHS {(stats.raised / 1000).toFixed(1)}k</div>
-            <div className="text-xs text-muted-foreground mt-0.5">In escrow</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Paid into pools</div>
           </div>
           <div className="bg-card border border-border/60 rounded-2xl p-4">
             <div className="text-2xl font-black text-primary">{stats.members.toLocaleString()}</div>
@@ -572,7 +571,7 @@ export default function ProfilePage() {
               </button>
             </div>
             <p className="text-[11px] text-muted-foreground mt-2">
-              Dark mode uses the Kyemp3 midnight slate palette.
+              Easier on the eyes at night.
             </p>
           </CardContent>
         </Card>
@@ -722,7 +721,7 @@ export default function ProfilePage() {
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">
-              When a pool you organized completes, proceeds are paid out to the account you register here.
+              When a pool you organized completes, proceeds are paid out to the account you register here. Paystack's transfer charge comes out of each payout: GHS {TRANSFER_FEE_GHS.mobile_money} to mobile money, GHS {TRANSFER_FEE_GHS.bank} to a bank.
             </p>
             {loadingPayouts ? (
               <p className="text-muted-foreground text-sm text-center py-4">Loading…</p>
@@ -903,7 +902,7 @@ export default function ProfilePage() {
                         </div>
                         <div className="text-right shrink-0">
                           <div className={`font-bold text-sm ${c.status === 'refunded' ? 'text-muted-foreground' : 'text-foreground'}`}>
-                            {c.status === 'refunded' ? '–' : ''}GHS {c.amount.toLocaleString()}
+                            {c.status === 'refunded' ? '–' : ''}GHS {(c.status === 'refunded' ? refundFor(c) : paidFor(c)).toLocaleString()}
                           </div>
                           {pool?.status && (
                             <div className="text-[10px] text-muted-foreground capitalize">{pool.status.replace(/_/g, ' ')}</div>

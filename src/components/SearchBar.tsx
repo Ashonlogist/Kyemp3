@@ -50,7 +50,7 @@ interface GroupResult {
 
 const POOL_STATUSES = ['open', 'confirmed_purchasing', 'purchased', 'fulfilled']
 
-export default function SearchBar() {
+export default function SearchBar({ mode }: { mode: 'inline' | 'overlay' }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -131,17 +131,19 @@ export default function SearchBar() {
   }, [debounced, overlay])
 
   useEffect(() => {
+    if (mode !== 'overlay') return
     const onOpen = () => setOverlay(true)
     window.addEventListener('kyemp3:open-search', onOpen)
     return () => window.removeEventListener('kyemp3:open-search', onOpen)
-  }, [])
+  }, [mode])
 
   useEffect(() => {
+    if (mode !== 'overlay') return
     document.body.style.overflow = overlay ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
-  }, [overlay])
+  }, [overlay, mode])
 
   useEffect(() => {
     if (overlay) setTimeout(() => inputRef.current?.focus(), 150)
@@ -159,17 +161,17 @@ export default function SearchBar() {
   return (
     <>
       {/* ── Desktop expanding search ─────────────────────────── */}
-      <div
-        className="hidden md:block relative"
+      {mode === 'inline' && <div
+        className="hidden lg:block relative"
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
       >
         <div
           className={cn(
-            'flex items-center rounded-xl border transition-all duration-300 ease-out bg-card',
+            'flex min-h-[46px] items-center rounded-full bg-muted transition-[width] duration-300 ease-out',
             open
-              ? 'w-64 xl:w-72 border-primary/40 shadow-lg shadow-primary/10 ring-2 ring-primary/10'
-              : 'w-36 xl:w-44 border-border/70 hover:border-primary/40'
+              ? 'w-64 xl:w-72'
+              : 'w-36 xl:w-52'
           )}
         >
           <Search className={cn('ml-3 size-4 shrink-0 transition-colors', open ? 'text-primary' : 'text-muted-foreground')} />
@@ -179,7 +181,7 @@ export default function SearchBar() {
             onChange={e => setQuery(e.target.value)}
             onFocus={() => setOpen(true)}
             placeholder="Search people & pools"
-            className="flex-1 bg-transparent outline-none text-sm px-2.5 py-2 min-w-0"
+            className="flex-1 bg-transparent outline-none! text-sm px-2.5 py-2 min-w-0"
           />
           {query && (
             <button
@@ -212,7 +214,7 @@ export default function SearchBar() {
               <div className="max-h-80 overflow-y-auto py-1.5">
                 {people.length > 0 && (
                   <>
-                    <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                    <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                       <Users className="size-3" /> People
                     </p>
                     {people.map(p => (
@@ -238,7 +240,7 @@ export default function SearchBar() {
                           </span>
                           <span className="text-xs text-muted-foreground flex items-center gap-2">
                             <span className="flex items-center gap-0.5">
-                              <Star className="size-3 fill-amber-500 text-amber-500" />
+                              <Star className="size-3 fill-brand text-brand" />
                               {p.trust_score?.toFixed(1) ?? '—'}
                             </span>
                             <span>{p.followers_count ?? 0} followers</span>
@@ -252,7 +254,7 @@ export default function SearchBar() {
 
                 {pools.length > 0 && (
                   <>
-                    <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                    <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                       <Package className="size-3" /> Pools
                     </p>
                     {pools.map(p => (
@@ -261,7 +263,7 @@ export default function SearchBar() {
                         onClick={() => go(`/pools/${p.id}`)}
                         className="w-full flex items-center gap-3 px-3 py-2 hover:bg-primary/5 transition-colors text-left"
                       >
-                        <div className="size-8 rounded-lg overflow-hidden bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center shrink-0">
+                        <div className="size-8 rounded-lg overflow-hidden bg-muted flex items-center justify-center shrink-0">
                           {p.image_url ? (
                             <img src={p.image_url} alt="" className="w-full h-full object-cover" />
                           ) : (
@@ -282,7 +284,7 @@ export default function SearchBar() {
 
                 {markets.length > 0 && (
                   <>
-                    <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                    <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                       <Store className="size-3" /> Markets
                     </p>
                     {markets.map(m => (
@@ -291,7 +293,7 @@ export default function SearchBar() {
                         onClick={() => go(`/markets/${m.id}`)}
                         className="w-full flex items-center gap-3 px-3 py-2 hover:bg-primary/5 transition-colors text-left"
                       >
-                        <div className="size-8 rounded-lg overflow-hidden bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center shrink-0">
+                        <div className="size-8 rounded-lg overflow-hidden bg-muted flex items-center justify-center shrink-0">
                           {m.cover_image_url ? (
                             <img src={m.cover_image_url} alt="" className="w-full h-full object-cover" />
                           ) : (
@@ -310,7 +312,7 @@ export default function SearchBar() {
 
                 {groups.length > 0 && (
                   <>
-                    <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                    <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                       <MessagesSquare className="size-3" /> Groups
                     </p>
                     {groups.map(g => (
@@ -335,7 +337,7 @@ export default function SearchBar() {
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ── Mobile full-screen search overlay ────────────────── */}
       {overlay && (
@@ -350,21 +352,21 @@ export default function SearchBar() {
                 >
                   <X className="size-5" />
                 </button>
-                <div className="flex-1 flex items-center rounded-2xl border-2 border-primary/30 bg-muted/40 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all">
+                <div className="flex-1 flex items-center rounded-2xl bg-muted">
                   <Search className="ml-3.5 size-5 text-primary shrink-0" />
                   <input
                     ref={inputRef}
                     value={query}
                     onChange={e => setQuery(e.target.value)}
                     placeholder="Search people & pools…"
-                    className="flex-1 bg-transparent outline-none text-base px-3 py-3.5 min-w-0"
+                    className="flex-1 bg-transparent outline-none! text-base px-3 py-3.5 min-w-0"
                   />
                 </div>
               </div>
 
               {!query ? (
                 <div className="pt-4 pb-2">
-                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2 flex items-center gap-1.5">
+                  <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
                     <TrendingUp className="size-3.5" /> Popular searches
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -395,7 +397,7 @@ export default function SearchBar() {
                 <div className="max-h-[65vh] overflow-y-auto pb-4">
                   {people.length > 0 && (
                     <>
-                      <p className="px-1 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                      <p className="px-1 pt-3 pb-1 text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
                         <Users className="size-3.5" /> People
                       </p>
                       {people.map(p => (
@@ -422,7 +424,7 @@ export default function SearchBar() {
                             {p.bio && <p className="text-sm text-muted-foreground truncate">{p.bio}</p>}
                             <span className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
                               <span className="flex items-center gap-0.5">
-                                <Star className="size-3 fill-amber-500 text-amber-500" />
+                                <Star className="size-3 fill-brand text-brand" />
                                 {p.trust_score?.toFixed(1) ?? '—'}
                               </span>
                               <span>{p.followers_count ?? 0} followers</span>
@@ -436,7 +438,7 @@ export default function SearchBar() {
 
                   {pools.length > 0 && (
                     <>
-                      <p className="px-1 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                      <p className="px-1 pt-3 pb-1 text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
                         <Package className="size-3.5" /> Pools
                       </p>
                       {pools.map(p => (
@@ -445,7 +447,7 @@ export default function SearchBar() {
                           onClick={() => go(`/pools/${p.id}`)}
                           className="w-full flex items-center gap-3.5 px-1 py-2.5 hover:bg-muted/50 active:bg-muted/70 rounded-xl transition-colors text-left"
                         >
-                          <div className="size-11 rounded-xl overflow-hidden bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center shrink-0">
+                          <div className="size-11 rounded-xl overflow-hidden bg-muted flex items-center justify-center shrink-0">
                             {p.image_url ? (
                               <img src={p.image_url} alt="" className="w-full h-full object-cover" />
                             ) : (
@@ -471,7 +473,7 @@ export default function SearchBar() {
 
                   {markets.length > 0 && (
                     <>
-                      <p className="px-1 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                      <p className="px-1 pt-3 pb-1 text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
                         <Store className="size-3.5" /> Markets
                       </p>
                       {markets.map(m => (
@@ -480,7 +482,7 @@ export default function SearchBar() {
                           onClick={() => go(`/markets/${m.id}`)}
                           className="w-full flex items-center gap-3.5 px-1 py-2.5 hover:bg-muted/50 active:bg-muted/70 rounded-xl transition-colors text-left"
                         >
-                          <div className="size-11 rounded-xl overflow-hidden bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center shrink-0">
+                          <div className="size-11 rounded-xl overflow-hidden bg-muted flex items-center justify-center shrink-0">
                             {m.cover_image_url ? (
                               <img src={m.cover_image_url} alt="" className="w-full h-full object-cover" />
                             ) : (
@@ -504,7 +506,7 @@ export default function SearchBar() {
 
                   {groups.length > 0 && (
                     <>
-                      <p className="px-1 pt-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+                      <p className="px-1 pt-3 pb-1 text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
                         <MessagesSquare className="size-3.5" /> Groups
                       </p>
                       {groups.map(g => (

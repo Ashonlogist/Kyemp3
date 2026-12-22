@@ -253,7 +253,7 @@ export default function CreateMarketPage() {
             {products.map((p, idx) => (
               <div key={idx} className="rounded-xl border border-border/70 p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Product {idx + 1}</span>
+                  <span className="font-medium">Product {idx + 1}</span>
                   {products.length > 1 && (
                     <Button type="button" size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => setProducts(prev => prev.filter((_, i) => i !== idx))}>
                       <Trash2 className="size-4" />

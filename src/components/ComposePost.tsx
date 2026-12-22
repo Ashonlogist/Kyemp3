@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, ImagePlus, Loader2, Send, Trash2, X } from 'lucide-react'
+import { BarChart3, ImagePlus, Loader2, Trash2, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { uploadToStorage } from '@/lib/api'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
@@ -83,28 +83,24 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
   }
 
   return (
-    <form onSubmit={submit} className="bg-card border border-border/60 rounded-2xl p-4">
+    <form onSubmit={submit} className="rounded-[28px] bg-muted p-3">
       <div className="flex gap-3">
-        <button onClick={() => navigate('/profile')} className="shrink-0">
-          <Avatar className="size-10">
-            <AvatarImage src={profile.avatar_url ?? undefined} />
-            <AvatarFallback className="bg-primary/15 text-primary font-bold">
-              {(profile.display_name ?? '?').charAt(0).toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
+        <button type="button" aria-label="My account" onClick={() => navigate('/profile')} className="shrink-0 self-start">
+          <UserAvatar avatar_url={profile.avatar_url} display_name={profile.display_name} className="size-11" />
         </button>
         <div className="flex-1 min-w-0 space-y-2">
           <Textarea
             value={content}
             onChange={e => setContent(e.target.value)}
-            placeholder="Share a thought with the community…"
-            rows={content ? 3 : 2}
-            className="resize-none text-[15px]"
+            placeholder="What are you looking to buy?"
+            rows={content ? 3 : 1}
+            aria-label="New post"
+            className="resize-none min-h-11 px-1 py-2.5 outline-none!"
           />
 
           {image && (
             <div className="relative">
-              <img src={image} alt="" className="max-h-64 rounded-xl object-cover border border-border/60" />
+              <img src={image} alt="" className="max-h-64 rounded-[22px] object-cover" />
               <button
                 type="button"
                 onClick={() => { setImage(null); setImageFile(null) }}
@@ -117,10 +113,10 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
           )}
 
           {pollMode && (
-            <div className="rounded-xl border border-border/60 bg-muted/30 p-3 space-y-2">
+            <div className="rounded-[22px] bg-background p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                  <BarChart3 className="size-3.5" /> Poll
+                <span className="font-medium">
+                  Poll
                 </span>
                 <button
                   type="button"
@@ -135,7 +131,7 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
                 value={pollQuestion}
                 onChange={e => setPollQuestion(e.target.value)}
                 placeholder="Poll question"
-                className="bg-background"
+                className="bg-muted"
               />
               {pollOptions.map((opt, i) => (
                 <div key={i} className="flex items-center gap-2">
@@ -143,7 +139,7 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
                     value={opt}
                     onChange={e => setOption(i, e.target.value)}
                     placeholder={`Option ${i + 1}`}
-                    className="bg-background"
+                    className="bg-muted"
                   />
                   {pollOptions.length > 2 && (
                     <button
@@ -161,15 +157,15 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
                 <button
                   type="button"
                   onClick={() => setPollOptions(prev => [...prev, ''])}
-                  className="text-xs text-primary font-semibold hover:underline"
+                  className="min-h-11 px-2 text-[15px] font-medium hover:underline"
                 >
-                  + Add option
+                  Add an option
                 </button>
               )}
             </div>
           )}
 
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && <p className="text-[15px] text-destructive">{error}</p>}
 
           <div className="flex items-center gap-1 pt-1">
             <input
@@ -205,7 +201,7 @@ export default function ComposePost({ profile, onPosted }: ComposePostProps) {
               className="ml-auto gap-1.5"
               disabled={posting || (!content.trim() && !imageFile && !pollMode)}
             >
-              {posting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+              {posting ? <Loader2 className="size-3.5 animate-spin" /> : null}
               Post
             </Button>
           </div>

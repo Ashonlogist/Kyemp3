@@ -138,6 +138,10 @@ export interface PoolContribution {
   pool_id: string
   user_id: string
   amount: number
+  /** Transaction fee paid on top of `amount`. */
+  fee_ghs?: number
+  /** Paystack's charge, also on top. Not returned by refunds. */
+  processing_fee_ghs?: number
   units: number
   status: ContributionStatus
   paystack_reference: string | null
@@ -241,6 +245,8 @@ export interface DisputeFlag {
   status: 'open' | 'resolved' | 'dismissed'
   admin_notes: string | null
   created_at: string
+  pool?: Pool
+  flagger?: Profile
 }
 
 export interface SavedPaymentMethod {
@@ -273,6 +279,7 @@ export interface PayoutTransfer {
   id: string
   pool_id: string
   amount_ghs: number
+  transfer_fee_ghs?: number
   recipient_id: string
   payout_account_id: string | null
   recipient_code: string
@@ -339,6 +346,10 @@ export interface MarketSelection {
   buyer_id: string
   quantity: number
   amount: number
+  /** Transaction fee paid on top of `amount`. */
+  fee_ghs?: number
+  /** Paystack's charge, also on top. Not returned by refunds. */
+  processing_fee_ghs?: number
   status: MarketSelectionStatus
   paystack_reference: string | null
   created_at: string

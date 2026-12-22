@@ -1,291 +1,249 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PackageCheck, MapPin, Truck, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react'
+import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { fulfillmentAction } from '@/lib/api'
 import type { Pool } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
+import { ghs, paidFor } from '@/lib/pools'
+import { Icon, Notice, Photo } from '@/components/kit'
+import AccountMenu from '@/components/AccountMenu'
+import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { toast } from 'sonner'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
 
-type OrderRow = {
+interface Order {
   id: string
-  user_id: string
+  pool_id: string
   amount: number
+  fee_ghs?: number
+  processing_fee_ghs?: number
+  units: number
   fulfillment_status: string | null
   fulfillment_method: 'pickup' | 'delivery' | null
   pickup_code: string | null
-  pickup_verified_at: string | null
   delivery_partner: string | null
   delivery_tracking_ref: string | null
-  delivery_fee_ghs: number | null
-  delivered_at: string | null
-  user: { display_name?: string; phone?: string } | null
+  user: { display_name?: string | null; phone?: string | null; avatar_url?: string | null } | null
 }
 
-const STATUS_BADGE: Record<string, { label: string; variant: 'secondary' | 'success' | 'accent' | 'warning' }> = {
-  pending: { label: 'Pending', variant: 'secondary' },
-  ready_pickup: { label: 'Ready for Pickup', variant: 'accent' },
-  out_for_delivery: { label: 'Out for Delivery', variant: 'warning' },
-  delivered: { label: 'Delivered', variant: 'success' },
-}
+type Action = Parameters<typeof fulfillmentAction>[0]
+
+const CODE_LENGTH = 6
+const IDLE = "Type the buyer's 6-character code."
+const nameOf = (o: Order) => o.user?.display_name ?? 'Member'
+const unitsOf = (o: Order) => `${o.units} ${o.units === 1 ? 'unit' : 'units'}`
 
 export default function StaffDashboard() {
   const { profile } = useAuth()
   const isStaff = profile?.role === 'staff' || profile?.role === 'admin'
-
   const [pools, setPools] = useState<Pool[]>([])
-  const [orders, setOrders] = useState<Record<string, OrderRow[]>>({})
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [deliveryFeeInput, setDeliveryFeeInput] = useState<Record<string, string>>({})
-  const [deliveryPartner, setDeliveryPartner] = useState<Record<string, string>>({})
-  const [trackingInput, setTrackingInput] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [code, setCode] = useState('')
+  const [message, setMessage] = useState(IDLE)
+  const [form, setForm] = useState<{ kind: 'delivery' | 'dispatch'; order: Order } | null>(null)
 
-  useEffect(() => {
-    if (isStaff) fetchPools()
-    else setLoading(false)
-  }, [profile])
-
-  async function fetchPools() {
-    setLoading(true)
-    const { data } = await supabase
-      .from('pools')
-      .select('*, organizer:profiles!organizer_id(display_name)')
-      .in('status', ['confirmed_purchasing', 'purchased', 'fulfilled'])
-      .order('deadline', { ascending: false })
-    setPools((data ?? []) as unknown as Pool[])
+  const load = useCallback(async () => {
+    const { data: poolData, error } = await supabase
+      .from('pools').select('*').in('status', ['confirmed_purchasing', 'purchased', 'fulfilled']).order('deadline', { ascending: false })
+    if (error) { toast.error("Couldn't load the orders"); setLoading(false); return }
+    const list = (poolData ?? []) as Pool[]
+    const { data: orderData } = list.length > 0
+      ? await supabase
+        .from('pool_contributions').select('*, user:profiles!user_id(display_name, phone, avatar_url)')
+        .in('pool_id', list.map(p => p.id)).eq('status', 'confirmed').order('created_at')
+      : { data: [] }
+    setPools(list)
+    setOrders((orderData ?? []) as unknown as Order[])
     setLoading(false)
+  }, [])
+
+  useEffect(() => { if (isStaff) void load() }, [isStaff, load])
+
+  if (!isStaff) {
+    return <Notice title="This page is for staff" body="Orders are handed over from here."><Button asChild size="lg"><Link to="/pools">See open pools</Link></Button></Notice>
   }
 
-  async function loadOrders(poolId: string) {
-    if (orders[poolId]) return
-    const { data } = await supabase
-      .from('pool_contributions')
-      .select('*, user:profiles!user_id(display_name, phone)')
-      .eq('pool_id', poolId)
-      .eq('status', 'confirmed')
-      .order('created_at')
-    setOrders(prev => ({ ...prev, [poolId]: (data ?? []) as unknown as OrderRow[] }))
-  }
-
-  async function run(action: Parameters<typeof fulfillmentAction>[0], orderId: string, poolId: string, successMsg: string) {
-    setBusy(`${action.action}:${orderId}`)
+  async function run(action: Action, done: string) {
+    setBusy(true)
     try {
       await fulfillmentAction(action)
-      toast.success(successMsg)
-      const { data } = await supabase
-        .from('pool_contributions')
-        .select('*, user:profiles!user_id(display_name, phone)')
-        .eq('pool_id', poolId)
-        .eq('status', 'confirmed')
-        .order('created_at')
-      setOrders(prev => ({ ...prev, [poolId]: (data ?? []) as unknown as OrderRow[] }))
+      toast.success(done)
+      await load()
+      return true
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Action failed')
+      toast.error(err instanceof Error ? err.message : 'That didn\'t work')
+      return false
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
 
-  if (!profile || !isStaff) {
+  const titleOf = (o: Order) => pools.find(p => p.id === o.pool_id)?.title ?? 'their order'
+  const byCode = (c: string) => orders.find(o => o.pickup_code?.toUpperCase() === c)
+
+  function typeCode(value: string) {
+    const next = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH)
+    setCode(next)
+    const match = next.length === CODE_LENGTH ? byCode(next) : undefined
+    setMessage(match ? `${nameOf(match)}, ${unitsOf(match)} of ${titleOf(match)}` : next.length === CODE_LENGTH ? 'No order has that code.' : IDLE)
+  }
+
+  async function handOver(e: React.FormEvent) {
+    e.preventDefault()
+    const order = byCode(code)
+    if (!order) return setMessage(code.length === CODE_LENGTH ? 'No order has that code.' : IDLE)
+    if (order.fulfillment_status === 'delivered') return setMessage(`${nameOf(order)} already collected.`)
+    if (order.fulfillment_status !== 'ready_pickup') return setMessage(`${nameOf(order)}'s order isn't ready yet.`)
+    if (await run({ action: 'delivered', contribution_id: order.id }, 'Handed over')) {
+      setMessage(`Done. Give ${nameOf(order)} ${unitsOf(order)} of ${titleOf(order)}.`)
+      setCode('')
+    }
+  }
+
+  const active = pools.filter(p => p.status !== 'fulfilled')
+  const finished = pools.filter(p => p.status === 'fulfilled')
+  const cover = active[0] ?? finished[0]
+
+  const section = (pool: Pool) => {
+    const list = orders.filter(o => o.pool_id === pool.id)
+    const done = list.filter(o => o.fulfillment_status === 'delivered').length
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
-        <PackageCheck className="size-12 mx-auto mb-3 opacity-30" />
-        <h1 className="text-xl font-bold mb-2">Staff access only</h1>
-        <p className="text-sm text-muted-foreground mb-6">
-          This dashboard is for Kyemp3 staff managing order fulfilment.
-        </p>
-        <Button asChild><Link to="/pools">Browse pools</Link></Button>
-      </div>
+      <section key={pool.id} className="pb-9">
+        <div className="mb-3.5 flex items-end justify-between gap-4">
+          <h2 className="text-2xl leading-tight font-medium"><Link to={`/pools/${pool.id}`}>{pool.title}</Link></h2>
+          <span className="whitespace-nowrap text-muted-foreground">{done} of {list.length} done</span>
+        </div>
+        {pool.status === 'confirmed_purchasing'
+          ? <p className="border-t py-4 text-muted-foreground">Waiting for the purchase. Orders can go out once it's marked as purchased.</p>
+          : list.length === 0 ? <p className="border-t py-4 text-muted-foreground">Nobody has a paid order in this pool.</p>
+          : (
+            <ul>
+              {list.map(o => <OrderRow key={o.id} order={o} busy={busy} run={run} openForm={kind => setForm({ kind, order: o })} />)}
+            </ul>
+          )}
+      </section>
     )
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Staff Dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage pickup and delivery of orders for purchased pools.
-          </p>
+    <div className="mx-auto w-full max-w-[1440px] lg:grid lg:grid-cols-[minmax(380px,1fr)_1.4fr] lg:items-start lg:gap-10 lg:px-7">
+      <section className="relative rounded-b-[38px] bg-ink px-5 pt-5 pb-6 text-white lg:sticky lg:top-[86px] lg:rounded-[36px] lg:p-8">
+        <div className="absolute inset-0 overflow-hidden rounded-[inherit]"><Photo src={cover?.image_url} kind={cover?.pool_type} className="scale-130 blur-[30px] brightness-[.42]" /></div>
+        <div className="relative z-10 flex items-center justify-between">
+          <h1 className="text-2xl font-medium">Hand over</h1>
+          <div className="lg:hidden"><AccountMenu /></div>
         </div>
-        <Button size="sm" variant="outline" onClick={fetchPools} disabled={loading}>
-          <RefreshCw className="size-4 mr-1" />Refresh
-        </Button>
+        <form onSubmit={handOver} className="relative">
+          <label className="mt-[34px] block text-center text-white/88">
+            Pickup code
+            <input
+              value={code} onChange={e => typeCode(e.target.value)} placeholder="······" autoComplete="off" autoCapitalize="characters" spellCheck={false}
+              className="mt-1 block min-h-[84px] w-full rounded-3xl bg-transparent pl-[.1em] text-center text-[clamp(44px,14vw,64px)] tracking-[.1em] text-white uppercase tabular-nums placeholder:text-white/40"
+            />
+          </label>
+          <p aria-live="polite" className="glass-photo mt-[18px] rounded-[26px] px-4 py-3.5 text-center">{message}</p>
+          <Button type="submit" size="lg" variant="white" className="mt-2.5 w-full" disabled={busy}>Hand over</Button>
+        </form>
+      </section>
+
+      <div className="min-w-0 px-5 pt-[26px] lg:px-0 lg:pt-4">
+        {loading ? (
+          <div className="space-y-3"><Skeleton className="h-8 w-52" /><Skeleton className="h-[72px]" /><Skeleton className="h-[72px]" /></div>
+        ) : (
+          <>
+            {active.length === 0 && <p className="py-12 text-center text-[17px] text-muted-foreground">Nothing to hand over. Pools show up here once their order is placed.</p>}
+            {active.map(section)}
+            {finished.length > 0 && (
+              <details className="group border-t">
+                <summary className="flex min-h-16 list-none items-center justify-between text-[17px] font-medium">
+                  Finished pools ({finished.length})<Icon name="plus" className="transition-transform group-open:rotate-45" />
+                </summary>
+                <div className="pt-4">{finished.map(section)}</div>
+              </details>
+            )}
+          </>
+        )}
       </div>
 
-      {loading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : pools.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
-          <PackageCheck className="size-10 mx-auto mb-2 opacity-30" />
-          <p>No purchased pools awaiting fulfilment yet.</p>
-        </div>
-      ) : pools.map(pool => (
-        <Card key={pool.id}>
-          <CardContent className="pt-5 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <Link to={`/pools/${pool.id}`} className="font-semibold hover:underline text-sm">{pool.title}</Link>
-                <div className="flex gap-2 mt-1 flex-wrap">
-                  <Badge variant="secondary" className="text-xs">{pool.pool_type}</Badge>
-                  <Badge variant={pool.status === 'fulfilled' ? 'success' : 'accent'} className="text-xs capitalize">
-                    {pool.status.replace(/_/g, ' ')}
-                  </Badge>
-                  {pool.status === 'confirmed_purchasing' && (
-                    <span className="text-xs text-muted-foreground">
-                      Closed — awaiting admin to mark as purchased.
-                    </span>
-                  )}
-                  {pool.status === 'purchased' && (
-                    <span className="text-xs text-muted-foreground">
-                      Purchase done — manage each member's pickup or delivery below.
-                    </span>
-                  )}
-                  {pool.status === 'fulfilled' && (
-                    <span className="text-xs text-muted-foreground">
-                      All items distributed.
-                    </span>
-                  )}
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  const next = expanded === pool.id ? null : pool.id
-                  setExpanded(next)
-                  if (next) void loadOrders(pool.id)
-                }}
-              >
-                {expanded === pool.id ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                {expanded === pool.id ? 'Collapse' : 'Manage Orders'}
-              </Button>
-            </div>
-
-            {expanded === pool.id && (
-              <div className="space-y-2 pt-1">
-                {!orders[pool.id] ? (
-                  <p className="text-sm text-muted-foreground">Loading…</p>
-                ) : orders[pool.id].length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No confirmed participants yet.</p>
-                ) : orders[pool.id].map(o => {
-                  const badge = STATUS_BADGE[o.fulfillment_status ?? 'pending'] ?? STATUS_BADGE.pending
-                  const isPending = !o.fulfillment_status || o.fulfillment_status === 'pending'
-                  const busyKey = `${o.id}`
-                  return (
-                    <div key={o.id} className="bg-muted/40 rounded-lg px-3 py-3 space-y-2">
-                      <div className="flex items-center justify-between gap-3 flex-wrap">
-                        <div>
-                          <div className="text-sm font-medium">
-                            {(o.user as { display_name?: string })?.display_name ?? 'Member'}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            GHS {Number(o.amount).toLocaleString()}
-                            {o.user?.phone ? ` · ${o.user.phone}` : ''}
-                          </div>
-                        </div>
-                        <Badge variant={badge.variant} className="text-xs">{badge.label}</Badge>
-                      </div>
-
-                      {o.fulfillment_method && (
-                        <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                          {o.fulfillment_method === 'pickup' ? <MapPin className="size-3" /> : <Truck className="size-3" />}
-                          {o.fulfillment_method === 'pickup' ? 'Pickup' : 'Delivery'}
-                          {o.fulfillment_method === 'pickup' && o.pickup_code && (
-                            <span className="font-mono font-semibold text-foreground ml-1 tracking-widest">
-                              {o.pickup_code}
-                            </span>
-                          )}
-                          {o.fulfillment_method === 'delivery' && (
-                            <span className="ml-1">
-                              {o.delivery_partner ?? ''}
-                              {o.delivery_tracking_ref ? ` · ${o.delivery_tracking_ref}` : ''}
-                              {o.delivery_fee_ghs != null ? ` · GHS ${o.delivery_fee_ghs}` : ''}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {o.fulfillment_status === 'delivered' && o.delivered_at && (
-                        <div className="text-xs text-muted-foreground">
-                          Delivered {new Date(o.delivered_at).toLocaleString()}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {!o.fulfillment_method && (
-                          <>
-                            <Button size="sm" variant="outline" disabled={busy === busyKey}
-                              onClick={() => run({ action: 'set_method', contribution_id: o.id, method: 'pickup' }, o.id, pool.id, 'Fulfilment method set to pickup')}>
-                              <MapPin className="size-4" />Pickup
-                            </Button>
-                            <Input
-                              placeholder="Delivery fee GHS (optional)"
-                              value={deliveryFeeInput[o.id] ?? ''}
-                              onChange={e => setDeliveryFeeInput(p => ({ ...p, [o.id]: e.target.value }))}
-                              className="h-8 w-36 text-xs"
-                            />
-                            <Button size="sm" variant="outline" disabled={busy === busyKey}
-                              onClick={() => run({ action: 'set_method', contribution_id: o.id, method: 'delivery', delivery_fee_ghs: Number(deliveryFeeInput[o.id] || 0) || undefined }, o.id, pool.id, 'Fulfilment method set to delivery')}>
-                              <Truck className="size-4" />Delivery
-                            </Button>
-                          </>
-                        )}
-
-                        {o.fulfillment_method === 'pickup' && isPending && (
-                          <Button size="sm" variant="success" disabled={busy === busyKey}
-                            onClick={() => run({ action: 'ready_pickup', contribution_id: o.id }, o.id, pool.id, 'Order marked ready for pickup')}>
-                            <MapPin className="size-4" />Mark Ready for Pickup
-                          </Button>
-                        )}
-
-                        {o.fulfillment_method === 'delivery' && isPending && (
-                          <>
-                            <Input
-                              placeholder="Courier (optional)"
-                              value={deliveryPartner[o.id] ?? ''}
-                              onChange={e => setDeliveryPartner(p => ({ ...p, [o.id]: e.target.value }))}
-                              className="h-8 w-40 text-xs"
-                            />
-                            <Input
-                              placeholder="Tracking ref (optional)"
-                              value={trackingInput[o.id] ?? ''}
-                              onChange={e => setTrackingInput(p => ({ ...p, [o.id]: e.target.value }))}
-                              className="h-8 w-36 text-xs"
-                            />
-                            <Button size="sm" variant="success" disabled={busy === busyKey}
-                              onClick={() => run({
-                                action: 'out_for_delivery',
-                                contribution_id: o.id,
-                                partner: deliveryPartner[o.id] || undefined,
-                                tracking_ref: trackingInput[o.id] || undefined,
-                              }, o.id, pool.id, 'Order out for delivery')}>
-                              <Truck className="size-4" />Dispatch
-                            </Button>
-                          </>
-                        )}
-
-                        {(o.fulfillment_status === 'ready_pickup' || o.fulfillment_status === 'out_for_delivery') && (
-                          <Button size="sm" variant="success" disabled={busy === busyKey}
-                            onClick={() => run({ action: 'delivered', contribution_id: o.id }, o.id, pool.id, 'Order marked delivered')}>
-                            <PackageCheck className="size-4" />Mark Delivered
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ))}
+      {form && <OrderForm key={form.order.id + form.kind} {...form} busy={busy} run={run} onClose={() => setForm(null)} />}
     </div>
+  )
+}
+
+function OrderRow({ order: o, busy, run, openForm }: {
+  order: Order; busy: boolean; run: (a: Action, done: string) => Promise<boolean>; openForm: (kind: 'delivery' | 'dispatch') => void
+}) {
+  const status = o.fulfillment_status ?? 'pending'
+  const courier = [o.delivery_partner, o.delivery_tracking_ref].filter(Boolean).join(', ')
+  const how = o.fulfillment_method === 'pickup' ? 'Pickup' : o.fulfillment_method === 'delivery' ? courier || 'Delivery' : 'Not chosen yet'
+  const act = (a: Action, done: string, label: string) => (
+    <Button variant="secondary" disabled={busy} onClick={() => void run(a, done)}>{label}</Button>
+  )
+  return (
+    <li className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t py-[13px]">
+      <UserAvatar display_name={o.user?.display_name} avatar_url={o.user?.avatar_url} className="size-[46px]" />
+      <div className="min-w-32 flex-1">
+        <div className="truncate text-[17px] font-medium tracking-[-0.004em]">{nameOf(o)}</div>
+        <div className="text-[15px] text-muted-foreground">{how}, {unitsOf(o)}</div>
+        {o.user?.phone && <a href={`tel:${o.user.phone}`} className="text-[15px] text-muted-foreground underline underline-offset-2">{o.user.phone}</a>}
+      </div>
+      <div className="flex items-center gap-1.5 text-[15px] text-muted-foreground">
+        {status === 'delivered' ? (o.fulfillment_method === 'delivery' ? 'Delivered' : 'Collected')
+          : status === 'ready_pickup' ? <>Has a code {act({ action: 'delivered', contribution_id: o.id }, 'Marked as collected', 'Collected')}</>
+          : status === 'out_for_delivery' ? act({ action: 'delivered', contribution_id: o.id }, 'Marked as delivered', 'Mark delivered')
+          : o.fulfillment_method === 'pickup' ? act({ action: 'ready_pickup', contribution_id: o.id }, `${nameOf(o)} has their code`, 'Mark ready')
+          : o.fulfillment_method === 'delivery' ? <Button variant="secondary" disabled={busy} onClick={() => openForm('dispatch')}>Send out</Button>
+          : (
+            <>
+              {act({ action: 'set_method', contribution_id: o.id, method: 'pickup' }, 'Set to pickup', 'Pickup')}
+              <Button variant="secondary" disabled={busy} onClick={() => openForm('delivery')}>Delivery</Button>
+            </>
+          )}
+      </div>
+    </li>
+  )
+}
+
+function OrderForm({ kind, order, busy, run, onClose }: {
+  kind: 'delivery' | 'dispatch'; order: Order; busy: boolean; run: (a: Action, done: string) => Promise<boolean>; onClose: () => void
+}) {
+  const [fee, setFee] = useState('')
+  const [partner, setPartner] = useState('')
+  const [tracking, setTracking] = useState('')
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const ok = kind === 'delivery'
+      ? await run({ action: 'set_method', contribution_id: order.id, method: 'delivery', delivery_fee_ghs: Number(fee) || undefined }, 'Set to delivery')
+      : await run({ action: 'out_for_delivery', contribution_id: order.id, partner: partner.trim() || undefined, tracking_ref: tracking.trim() || undefined }, 'Sent out')
+    if (ok) onClose()
+  }
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open) onClose() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{kind === 'delivery' ? `Deliver to ${nameOf(order)}` : `Send out ${nameOf(order)}'s order`}</DialogTitle>
+          <DialogDescription>{unitsOf(order)}, {ghs(paidFor(order))} paid</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          {kind === 'delivery' ? (
+            <div className="space-y-2"><Label htmlFor="fee">Delivery fee in GHS (optional)</Label><Input id="fee" type="number" min="0" step="0.01" inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} /></div>
+          ) : (
+            <>
+              <div className="space-y-2"><Label htmlFor="partner">Courier (optional)</Label><Input id="partner" value={partner} onChange={e => setPartner(e.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="tracking">Tracking number (optional)</Label><Input id="tracking" value={tracking} onChange={e => setTracking(e.target.value)} /></div>
+            </>
+          )}
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>{kind === 'delivery' ? 'Set to delivery' : 'Send out'}</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

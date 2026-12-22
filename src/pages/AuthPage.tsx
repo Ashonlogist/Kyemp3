@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Mail, ArrowRight, Eye, EyeOff, User, Sparkles, ShieldCheck, TrendingUp, Users, Phone, Check } from 'lucide-react'
+import { Mail, ArrowRight, Eye, EyeOff, User, Phone, Check } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { Wordmark } from '@/components/Logo'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,11 +15,6 @@ import { toast } from 'sonner'
 
 type AuthMode = 'signin' | 'signup'
 
-const TRUST_BADGES = [
-  { icon: ShieldCheck, text: 'Escrow protected payments' },
-  { icon: TrendingUp, text: 'Bulk pricing unlocked' },
-  { icon: Users, text: '100% automatic refunds' },
-]
 
 export default function AuthPage() {
   const navigate = useNavigate()
@@ -72,7 +68,7 @@ export default function AuthPage() {
       }
 
       await refreshProfile()
-      toast.success('Welcome to Kyemp3!')
+      toast.success('Welcome to Kyempɛ!')
       navigate('/')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Sign up failed'
@@ -135,99 +131,41 @@ export default function AuthPage() {
     <div className="min-h-screen grid lg:grid-cols-2">
 
       {/* ── Left: Visual Panel ──────────────────────────────────── */}
-      <div className="hidden lg:flex relative hero-gradient overflow-hidden flex-col justify-between p-12">
-        <div className="absolute size-80 rounded-full bg-green-400/20 blur-3xl -top-20 -left-20 animate-float-slow" />
-        <div className="absolute size-64 rounded-full bg-yellow-400/15 blur-3xl bottom-10 right-0 animate-float" />
-        <div className="absolute size-48 rounded-full bg-emerald-300/20 blur-3xl top-1/2 -translate-y-1/2 -right-10 animate-float-delayed" />
-
-        <div
-          className="absolute inset-0 opacity-[0.05]"
-          style={{
-            backgroundImage: 'url(/kente-pattern.webp)',
-            backgroundSize: '200px 200px',
-            backgroundRepeat: 'repeat',
-          }}
-        />
-
-        <div className="relative z-10 flex items-center gap-3">
-          <Link to="/pools" className="flex items-center gap-3">
-            <div className="size-10 rounded-xl overflow-hidden shadow-lg shadow-black/30 border border-white/20">
-              <img src="/favicon.svg" alt="Kyemp3" className="size-full object-cover" />
-            </div>
-            <span className="text-xl font-black text-white">Kyemp3</span>
-          </Link>
-        </div>
-
-        <div className="relative z-10 space-y-8">
-          <div className="space-y-4">
-            <h2 className="text-4xl font-black text-white leading-tight">
-              Pool Together.{' '}
-              <span className="text-transparent bg-clip-text"
-                style={{ backgroundImage: 'linear-gradient(135deg, oklch(0.90 0.18 86), oklch(0.78 0.16 86))' }}>
-                Save More.
-              </span>
-            </h2>
-            <p className="text-white/70 text-base leading-relaxed max-w-xs">
-              Join thousands of Ghanaians unlocking bulk pricing,
-              group discounts, and pooled investments — safely.
-            </p>
-          </div>
-
-          <div className="relative rounded-2xl overflow-hidden shadow-2xl shadow-black/40 animate-float-slow">
-            <img
-              src="/auth-visual.webp"
-              alt="Pool together and save"
-              className="w-full h-56 object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
-          </div>
-
-          <div className="space-y-3">
-            {TRUST_BADGES.map(({ icon: Icon, text }) => (
-              <div key={text} className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/10">
-                <div className="size-7 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                  <Icon className="size-4 text-white/90" />
-                </div>
-                <span className="text-white/85 text-sm font-medium">{text}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="relative z-10 text-white/50 text-xs">
-          Payments powered by Paystack · Funds held in escrow
+      <div className="relative m-4 hidden overflow-hidden rounded-[36px] bg-black text-white lg:block">
+        <img src="/img/hero-chairs.jpg" alt="" className="absolute inset-0 size-full object-cover object-[88%_100%]" />
+        <div className="absolute inset-x-0 top-0 h-3/5 bg-linear-to-b from-black to-transparent" />
+        <div className="relative flex h-full flex-col p-10">
+          <Link to="/" className="self-start rounded-sm"><Wordmark className="h-[25px]" /></Link>
+          <h2 className="mt-14 text-[clamp(48px,5.4vw,84px)] leading-[.94] font-medium tracking-[-0.025em]">Buy one at the<br />price of fifty.</h2>
+          <ul className="mt-auto space-y-1 border-t border-white/20 pt-5 text-[#E4E4E8]">
+            <li>Money held in escrow until the pool fills</li>
+            <li>Refunded if it doesn't</li>
+          </ul>
         </div>
       </div>
 
       {/* ── Right: Auth Form ────────────────────────────────────── */}
-      <div className="flex items-center justify-center min-h-screen lg:min-h-0 p-6 sm:p-10 bg-background">
+      <div className="flex items-center justify-center min-h-screen lg:min-h-0 p-5 sm:p-10 max-lg:items-start max-lg:pt-8 bg-background">
         <div className="w-full max-w-sm space-y-8">
 
           {/* Mobile logo */}
-          <div className="lg:hidden text-center space-y-2">
-            <Link to="/pools" className="inline-block">
-              <div className="size-14 mx-auto rounded-2xl overflow-hidden shadow-xl shadow-primary/30 mb-2">
-                <img src="/favicon.svg" alt="Kyemp3" className="size-full object-cover" />
-              </div>
-            </Link>
-            <h1 className="text-2xl font-black tracking-tight gradient-text">Kyemp3</h1>
-            <p className="text-muted-foreground text-sm">Pool together. Buy smarter. Save more.</p>
-          </div>
+          <Link to="/" className="inline-block rounded-sm lg:hidden"><Wordmark className="h-[25px]" /></Link>
+          <h1 className="text-[46px] leading-none font-medium tracking-[-0.023em]">{mode === 'signup' ? 'Join Kyempɛ' : 'Welcome back'}</h1>
 
           {/* Mode indicator */}
-          <div className="bg-muted rounded-2xl p-1 flex">
+          <div className="bg-muted rounded-full p-1 flex">
             {(['signup', 'signin'] as const).map(m => {
               const isActive = mode === m
-              const labels = { signup: 'Create Account', signin: 'Sign In' }
+              const labels = { signup: 'Create account', signin: 'Sign in' }
               return (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setMode(m)}
-                  className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 cursor-pointer ${
+                  className={`flex-1 min-h-11 rounded-full text-[15px] font-medium transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-card text-foreground shadow-sm shadow-black/10'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'hover:bg-accent'
                   }`}
                 >
                   {labels[m]}
@@ -240,7 +178,7 @@ export default function AuthPage() {
           {mode === 'signup' && (
             <form onSubmit={handleSignUp} className="space-y-4">
               <div className="space-y-1.5 animate-slide-up">
-                <Label htmlFor="name" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Your Name</Label>
+                <Label htmlFor="name" className="text-[15px]">Your name</Label>
                 <div className="relative">
                   <User className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                   <Input
@@ -256,7 +194,7 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5 animate-slide-up stagger-1">
-                <Label htmlFor="signup-phone" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Phone Number</Label>
+                <Label htmlFor="signup-phone" className="text-[15px]">Phone number</Label>
                 <div className="flex">
                   <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-11 shrink-0">
                     🇬🇭 +233
@@ -274,7 +212,7 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5 animate-slide-up stagger-2">
-                <Label htmlFor="signup-email" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Email</Label>
+                <Label htmlFor="signup-email" className="text-[15px]">Email</Label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                   <Input
@@ -290,7 +228,7 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5 animate-slide-up stagger-3">
-                <Label htmlFor="signup-password" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Password</Label>
+                <Label htmlFor="signup-password" className="text-[15px]">Password</Label>
                 <div className="relative">
                   <Input
                     id="signup-password"
@@ -336,7 +274,7 @@ export default function AuthPage() {
                       onClick={() => setTermsOpen(true)}
                       className="font-semibold text-primary underline-offset-2 hover:underline"
                     >
-                      Kyemp3 Terms &amp; Conditions
+                      Kyempɛ terms
                     </button>{' '}
                     (a full copy is always available on the{' '}
                     <Link to="/terms" className="font-semibold text-primary underline-offset-2 hover:underline">
@@ -350,7 +288,7 @@ export default function AuthPage() {
               <Button
                 type="submit"
                 size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 shadow-xl shadow-primary/30 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-4"
+                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-4"
                 disabled={loading || !agreeToTerms}
               >
                 {loading ? (
@@ -360,8 +298,7 @@ export default function AuthPage() {
                   </div>
                 ) : (
                   <>
-                    <Sparkles className="size-4" />
-                    Create Account
+                    Create account
                     <ArrowRight className="size-4 ml-1" />
                   </>
                 )}
@@ -373,7 +310,7 @@ export default function AuthPage() {
           {mode === 'signin' && (
             <form onSubmit={handleSignIn} className="space-y-4">
               <div className="space-y-1.5 animate-slide-up">
-                <Label htmlFor="signin-login" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Phone Number or Email</Label>
+                <Label htmlFor="signin-login" className="text-[15px]">Phone number or email</Label>
                 <div className="flex">
                   <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-11 shrink-0">
                     🇬🇭
@@ -392,7 +329,7 @@ export default function AuthPage() {
               </div>
 
               <div className="space-y-1.5 animate-slide-up stagger-1">
-                <Label htmlFor="signin-password" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Password</Label>
+                <Label htmlFor="signin-password" className="text-[15px]">Password</Label>
                 <div className="relative">
                   <Input
                     id="signin-password"
@@ -418,7 +355,7 @@ export default function AuthPage() {
               <Button
                 type="submit"
                 size="lg"
-                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 shadow-xl shadow-primary/30 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-2"
+                className="w-full h-12 relative overflow-hidden bg-primary hover:bg-primary/90 hover:-translate-y-0.5 transition-all duration-200 font-bold text-base animate-slide-up stagger-2"
                 disabled={loading}
               >
                 {loading ? (

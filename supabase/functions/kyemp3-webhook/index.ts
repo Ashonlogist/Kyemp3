@@ -1,7 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { createHmac } from "node:crypto";
+import { Buffer } from "node:buffer";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { notifyUser } from "../_shared/notify.ts";
+import { paidFor } from "../_shared/fee.ts";
+import { DEAD_POOL_STATUSES, refundPool } from "../_shared/refund.ts";
 
 // Loose client type so helper signatures accept any supabase-js instantiation
 // with `any` rows (see _shared/notify.ts for the rationale).
@@ -29,27 +32,26 @@ Deno.serve(async (req: Request) => {
 
     const rawBody = await req.text();
 
-    // Verify Paystack signature
-    const signature = req.headers.get("x-paystack-signature");
-    if (signature) {
-      const hash = createHmac("sha512", PAYSTACK_SECRET)
-        .update(rawBody)
-        .digest("hex");
-      if (hash !== signature) {
-        return new Response(JSON.stringify({ error: "Invalid signature" }), {
-          status: 401,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
+    // Only Paystack knows the secret key, so only Paystack can sign a message.
+    // No signature or a wrong one means it came from somebody else.
+    const given = Buffer.from(req.headers.get("x-paystack-signature") ?? "");
+    const wanted = Buffer.from(createHmac("sha512", PAYSTACK_SECRET).update(rawBody).digest("hex"));
+    if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
+      return new Response(JSON.stringify({ error: "Invalid signature" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const event = JSON.parse(rawBody);
     const { event: eventType, data } = event;
 
     if (eventType === "charge.success") {
-      await handleChargeSuccess(supabase, data);
+      await handleChargeSuccess(supabase, data, PAYSTACK_SECRET);
     } else if (eventType === "refund.processed") {
       await handleRefundProcessed(supabase, data);
+    } else if (eventType === "refund.failed") {
+      await handleRefundFailed(supabase, data);
     } else if (eventType === "transfer.success") {
       await handleTransferEvent(supabase, data, "success");
     } else if (eventType === "transfer.failed" || eventType === "transfer.reversed") {
@@ -69,7 +71,7 @@ Deno.serve(async (req: Request) => {
   }
 });
 
-async function handleChargeSuccess(supabase: Kyemp3Client, data: Record<string, unknown>) {
+async function handleChargeSuccess(supabase: Kyemp3Client, data: Record<string, unknown>, secret: string) {
   const reference = data.reference as string;
   const metadata = (data.metadata as Record<string, unknown>) ?? {};
   const pool_id = metadata.pool_id as string;
@@ -94,7 +96,8 @@ async function handleChargeSuccess(supabase: Kyemp3Client, data: Record<string, 
     .update({ status: "confirmed", updated_at: new Date().toISOString() })
     .eq("paystack_reference", reference)
     .eq("pool_id", pool_id)
-    .eq("user_id", user_id);
+    .eq("user_id", user_id)
+    .in("status", ["pending", "failed"]);
 
   if (contribErr) {
     console.error("Failed to confirm contribution:", contribErr.message);
@@ -116,6 +119,14 @@ async function handleChargeSuccess(supabase: Kyemp3Client, data: Record<string, 
   // can pay faster next time. Only tokenized/masked fields are stored.
   if (metadata.save_card && data.channel === "card") {
     await saveCardIfRequested(supabase, user_id, data.authorization as Record<string, unknown> | undefined);
+  }
+
+  // 2c. The pool may have ended while the buyer was approving the payment.
+  // Send the money straight back instead of telling them they're in.
+  const { data: pool } = await supabase.from("pools").select("id, title, status").eq("id", pool_id).maybeSingle();
+  if (pool && DEAD_POOL_STATUSES.includes(pool.status)) {
+    await refundPool(supabase, secret, pool, "This pool had already closed");
+    return;
   }
 
   // 3. Notify participant (in-app always; email/sms/push per preferences)
@@ -152,7 +163,7 @@ async function handleMarketChargeSuccess(
   // 1. Confirm all pending selections for this reference.
   const { data: selections, error: selErr } = await supabase
     .from("market_selections")
-    .select("id, status, amount")
+    .select("id, status, amount, fee_ghs, processing_fee_ghs")
     .eq("paystack_reference", reference)
     .eq("buyer_id", user_id);
 
@@ -161,13 +172,13 @@ async function handleMarketChargeSuccess(
     return;
   }
 
-  const total = selections.reduce((sum, s) => sum + Number(s.amount ?? 0), 0) || amount;
+  const total = selections.reduce((sum, s) => sum + paidFor(s), 0) || amount;
 
   await supabase
     .from("market_selections")
     .update({ status: "confirmed", updated_at: new Date().toISOString() })
     .eq("paystack_reference", reference)
-    .eq("status", "pending");
+    .in("status", ["pending", "cancelled"]);
 
   // 2. Record the payment event (idempotent).
   await supabase.from("market_payments").upsert({
@@ -275,20 +286,42 @@ async function checkAndLockPool(supabase: Kyemp3Client, pool_id: string) {
   });
 }
 
+/** The payment a refund event is about, wherever Paystack put it. */
+function refundReference(data: Record<string, unknown>): string | undefined {
+  const nested = data.transaction as { reference?: string } | string | number | undefined;
+  return (data.transaction_reference as string | undefined) ??
+    (typeof nested === "object" ? nested?.reference : undefined);
+}
+
+/** Moves our record of a refund on, by its id or by the payment it belongs to. */
+async function markRefund(supabase: Kyemp3Client, data: Record<string, unknown>, status: "processed" | "failed") {
+  if (data.id) {
+    const id = String(data.id);
+    await supabase.from("refund_events").update({ status }).eq("paystack_refund_id", id);
+    await supabase.from("market_refund_events").update({ status }).eq("paystack_refund_id", id);
+  }
+  const reference = refundReference(data);
+  if (!reference) return;
+  const { data: contrib } = await supabase
+    .from("pool_contributions")
+    .select("id")
+    .eq("paystack_reference", reference)
+    .maybeSingle();
+  if (contrib) {
+    await supabase.from("refund_events").update({ status }).eq("contribution_id", contrib.id).eq("status", "pending");
+  }
+}
+
+/** Marked as failed, the deadline check picks the refund up and tries again. */
+async function handleRefundFailed(supabase: Kyemp3Client, data: Record<string, unknown>) {
+  await markRefund(supabase, data, "failed");
+}
+
 async function handleRefundProcessed(supabase: Kyemp3Client, data: Record<string, unknown>) {
-  const reference = data.transaction_reference as string;
+  const reference = refundReference(data);
   if (!reference) return;
 
-  await supabase
-    .from("refund_events")
-    .update({ status: "processed" })
-    .eq("paystack_refund_id", data.id as string);
-
-  // Market refunds carry their own audit trail.
-  await supabase
-    .from("market_refund_events")
-    .update({ status: "processed" })
-    .eq("paystack_refund_id", data.id as string);
+  await markRefund(supabase, data, "processed");
 
   // Mark contribution as refunded
   const { data: contrib } = await supabase
@@ -319,7 +352,7 @@ async function handleRefundProcessed(supabase: Kyemp3Client, data: Record<string
     const { data: mre } = await supabase
       .from("market_refund_events")
       .select("user_id, market_id")
-      .eq("paystack_refund_id", data.id as string)
+      .eq("paystack_refund_id", String(data.id ?? ""))
       .maybeSingle();
 
     if (mre) {

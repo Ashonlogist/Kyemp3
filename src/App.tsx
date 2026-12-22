@@ -1,8 +1,11 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { useEffect } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
-import { AuthProvider } from '@/contexts/AuthContext'
+import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import Navbar, { BottomNav } from '@/components/Navbar'
+import SearchBar from '@/components/SearchBar'
+import { cn } from '@/lib/utils'
 import AuthPage from '@/pages/AuthPage'
 import TermsPage from '@/pages/TermsPage'
 import PoolsPage from '@/pages/PoolsPage'
@@ -10,6 +13,7 @@ import HomePage from '@/pages/HomePage'
 import PoolDetailPage from '@/pages/PoolDetailPage'
 import CreatePoolPage from '@/pages/CreatePoolPage'
 import JoinPoolPage from '@/pages/JoinPoolPage'
+import PickupPage from '@/pages/PickupPage'
 import ProfilePage from '@/pages/ProfilePage'
 import MyPoolsPage from '@/pages/MyPoolsPage'
 import AdminDashboard from '@/pages/AdminDashboard'
@@ -27,14 +31,32 @@ import GroupsPage from '@/pages/GroupsPage'
 import GroupDetailPage from '@/pages/GroupDetailPage'
 import CreateGroupPage from '@/pages/CreateGroupPage'
 
+/** Screens that end in their own action bar, so the tab bar would sit on top of it. */
+const FOCUSED = ['/pools/:id', '/pools/:id/join', '/pools/:id/pickup', '/markets/:id', '/markets/:id/checkout']
+/** Screens that draw their own header on phones. */
+const OWN_HEADER = ['/', '/pools', '/markets', '/staff', ...FOCUSED]
+
 function Layout({ children }: { children: React.ReactNode }) {
+  const { profile, loading } = useAuth()
+  const { pathname } = useLocation()
+  const matches = (paths: string[]) => !/^\/(pools|markets)\/new$/.test(pathname) && paths.some(p => matchPath(p, pathname))
+  const landing = pathname === '/' && !profile
+  const admin = pathname === '/admin'
+  const focused = matches(FOCUSED)
+
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+
+  // Wait for the session, so members never see the landing page flash by.
+  if (landing && loading) return null
+
   return (
-    <div className="min-h-screen flex flex-col overflow-x-clip">
-      <Navbar />
-      <main className="flex-1 pb-32 sm:pb-0">
+    <div className="min-h-dvh flex flex-col overflow-x-clip">
+      {!landing && !admin && <Navbar desktopOnly={matches(OWN_HEADER)} />}
+      <main className={cn('flex-1 flex flex-col *:w-full', !landing && !focused && !admin && 'pb-28 lg:pb-12')}>
         {children}
       </main>
-      <BottomNav />
+      {!landing && !focused && !admin && <BottomNav />}
+      <SearchBar mode="overlay" />
     </div>
   )
 }
@@ -57,6 +79,7 @@ export default function App() {
             <Route path="/pools/new" element={<Layout><CreatePoolPage /></Layout>} />
             <Route path="/pools/:id" element={<Layout><PoolDetailPage /></Layout>} />
             <Route path="/pools/:id/join" element={<Layout><JoinPoolPage /></Layout>} />
+            <Route path="/pools/:id/pickup" element={<Layout><PickupPage /></Layout>} />
             <Route path="/markets" element={<Layout><MarketsPage /></Layout>} />
             <Route path="/markets/new" element={<Layout><CreateMarketPage /></Layout>} />
             <Route path="/markets/:id" element={<Layout><MarketDetailPage /></Layout>} />

@@ -89,9 +89,9 @@ export default function GroupsPage() {
             <Link
               key={group.id}
               to={`/groups/${group.id}`}
-              className="flex items-center gap-4 rounded-2xl border border-border/60 bg-card p-4 hover:border-primary/30 hover:shadow-md transition-all card-hover"
+              className="flex items-center gap-4 rounded-[28px] bg-muted p-4 hover:bg-accent transition-colors"
             >
-              <div className="size-12 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center shrink-0">
+              <div className="size-12 rounded-full bg-background flex items-center justify-center shrink-0">
                 <Users className="size-5 text-primary" />
               </div>
               <div className="flex-1 min-w-0">

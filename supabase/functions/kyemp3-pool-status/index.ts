@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { notifyUser, notifyRole } from "../_shared/notify.ts";
+import { refundPool } from "../_shared/refund.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -92,6 +93,11 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // Ending a pool sends money back, so check we can before touching anything.
+    const endsPool = action === "cancel" || action === "fail";
+    const PAYSTACK_SECRET = Deno.env.get("PAYSTACK_SECRET_KEY");
+    if (endsPool && !PAYSTACK_SECRET) throw new Error("PAYSTACK_SECRET_KEY not configured");
+
     const now = new Date().toISOString();
     const patch: Record<string, unknown> = { status: transition.to };
     if (transition.to === "confirmed_purchasing") patch.confirmed_at = now;
@@ -121,6 +127,17 @@ Deno.serve(async (req: Request) => {
       .is("actor_id", null)
       .order("created_at", { ascending: false })
       .limit(1);
+
+    let refunds: { started: number; failed: number } | undefined;
+    if (endsPool) {
+      refunds = await refundPool(supabase, PAYSTACK_SECRET!, pool, action === "cancel" ? "The pool was cancelled" : "The pool didn't go ahead");
+      // Nobody has paid these yet, so there's nothing to send back.
+      await supabase
+        .from("pool_contributions")
+        .update({ status: "failed" })
+        .eq("pool_id", pool_id)
+        .eq("status", "pending");
+    }
 
     // Get confirmed contributors for notifications
     const { data: contribs } = await supabase
@@ -154,14 +171,6 @@ Deno.serve(async (req: Request) => {
         type: "pool_cancelled",
         poolId: pool_id,
       });
-      for (const uid of members) {
-        await notifyUser(supabase, uid, "payments", {
-          title: "Pool cancelled",
-          body: `"${pool.title}" was cancelled. No funds were charged.`,
-          type: "pool_cancelled",
-          poolId: pool_id,
-        });
-      }
     }
 
     if (action === "close") {
@@ -229,14 +238,14 @@ Deno.serve(async (req: Request) => {
     if (action === "fail") {
       await notifyUser(supabase, pool.organizer_id, "payments", {
         title: "Pool failed",
-        body: `"${pool.title}" was marked as failed. Confirmed contributions will be refunded.`,
+        body: `"${pool.title}" was marked as failed. Everyone who paid is being refunded.`,
         type: "pool_failed",
         poolId: pool_id,
       });
     }
 
     return new Response(
-      JSON.stringify({ ok: true, pool_id, status: transition.to }),
+      JSON.stringify({ ok: true, pool_id, status: transition.to, refunds }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err: unknown) {

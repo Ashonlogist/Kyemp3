@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, CheckCircle2, Image as ImageIcon, Loader2, MessageCircle, Trash2 } from 'lucide-react'
+import { CheckCircle2, Loader2, Trash2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/kit'
+import FollowButton from '@/components/FollowButton'
 import { cn } from '@/lib/utils'
 import { formatCount, timeAgo } from '@/lib/utils'
 import UserAvatar from '@/components/UserAvatar'
@@ -17,9 +18,10 @@ interface PostCardProps {
   onDeleted?: (id: string) => void
   expandComments?: boolean
   autoFocusComments?: boolean
+  showFollow?: boolean
 }
 
-export default function PostCard({ post, currentUserId, currentProfile, onDeleted, expandComments, autoFocusComments }: PostCardProps) {
+export default function PostCard({ post, currentUserId, currentProfile, onDeleted, expandComments, autoFocusComments, showFollow }: PostCardProps) {
   const navigate = useNavigate()
   const [showComments, setShowComments] = useState(!!expandComments)
   const [commentCount, setCommentCount] = useState(0)
@@ -84,72 +86,48 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
 
   return (
     <article
-      className="bg-card border border-border/60 rounded-2xl p-4 md:p-5"
+      className="pt-[34px] cursor-pointer"
       onClick={e => {
         if ((e.target as HTMLElement).closest('[data-nonav]')) return
         navigate(`/posts/${post.id}`)
       }}
     >
-      <div className="flex gap-3">
-        <button data-nonav onClick={() => navigate(`/profile/${post.user_id}`)} className="shrink-0">
-          <UserAvatar
-            avatar_url={author?.avatar_url}
-            display_name={author?.display_name}
-            verification_level={author?.verification_level}
-            is_verified={author?.is_verified}
-            className="size-11"
-          />
+      <div className="flex items-center gap-3">
+        <button data-nonav onClick={() => navigate(`/profile/${post.user_id}`)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <UserAvatar avatar_url={author?.avatar_url} display_name={author?.display_name} className="size-11" />
+          <span className="min-w-0">
+            <DisplayName name={author?.display_name} level={author?.verification_level} isVerified={author?.is_verified} className="font-semibold tracking-[-0.004em]" />
+            <span className="block text-[15px] text-muted-foreground">{timeAgo(post.created_at)}</span>
+          </span>
         </button>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              data-nonav
-              onClick={() => navigate(`/profile/${post.user_id}`)}
-              className="font-semibold text-[15px] hover:underline"
-            >
-              <DisplayName
-                name={author?.display_name}
-                level={author?.verification_level}
-                isVerified={author?.is_verified}
-              />
-            </button>
-            <span className="text-xs text-muted-foreground">{timeAgo(post.created_at)}</span>
-            {canDelete && (
-              <button
-                data-nonav
-                onClick={remove}
-                disabled={deleting}
-                className="ml-auto text-muted-foreground hover:text-destructive transition-colors"
-                aria-label="Delete post"
-              >
-                {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-              </button>
-            )}
-          </div>
-        </div>
+        {canDelete && (
+          <button data-nonav onClick={remove} disabled={deleting} className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-destructive transition-colors" aria-label="Delete post">
+            {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+          </button>
+        )}
+        {showFollow && currentUserId !== post.user_id && <span data-nonav><FollowButton userId={post.user_id} /></span>}
       </div>
 
       {post.content && (
-        <p className="mt-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words">{post.content}</p>
+        <p className="mt-3.5 text-[17px] tracking-[-0.004em] whitespace-pre-wrap break-words">{post.content}</p>
       )}
 
       {post.image_url && (
-        <button data-nonav onClick={() => setImageOpen(o => !o)} className="mt-3 block w-full">
+        <button data-nonav onClick={() => setImageOpen(o => !o)} className="mt-3.5 block w-full" aria-label={imageOpen ? 'Shrink photo' : 'Show full photo'}>
           <img
             src={post.image_url}
             alt=""
             className={cn(
-              'w-full rounded-xl object-cover border border-border/50 transition-all',
-              imageOpen ? 'max-h-[480px]' : 'max-h-72',
+              'w-full rounded-[28px] object-cover',
+              imageOpen ? 'max-h-none' : 'max-h-[420px]',
             )}
           />
         </button>
       )}
 
       {isPoll && (
-        <div data-nonav className="mt-3 rounded-xl border border-border/60 bg-muted/30 p-3 space-y-2">
-          <p className="text-sm font-semibold flex items-center gap-1.5">
-            <BarChart3 className="size-4 text-primary" />
+        <div data-nonav className="mt-3.5 rounded-[28px] bg-muted p-5 space-y-2">
+          <p className="pb-1 text-[17px] font-medium">
             {post.poll_question}
           </p>
           {post.poll_options.map((opt, i) => {
@@ -161,10 +139,10 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
                 onClick={() => void vote(i)}
                 disabled={disabled}
                 className={cn(
-                  'relative w-full overflow-hidden rounded-lg border px-3 py-2 text-sm text-left transition-all',
+                  'relative w-full overflow-hidden rounded-full bg-background min-h-12 px-5 text-left transition-colors',
                   chosen
-                    ? 'border-primary bg-primary/10 font-semibold'
-                    : 'border-border/70 bg-background hover:border-primary/50',
+                    ? 'font-medium shadow-[inset_0_0_0_1.5px_var(--primary)]'
+                    : 'enabled:hover:bg-accent',
                   disabled && !chosen && 'opacity-80',
                 )}
               >
@@ -178,47 +156,37 @@ export default function PostCard({ post, currentUserId, currentProfile, onDelete
                 <span className="relative flex items-center justify-between gap-2">
                   <span>{opt}</span>
                   {myVote !== null && (
-                    <span className="text-xs font-semibold flex items-center gap-1 shrink-0">
+                    <span className="text-[15px] shrink-0 pr-5">
                       {pct(i)}% ({formatCount(votes.filter(v => v.option_index === i).length)})
                     </span>
                   )}
                 </span>
                 {chosen && (
-                  <CheckCircle2 className="absolute top-1/2 -translate-y-1/2 right-2 size-4 text-primary" />
+                  <CheckCircle2 className="absolute top-1/2 -translate-y-1/2 right-4 size-4 text-primary" />
                 )}
               </button>
             )
           })}
-          <p className="text-[11px] text-muted-foreground">
+          <p className="pt-1 text-[15px] text-muted-foreground">
             {myVote === null
               ? currentUserId
-                ? `${formatCount(totalVotes)} vote${totalVotes === 1 ? '' : 's'} · tap to vote`
+                ? `${formatCount(totalVotes)} vote${totalVotes === 1 ? '' : 's'}, tap to vote`
                 : 'Sign in to vote'
               : `${formatCount(totalVotes)} vote${totalVotes === 1 ? '' : 's'}`}
           </p>
         </div>
       )}
 
-      <div className="mt-3 flex items-center gap-1 border-t border-border/50 pt-2">
-        <Button
-          data-nonav
-          variant="ghost"
-          size="sm"
-          className={cn('text-muted-foreground gap-1.5', showComments && 'text-primary')}
-          onClick={() => setShowComments(s => !s)}
-        >
-          <MessageCircle className="size-4" />
-          {formatCount(commentCount)}
-        </Button>
-        {post.image_url && (
-          <span className="text-[11px] text-muted-foreground flex items-center gap-1 ml-auto">
-            <ImageIcon className="size-3.5" /> Image
-          </span>
-        )}
-      </div>
+      <button
+        data-nonav aria-expanded={showComments} aria-label={`${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`}
+        className="mt-1.5 flex min-h-[46px] items-center gap-[7px] pr-3" onClick={() => setShowComments(s => !s)}
+      >
+        <Icon name="chat" className="size-[22px]" />
+        {formatCount(commentCount)}
+      </button>
 
       {showComments && (
-        <div data-nonav className="mt-3 pt-3 border-t border-border/50">
+        <div data-nonav className="pt-2">
           <CommentSection
             postId={post.id}
             currentUserId={currentUserId}

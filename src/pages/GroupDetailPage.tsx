@@ -168,7 +168,7 @@ export default function GroupDetailPage() {
         {group.cover_image_url ? (
           <div className="h-32 bg-cover bg-center" style={{ backgroundImage: `url(${group.cover_image_url})` }} />
         ) : (
-          <div className="h-24 bg-gradient-to-br from-primary/30 via-primary/10 to-accent/30" />
+          <div className="h-24 bg-[#33475A]" />
         )}
         <div className="p-4 bg-card">
           <h1 className="text-xl font-extrabold tracking-tight">{group.name}</h1>

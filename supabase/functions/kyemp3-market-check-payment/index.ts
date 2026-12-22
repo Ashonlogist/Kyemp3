@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { paidFor } from "../_shared/fee.ts";
 import { notifyUser } from "../_shared/notify.ts";
 
 const corsHeaders = {
@@ -35,14 +36,15 @@ Deno.serve(async (req: Request) => {
     // Verify the caller owns the selections for this reference.
     const { data: selections } = await supabase
       .from("market_selections")
-      .select("id, buyer_id, status, market_id, amount")
+      .select("id, buyer_id, status, market_id, amount, fee_ghs, processing_fee_ghs")
       .eq("paystack_reference", reference);
 
     const mine = (selections ?? []).filter((s) => s.buyer_id === user.id);
     if (mine.length === 0) throw new Error("Order not found");
 
     const first = mine[0];
-    const allConfirmed = mine.every((s) => s.status === "confirmed");
+    // Lines already confirmed, settled or refunded have nothing left to check.
+    const allConfirmed = !mine.some((s) => ["pending", "cancelled"].includes(s.status));
     const marketId = first.market_id as string;
 
     if (allConfirmed) {
@@ -64,12 +66,13 @@ Deno.serve(async (req: Request) => {
     const gatewayResponse = verifyData.data?.gateway_response ?? "";
 
     if (txStatus === "success") {
-      const total = mine.reduce((sum, s) => sum + Number(s.amount), 0);
+      const total = mine.reduce((sum, s) => sum + paidFor(s), 0);
 
       await supabase
         .from("market_selections")
         .update({ status: "confirmed", updated_at: new Date().toISOString() })
-        .eq("paystack_reference", reference);
+        .eq("paystack_reference", reference)
+        .in("status", ["pending", "cancelled"]);
 
       await supabase.from("market_payments").upsert({
         market_id: marketId,
@@ -104,7 +107,9 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    if (txStatus === "failed" || txStatus === "abandoned") {
+    // Paystack says "abandoned" for a card page nobody has finished yet, so the
+    // buyer can still pay. Only "failed" is final.
+    if (txStatus === "failed") {
       await supabase
         .from("market_selections")
         .update({ status: "cancelled" })

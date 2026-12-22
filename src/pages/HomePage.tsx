@@ -1,354 +1,197 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  ArrowRight, BarChart3, Clock, Package, Plus, RefreshCw, Sparkles, Star,
-  Stethoscope, Store, TrendingUp, Users,
-} from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import type { Pool, Post, VerificationLevel } from '@/types'
+import type { Pool, Post, Profile, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
+import { closesLabel, ghs, isJoinable, poolFill, withPoolStats } from '@/lib/pools'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
+import { Icon, Photo, PoolTile, Ring, RoundButton } from '@/components/kit'
+import { Wordmark } from '@/components/Logo'
+import NotificationBell from '@/components/NotificationBell'
+import AccountMenu from '@/components/AccountMenu'
+import { openSearch } from '@/components/SearchBar'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
 import ComposePost from '@/components/ComposePost'
 import PostCard from '@/components/PostCard'
 import FollowButton from '@/components/FollowButton'
-import HeroIllustration from '@/components/HeroIllustration'
-import { usePlatformStats } from '@/hooks/usePlatformStats'
-import { formatDistanceToNow, isPast } from 'date-fns'
-
-const POOL_TYPE_ICONS = { product: Package, service: Stethoscope, investment: BarChart3 }
-const POOL_TYPE_COLORS = {
-  product: 'from-emerald-600 to-green-500',
-  service: 'from-blue-600 to-cyan-500',
-  investment: 'from-amber-500 to-yellow-400',
-}
+import ShareSheet from '@/components/ShareSheet'
+import LandingPage from '@/pages/LandingPage'
 
 interface SuggestedFollow {
   id: string
   display_name: string | null
   avatar_url: string | null
-  bio: string | null
   trust_score: number | null
   followers_count: number | null
   is_verified: boolean
   verification_level: VerificationLevel | null
-  following: boolean
 }
 
 export default function HomePage() {
-  const { profile, loading: authLoading } = useAuth()
-  const stats = usePlatformStats()
+  const { profile } = useAuth()
+  return profile ? <MemberHome profile={profile} /> : <LandingPage />
+}
+
+function MemberHome({ profile }: { profile: Profile }) {
   const [posts, setPosts] = useState<Post[]>([])
   const [pools, setPools] = useState<Pool[]>([])
+  const [mine, setMine] = useState<Pool | null>(null)
   const [people, setPeople] = useState<SuggestedFollow[]>([])
   const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
+  const userId = profile.id
 
   const loadFeed = useCallback(async () => {
-    if (!profile) return
-    setRefreshing(true)
-    const [{ data: postData }, { data: poolData }, { data: me }] = await Promise.all([
+    const [{ data: postData }, { data: poolData }, { data: joined }, { data: follows }, { data: peopleData }] = await Promise.all([
       supabase.from('posts').select('*, user:profiles(*)').order('created_at', { ascending: false }).limit(30),
+      supabase.from('pools').select('*').eq('status', 'open').gt('deadline', new Date().toISOString()).order('deadline').limit(12),
+      supabase.from('pool_contributions').select('pool:pools(*)').eq('user_id', userId).eq('status', 'confirmed'),
+      supabase.from('follows').select('following_id').eq('follower_id', userId),
       supabase
-        .from('pools')
-        .select('*, organizer:profiles!organizer_id(id, display_name, trust_score, avatar_url, verification_level, is_verified)')
-        .in('status', ['open', 'confirmed_purchasing', 'purchased', 'fulfilled'])
-        .order('created_at', { ascending: false })
-        .limit(5),
-      supabase.from('follows').select('following_id').eq('follower_id', profile.id),
+        .from('profiles')
+        .select('id, display_name, avatar_url, trust_score, followers_count, is_verified, verification_level')
+        .neq('id', userId)
+        .order('followers_count', { ascending: false })
+        .limit(20),
     ])
-    const followingIds = new Set((me ?? []).map((f: { following_id: string }) => f.following_id))
 
-    if (postData) setPosts((postData as unknown as Post[]).filter(p => p.user))
+    setPosts(((postData ?? []) as unknown as Post[]).filter(p => p.user))
 
-    if (poolData && poolData.length > 0) {
-      const ids = (poolData as { id: string }[]).map(p => p.id)
-      const { data: statsData } = await supabase.from('pool_stats').select('*').in('pool_id', ids)
-      const statsMap = new Map((statsData ?? []).map((s: { pool_id: string; participant_count: number; contribution_count: number; total_raised: number }) => [s.pool_id, s]))
-      setPools((poolData as unknown as Pool[]).map(p => {
-        const s = statsMap.get(p.id)
-        return { ...p, participant_count: s?.participant_count ?? 0, contribution_count: s?.contribution_count ?? 0, total_raised: s?.total_raised ?? 0 }
-      }))
-    } else {
-      setPools([])
-    }
+    const joinedPools = ((joined ?? []) as unknown as { pool: Pool | null }[])
+      .map(c => c.pool).filter((p): p is Pool => !!p && isJoinable(p))
+      .sort((a, b) => a.deadline.localeCompare(b.deadline))
+    const [open, withMine] = await Promise.all([withPoolStats((poolData ?? []) as Pool[]), withPoolStats(joinedPools)])
+    setPools(open)
+    setMine(withMine.find(p => poolFill(p).left > 0) ?? withMine[0] ?? null)
 
-    const { data: peopleData } = await supabase
-      .from('profiles')
-      .select('id, display_name, avatar_url, bio, trust_score, followers_count, is_verified, verification_level')
-      .neq('id', profile.id)
-      .order('followers_count', { ascending: false })
-      .limit(6)
-    if (peopleData) {
-      setPeople(
-        (peopleData as SuggestedFollow[])
-          .filter(p => !followingIds.has(p.id))
-          .slice(0, 5)
-          .map(p => ({ ...p, following: false })),
-      )
-    }
-
+    const following = new Set((follows ?? []).map((f: { following_id: string }) => f.following_id))
+    setPeople(((peopleData ?? []) as SuggestedFollow[]).filter(p => !following.has(p.id)).slice(0, 5))
     setLoading(false)
-    setRefreshing(false)
-  }, [profile])
+  }, [userId])
 
-  useEffect(() => {
-    if (profile) void loadFeed()
-  }, [profile, loadFeed])
+  useEffect(() => { void loadFeed() }, [loadFeed])
 
-  if (authLoading || (loading && profile)) {
-    return (
-      <div className="max-w-6xl mx-auto px-4 py-8 grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
-          <Skeleton className="h-32 rounded-2xl" />
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-40 rounded-2xl" />
-        </div>
-        <div className="space-y-4">
-          <Skeleton className="h-44 rounded-2xl" />
-          <Skeleton className="h-64 rounded-2xl" />
-        </div>
-      </div>
-    )
-  }
-
-  if (!profile) {
-    return (
-      <div className="max-w-6xl mx-auto px-4 py-10">
-        <div className="grid lg:grid-cols-2 gap-10 items-center animate-fade-in">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-semibold text-primary">
-              <Sparkles className="size-3.5" /> Group buying for everyone
-            </div>
-            <h1 className="text-4xl sm:text-5xl font-black leading-tight tracking-tight">
-              Pool together.
-              <br />
-              <span className="text-primary">Pay less.</span>
-            </h1>
-            <p className="text-muted-foreground leading-relaxed max-w-lg">
-              Kyemp3 lets you team up with trusted neighbours to bulk-buy products, unlock group
-              discounts on services, and invest together — with money held in escrow until the deal closes.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button asChild size="lg" className="gap-2">
-                <Link to="/pools">Browse Pools <ArrowRight className="size-4" /></Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="gap-2">
-                <Link to="/markets"><Store className="size-4" /> Explore Markets</Link>
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 pt-2 max-w-md">
-              <StatTile value={stats.pools.toLocaleString()} label="Live pools" />
-              <StatTile value={stats.members.toLocaleString()} label="Members" />
-              <StatTile value={`GHS ${(stats.raised / 1000).toFixed(1)}k`} label="Pooled" />
-            </div>
-          </div>
-
-          <div className="bg-card border border-border/60 rounded-3xl p-6 shadow-xl shadow-black/5">
-            <HeroIllustration />
-          </div>
-        </div>
-
-        {pools.length === 0 ? null : (
-          <div className="mt-14">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-extrabold flex items-center gap-2">
-                <TrendingUp className="size-5 text-primary" /> Trending Pools
-              </h2>
-              <Link to="/pools" className="text-sm font-semibold text-primary hover:underline flex items-center gap-1">
-                View all <ArrowRight className="size-3.5" />
-              </Link>
-            </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {pools.slice(0, 6).map(pool => {
-                const Icon = POOL_TYPE_ICONS[pool.pool_type]
-                return (
-                  <Link
-                    key={pool.id}
-                    to={`/pools/${pool.id}`}
-                    className="bg-card border border-border/60 rounded-2xl overflow-hidden hover:border-primary/40 hover:shadow-lg transition-all group"
-                  >
-                    <div className={cn('h-32 bg-gradient-to-br flex items-center justify-center', POOL_TYPE_COLORS[pool.pool_type])}>
-                      {pool.image_url ? (
-                        <img src={pool.image_url} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        <Icon className="size-10 text-white/60" />
-                      )}
-                    </div>
-                    <div className="p-4 space-y-1.5">
-                      <p className="font-semibold text-sm leading-snug line-clamp-2 group-hover:text-primary transition-colors">{pool.title}</p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1"><Users className="size-3" />{pool.organizer?.display_name?.split(' ')[0] ?? 'Unknown'}</span>
-                        <Badge variant="success" className="text-[10px]">Open</Badge>
-                      </div>
-                    </div>
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    )
-  }
+  // Without a pool of your own, the lead story is whichever one is nearest to filling.
+  const nearest = [...pools].filter(p => poolFill(p).left > 0).sort((a, b) => poolFill(b).pct - poolFill(a).pct)[0]
+  const lead = mine ?? nearest ?? null
+  const closing = pools.filter(p => p.id !== lead?.id).slice(0, 8)
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6">
-      <div className="grid lg:grid-cols-3 gap-6 items-start">
-        {/* ── Feed column ─────────────────────────────── */}
-        <div className="lg:col-span-2 space-y-4 min-w-0">
-          <div className="flex items-center justify-between">
-            <h1 className="text-xl font-black flex items-center gap-2">
-              Home
-              {refreshing && <RefreshCw className="size-4 text-primary animate-spin" />}
-            </h1>
-            <div className="flex items-center gap-1">
-              <Button asChild variant="outline" size="sm" className="gap-1.5">
-                <Link to="/markets/new"><Plus className="size-3.5" />Market</Link>
-              </Button>
-              <Button asChild size="sm" className="gap-1.5">
-                <Link to="/pools/new"><Plus className="size-3.5" />Pool</Link>
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => void loadFeed()} className="text-muted-foreground gap-1.5">
-                <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} /> Refresh
-              </Button>
-            </div>
-          </div>
+    <div className="mx-auto max-w-[1440px] lg:px-7">
+      <Lead pool={lead} joined={!!mine} loading={loading} />
 
-          <ComposePost profile={profile} onPosted={() => void loadFeed()} />
+      <div className="grid gap-x-12 pt-7 lg:grid-cols-[minmax(0,1fr)_340px] lg:pt-10">
+        <div className="min-w-0">
+          {(loading || closing.length > 0) && (
+            <section>
+              <div className="flex items-center justify-between px-5 lg:px-0">
+                <h2 className="text-2xl font-medium">Closing soon</h2>
+                <Link to="/pools" className="py-2.5 text-muted-foreground hover:text-foreground">See all</Link>
+              </div>
+              <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-5 pt-2.5 lg:px-0">
+                {loading
+                  ? [0, 1, 2].map(i => <Skeleton key={i} className="h-[232px] w-[172px] shrink-0 rounded-[26px]" />)
+                  : closing.map(p => <PoolTile key={p.id} pool={p} className="h-[232px] w-[172px] shrink-0" />)}
+              </div>
+            </section>
+          )}
 
-          {posts.length === 0 ? (
-            <div className="text-center py-16 space-y-3 border border-dashed border-border/70 rounded-2xl">
-              <TrendingUp className="size-10 mx-auto text-muted-foreground/40" />
-              <p className="font-semibold">No posts yet</p>
-              <p className="text-sm text-muted-foreground px-6">
-                Be the first to share a thought, start a poll, or upload a photo for the community.
-              </p>
-            </div>
-          ) : (
-            posts.map(post => (
+          <section aria-label="Posts" className="mx-auto max-w-[680px] px-5 pt-8 lg:px-0">
+            <ComposePost profile={profile} onPosted={() => void loadFeed()} />
+            {loading ? (
+              <div className="space-y-4 pt-8"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>
+            ) : posts.length === 0 ? (
+              <p className="py-14 text-center text-[17px] text-muted-foreground">No posts yet. Share what you're looking to buy and see who wants in.</p>
+            ) : posts.map(post => (
               <PostCard
-                key={post.id}
-                post={post}
-                currentUserId={profile.id}
-                currentProfile={profile}
+                key={post.id} post={post} currentUserId={profile.id} currentProfile={profile} showFollow
                 onDeleted={id => setPosts(prev => prev.filter(p => p.id !== id))}
               />
-            ))
-          )}
+            ))}
+          </section>
         </div>
 
-        {/* ── Suggestions column ──────────────────────── */}
-        <div className="space-y-5 lg:sticky lg:top-20 min-w-0 max-w-full">
-          {/* Suggested pools */}
-          <section className="bg-card border border-border/60 rounded-2xl p-4">
-            <h2 className="font-bold text-sm flex items-center gap-1.5 mb-3">
-              <TrendingUp className="size-4 text-primary" /> Suggested Pools
-            </h2>
-            {pools.length === 0 ? (
-              <p className="text-xs text-muted-foreground pb-1">No active pools right now.</p>
-            ) : (
-              <div className="space-y-3">
-                {pools.map(pool => {
-                  const Icon = POOL_TYPE_ICONS[pool.pool_type]
-                  const deadlinePast = isPast(new Date(pool.deadline))
-                  return (
-                    <Link
-                      key={pool.id}
-                      to={`/pools/${pool.id}`}
-                      className="flex gap-3 group hover:bg-muted/40 -mx-2 px-2 py-1.5 rounded-xl transition-colors"
-                    >
-                      <div className={cn('size-11 rounded-xl overflow-hidden bg-gradient-to-br shrink-0', POOL_TYPE_COLORS[pool.pool_type])}>
-                        {pool.image_url ? (
-                          <img src={pool.image_url} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            <Icon className="size-5 text-white/50" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold truncate group-hover:text-primary transition-colors">{pool.title}</p>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5 min-w-0">
-                          <span className="flex items-center gap-1 truncate min-w-0">
-                            <Users className="size-3 shrink-0" />
-                            {pool.organizer?.display_name?.split(' ')[0] ?? 'Unknown'}
-                          </span>
-                          <span className="flex items-center gap-1 shrink-0">
-                            <Clock className="size-3" />
-                            {deadlinePast ? 'Closed' : formatDistanceToNow(new Date(pool.deadline), { addSuffix: true })}
-                          </span>
-                        </div>
-                      </div>
-                      <ArrowRight className="size-4 text-muted-foreground/40 shrink-0 self-center group-hover:text-primary transition-colors" />
-                    </Link>
-                  )
-                })}
-              </div>
-            )}
-            <Link to="/pools" className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 mt-3 pt-2 border-t border-border/50">
-              Browse all pools <ArrowRight className="size-3" />
-            </Link>
-          </section>
-
-          {/* Suggested follows */}
-          <section className="bg-card border border-border/60 rounded-2xl p-4">
-            <h2 className="font-bold text-sm flex items-center gap-1.5 mb-3">
-              <Users className="size-4 text-primary" /> Suggested Follows
-            </h2>
-            {people.length === 0 ? (
-              <p className="text-xs text-muted-foreground pb-1">You're all caught up!</p>
-            ) : (
-              <div className="space-y-3">
+        {people.length > 0 && (
+          <aside className="px-5 pt-10 lg:px-0 lg:pt-0">
+            <section className="rounded-[30px] bg-muted p-5 lg:sticky lg:top-24">
+              <h2 className="mb-4 text-xl font-medium">People to follow</h2>
+              <ul className="space-y-4">
                 {people.map(p => (
-                  <div key={p.id} className="flex items-center gap-2.5">
-                    <Link to={`/profile/${p.id}`} className="shrink-0">
-                      <UserAvatar
-                        avatar_url={p.avatar_url}
-                        display_name={p.display_name}
-                        verification_level={p.verification_level}
-                        is_verified={p.is_verified}
-                        className="size-10"
-                      />
-                    </Link>
-                    <div className="flex-1 min-w-0">
-                      <Link to={`/profile/${p.id}`} className="text-sm font-semibold hover:underline block">
-                        <DisplayName
-                          name={p.display_name}
-                          level={p.verification_level}
-                          isVerified={p.is_verified}
-                        />
-                      </Link>
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-0.5">
-                          <Star className="size-3 fill-amber-500 text-amber-500" />
-                          {p.trust_score?.toFixed(1) ?? '—'}
+                  <li key={p.id} className="flex items-center gap-3">
+                    <Link to={`/profile/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                      <UserAvatar avatar_url={p.avatar_url} display_name={p.display_name} className="size-11" />
+                      <span className="min-w-0">
+                        <DisplayName name={p.display_name} level={p.verification_level} isVerified={p.is_verified} className="font-semibold" />
+                        <span className="block truncate text-[15px] text-muted-foreground">
+                          {p.trust_score ? `${p.trust_score.toFixed(1)} trust score` : `${p.followers_count ?? 0} followers`}
                         </span>
-                        <span>{p.followers_count ?? 0} followers</span>
-                      </div>
-                    </div>
-                    <FollowButton userId={p.id} initialFollowing={false} followersCount={p.followers_count ?? 0} />
-                  </div>
+                      </span>
+                    </Link>
+                    <FollowButton userId={p.id} />
+                  </li>
                 ))}
-              </div>
-            )}
-          </section>
-        </div>
+              </ul>
+            </section>
+          </aside>
+        )}
       </div>
     </div>
   )
 }
 
-function StatTile({ value, label }: { value: string; label: string }) {
+function Lead({ pool, joined, loading }: { pool: Pool | null; joined: boolean; loading: boolean }) {
+  const [shareOpen, setShareOpen] = useState(false)
+  const fill = pool && poolFill(pool)
+  const n = (v: number) => v.toLocaleString('en-US')
+
+  let eyebrow = 'Nothing open right now'
+  let title = <>Start the<br />next one</>
+  if (pool && fill) {
+    eyebrow = joined ? "You're in this one" : pool.title
+    title = fill.left === 0 ? <>It's full.<br />The order goes in next</>
+      : fill.money ? <>{ghs(fill.left)} more<br />and it's funded</>
+      : pool.pool_type === 'service' ? <>{fill.left} more {fill.left === 1 ? 'person' : 'people'}<br />and it starts</>
+      : <>{fill.left} more {fill.left === 1 ? 'spot' : 'spots'}<br />and it ships</>
+  }
+
   return (
-    <div className="rounded-2xl border border-border/60 bg-card p-3 text-center">
-      <div className="text-lg font-black text-primary">{value}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
-    </div>
+    <section className="relative h-[560px] rounded-b-[38px] bg-ink text-white lg:rounded-[36px]">
+      {/* Only the photo is clipped, so the header menus can open past the edge. */}
+      <div className="absolute inset-0 overflow-hidden rounded-[inherit]">
+        {!loading && <Photo src={pool ? pool.image_url : '/img/hero-chairs.jpg'} kind={pool?.pool_type} className="object-[center_40%]" />}
+        <span className="scrim" />
+      </div>
+      <header className="absolute inset-x-[18px] top-[18px] z-20 flex items-center justify-between lg:hidden">
+        <Wordmark className="h-[22px]" />
+        <span className="flex gap-2">
+          <RoundButton icon="search" label="Search" tone="glass" onClick={openSearch} />
+          <NotificationBell tone="glass" />
+          <AccountMenu />
+        </span>
+      </header>
+      {!loading && (
+        <div className="absolute inset-x-5 bottom-5 lg:inset-x-10 lg:bottom-10">
+          <p className="truncate text-white/88">{eyebrow}</p>
+          <h1 className="mt-1 mb-[18px] text-[40px] leading-none font-medium tracking-[-0.021em] lg:mb-7 lg:text-[clamp(56px,6vw,88px)] lg:leading-[.94]">{title}</h1>
+          {pool && fill ? (
+            <div className="glass-photo flex items-center gap-3 rounded-full p-[7px] pl-4 font-medium lg:max-w-[440px]">
+              <Link to={`/pools/${pool.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-2">
+                <Ring pct={fill.pct} className="size-6" />
+                <span className="truncate">
+                  {fill.money ? `${Math.round(fill.pct)}% raised` : `${n(fill.filled)} of ${n(fill.total)}`}, {closesLabel(pool.deadline).replace('Closes', 'closes')}
+                </span>
+              </Link>
+              <button type="button" aria-label="Share this pool" onClick={() => setShareOpen(true)} className="flex size-[46px] shrink-0 items-center justify-center rounded-full bg-white text-ink hover:bg-white/90">
+                <Icon name="share" />
+              </button>
+              <ShareSheet open={shareOpen} onOpenChange={setShareOpen} poolId={pool.id} />
+            </div>
+          ) : (
+            <Button asChild size="lg" variant="white"><Link to="/pools/new">Start a pool</Link></Button>
+          )}
+        </div>
+      )}
+    </section>
   )
 }

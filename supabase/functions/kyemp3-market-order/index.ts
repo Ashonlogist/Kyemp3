@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { feesOn, refundFor } from "../_shared/fee.ts";
 import { notifyUser } from "../_shared/notify.ts";
 
 const corsHeaders = {
@@ -36,7 +37,7 @@ Deno.serve(async (req: Request) => {
     // Load the selection (buyer only).
     const { data: sel } = await supabase
       .from("market_selections")
-      .select("id, buyer_id, status, market_id, quantity, amount, paystack_reference, market_product_id")
+      .select("id, buyer_id, status, market_id, quantity, amount, fee_ghs, paystack_reference, market_product_id")
       .eq("id", selection_id)
       .eq("buyer_id", user.id)
       .maybeSingle();
@@ -65,7 +66,7 @@ Deno.serve(async (req: Request) => {
 
       await supabase
         .from("market_selections")
-        .update({ quantity: qty, amount, updated_at: new Date().toISOString() })
+        .update({ quantity: qty, amount, ...feesOn(amount), updated_at: new Date().toISOString() })
         .eq("id", sel.id);
 
       return new Response(
@@ -103,7 +104,7 @@ Deno.serve(async (req: Request) => {
       },
       body: JSON.stringify({
         transaction: sel.paystack_reference,
-        amount: Math.round(Number(sel.amount) * 100),
+        amount: Math.round(refundFor(sel) * 100),
         merchant_note: `Order cancelled — ${market?.title ?? "market order"}`,
       }),
     });
@@ -123,7 +124,7 @@ Deno.serve(async (req: Request) => {
       market_selection_id: sel.id,
       market_id: marketId,
       user_id: user.id,
-      amount: Number(sel.amount),
+      amount: refundFor(sel),
       paystack_refund_id: refundData.data?.id ? String(refundData.data.id) : null,
       status: refundStatus,
       reason: `Market order cancelled — ${market?.title ?? ""}`,
@@ -139,7 +140,7 @@ Deno.serve(async (req: Request) => {
         title: "Order cancelled — refund initiated",
         body: `Your order in "${market?.title ?? "market"}" has been cancelled. The refund will return to your payment method within 3–5 business days.`,
         rows: [
-          { label: "Amount", value: `GHS ${Number(sel.amount).toLocaleString()}` },
+          { label: "Amount", value: `GHS ${refundFor(sel).toLocaleString()}` },
           { label: "Status", value: "Refund initiated" },
         ],
         action: { label: "View market", url: `/markets/${marketId}` },

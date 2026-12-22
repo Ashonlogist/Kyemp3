@@ -120,7 +120,7 @@ export default function FollowListDialog({
                 <MessageCircle className="size-3.5" />
               </Button>
             )}
-            <FollowButton userId={p.id} followersCount={p.followers_count ?? 0} initialFollowing={followingIds.has(p.id)} onFollowChange={refreshFollowingIds} />
+            <FollowButton userId={p.id} initialFollowing={followingIds.has(p.id)} onFollowChange={refreshFollowingIds} />
           </div>
         )}
       </div>

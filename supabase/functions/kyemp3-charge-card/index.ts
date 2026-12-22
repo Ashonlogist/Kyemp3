@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { feesOn, paidFor } from "../_shared/fee.ts";
 import { notifyUser } from "../_shared/notify.ts";
 
 const corsHeaders = {
@@ -74,7 +75,9 @@ Deno.serve(async (req: Request) => {
     }
     if (amount <= 0) throw new Error("Invalid pool amount");
 
-    const amountPesewas = Math.round(amount * 100);
+    const fees = feesOn(amount);
+    const total = paidFor({ amount, ...fees });
+    const amountPesewas = Math.round(total * 100);
     const reference = `kyemp3_${pool_id.slice(0, 8)}_${user.id.slice(0, 8)}_${Date.now()}_s`;
     const email = profile?.email ?? `${user.id}@kyemp3.local`;
 
@@ -83,16 +86,16 @@ Deno.serve(async (req: Request) => {
       pool_id,
       user_id: user.id,
       amount,
+      ...fees,
       units,
       status: "pending",
       paystack_reference: reference,
       paystack_access_code: null,
     };
-    if (existing) {
-      await supabase.from("pool_contributions").update(contribPayload).eq("id", existing.id);
-    } else {
-      await supabase.from("pool_contributions").insert(contribPayload);
-    }
+    const { error: saveErr } = existing
+      ? await supabase.from("pool_contributions").update(contribPayload).eq("id", existing.id)
+      : await supabase.from("pool_contributions").insert(contribPayload);
+    if (saveErr) throw new Error("Could not record your order. Please try again.");
 
     // Charge the saved authorization on Paystack.
     const chargeRes = await fetch("https://api.paystack.co/transaction/charge_authorization", {
@@ -132,7 +135,7 @@ Deno.serve(async (req: Request) => {
       await supabase.from("payments").upsert({
         pool_id,
         user_id: user.id,
-        amount,
+        amount: total,
         paystack_reference: reference,
         paystack_status: "success",
         channel: "card",
@@ -160,7 +163,7 @@ Deno.serve(async (req: Request) => {
       });
 
       return new Response(
-        JSON.stringify({ status: "success", reference, amount }),
+        JSON.stringify({ status: "success", reference, amount: total }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }

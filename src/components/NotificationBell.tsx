@@ -1,15 +1,15 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, Mail, Trash2, ArrowLeft, X } from 'lucide-react'
+import { Trash2, ArrowLeft, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Notification } from '@/types'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { formatDistanceToNow } from 'date-fns'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { RoundButton } from '@/components/kit'
 
 const TYPE_COLORS: Record<string, string> = {
   payment_confirmed: 'bg-success/10 text-success',
@@ -26,7 +26,9 @@ const TYPE_COLORS: Record<string, string> = {
   verification_tier: 'bg-success/10 text-success',
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({ tone = 'soft' }: { tone?: 'soft' | 'glass' }) {
+  // Two bells can be mounted at once, and Supabase rejects a second use of a channel name.
+  const channelId = useId()
   const { profile } = useAuth()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [open, setOpen] = useState(false)
@@ -40,7 +42,7 @@ export default function NotificationBell() {
     fetchNotifications()
 
     const channel = supabase
-      .channel('notifications')
+      .channel(`notifications-${channelId}`)
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',
@@ -115,23 +117,20 @@ export default function NotificationBell() {
 
   return (
     <div className="relative" ref={panelRef}>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="relative"
+      <RoundButton
+        icon="bell"
+        tone={tone}
+        label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         onClick={() => setOpen(o => !o)}
-        aria-label="Notifications"
-      >
-        <Bell className="size-5" />
-        {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 size-4 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
-      </Button>
+      />
+      {unreadCount > 0 && (
+        <span aria-hidden="true" className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-brand text-ink text-xs font-semibold flex items-center justify-center">
+          {unreadCount > 9 ? '9+' : unreadCount}
+        </span>
+      )}
 
       {open && (
-        <div className="fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-xl border bg-card shadow-lg flex flex-col overflow-hidden sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
+        <div className="fixed left-4 right-4 top-16 z-50 max-h-[70vh] rounded-[28px] bg-popover text-popover-foreground shadow-2xl flex flex-col overflow-hidden sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 sm:max-h-[420px]">
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <span className="font-semibold text-sm">Notifications</span>
             <div className="flex items-center gap-1">

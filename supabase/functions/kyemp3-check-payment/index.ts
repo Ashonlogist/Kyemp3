@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { paidFor } from "../_shared/fee.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,7 +35,7 @@ Deno.serve(async (req: Request) => {
     // Verify user owns this contribution
     const { data: contrib } = await supabase
       .from("pool_contributions")
-      .select("user_id, status, pool_id, amount")
+      .select("user_id, status, pool_id, amount, fee_ghs, processing_fee_ghs")
       .eq("paystack_reference", reference)
       .maybeSingle();
 
@@ -47,6 +48,9 @@ Deno.serve(async (req: Request) => {
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // Paystack still calls a refunded payment successful. Don't confirm it again.
+    if (contrib.status === "refunded") throw new Error("This payment was refunded");
 
     // Poll Paystack for transaction status
     const verifyRes = await fetch(
@@ -65,12 +69,13 @@ Deno.serve(async (req: Request) => {
       await supabase
         .from("pool_contributions")
         .update({ status: "confirmed" })
-        .eq("paystack_reference", reference);
+        .eq("paystack_reference", reference)
+        .in("status", ["pending", "failed"]);
 
       await supabase.from("payments").upsert({
         pool_id: contrib.pool_id,
         user_id: user.id,
-        amount: contrib.amount,
+        amount: paidFor(contrib),
         paystack_reference: reference,
         paystack_status: "success",
         channel: verifyData.data?.channel ?? null,

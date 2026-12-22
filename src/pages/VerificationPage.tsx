@@ -207,7 +207,7 @@ export default function VerificationPage() {
             <div className="bg-muted/60 border border-border/60 rounded-xl p-4 flex gap-3">
               <Lock className="size-5 text-muted-foreground shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Your documents are <strong>private and encrypted</strong>. Only Kyemp3's verification team can view them, and they're deleted shortly after review.
+                Your documents are <strong>private and encrypted</strong>. Only Kyempɛ's verification team can view them, and they're deleted shortly after review.
               </p>
             </div>
 
@@ -233,11 +233,11 @@ export default function VerificationPage() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Government ID</p>
+                <p className="font-medium">Government ID</p>
                 <img src={idUpload?.url} alt="Government ID" className="w-full h-40 object-cover rounded-xl border border-border/60" />
               </div>
               <div className="space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Selfie with ID</p>
+                <p className="font-medium">Selfie with ID</p>
                 <img src={selfieUpload?.url} alt="Selfie with ID" className="w-full h-40 object-cover rounded-xl border border-border/60" />
               </div>
             </div>
@@ -278,7 +278,7 @@ function UploadBox({ title, hint, upload, inputRef, onPick, onRemove, accent }: 
 
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">{title} *</p>
+      <p className="font-medium mb-2">{title} *</p>
       <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
       {upload?.url ? (
         <div className="relative rounded-xl overflow-hidden group">
@@ -338,7 +338,7 @@ function UploadBox({ title, hint, upload, inputRef, onPick, onRemove, accent }: 
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>
           </div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70 px-2.5 py-1 rounded-full border border-border/60">
+          <span className="text-sm text-muted-foreground">
             JPG · PNG · max 10MB
           </span>
         </button>

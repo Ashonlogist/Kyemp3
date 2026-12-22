@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { UserPlus, UserCheck, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
@@ -8,15 +7,21 @@ import { toast } from 'sonner'
 interface Props {
   userId: string
   initialFollowing?: boolean
-  followersCount?: number
   onFollowChange?: () => void
 }
 
-export default function FollowButton({ userId, initialFollowing = false, followersCount = 0, onFollowChange }: Props) {
+export default function FollowButton({ userId, initialFollowing = false, onFollowChange }: Props) {
   const { profile } = useAuth()
   const [following, setFollowing] = useState(initialFollowing)
-  const [count, setCount] = useState(followersCount)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!profile || profile.id === userId) return
+    let cancelled = false
+    void supabase.from('follows').select('id').eq('follower_id', profile.id).eq('following_id', userId).maybeSingle()
+      .then(({ data }) => { if (!cancelled) setFollowing(!!data) })
+    return () => { cancelled = true }
+  }, [profile, userId])
 
   async function toggle() {
     if (!profile || profile.id === userId) return
@@ -27,13 +32,11 @@ export default function FollowButton({ userId, initialFollowing = false, followe
           .delete()
           .eq('follower_id', profile.id)
           .eq('following_id', userId)
-        setCount(c => c - 1)
       } else {
         await supabase.from('follows').insert({
           follower_id: profile.id,
           following_id: userId,
         })
-        setCount(c => c + 1)
       }
       setFollowing(!following)
       onFollowChange?.()
@@ -50,24 +53,12 @@ export default function FollowButton({ userId, initialFollowing = false, followe
   return (
     <Button
       size="sm"
-      variant={following ? 'outline' : 'default'}
+      variant={following ? 'secondary' : 'default'}
+      aria-pressed={following}
       onClick={toggle}
       disabled={loading}
-      className={following ? 'border-primary text-primary hover:bg-primary/10' : ''}
     >
-      {loading ? (
-        <Users className="size-4 animate-spin" />
-      ) : following ? (
-        <>
-          <UserCheck className="size-4" />
-          Following
-        </>
-      ) : (
-        <>
-          <UserPlus className="size-4" />
-          Follow
-        </>
-      )}
+      {following ? 'Following' : 'Follow'}
     </Button>
   )
 }
