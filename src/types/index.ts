@@ -305,6 +305,15 @@ export interface PayoutAccount {
   created_at: string
 }
 
+export interface DeletedAccount {
+  user_id: string
+  name: string | null
+  email_hint: string | null
+  /** Null when it was removed straight from the database. */
+  deleted_by_name: string | null
+  created_at: string
+}
+
 export interface PayoutTransfer {
   id: string
   pool_id: string

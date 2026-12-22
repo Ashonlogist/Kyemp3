@@ -296,6 +296,15 @@ test('admin tools are for admins', async () => {
   assert.match((await admin.fn('admin-delete-user', { user_id: ama.id })).error, /still has money/)
   assert.ok((await admin.fn('admin-delete-user', { user_id: kofi.id })).ok)
   assert.equal(await s.one('SELECT 1 FROM users WHERE id = ?', kofi.id), null)
+
+  // It's on record, for admins only, and nobody can touch the record.
+  const gone = await s.join('Gone')
+  await s.run('DELETE FROM users WHERE id = ?', gone.id)
+  const list = await admin.read('deleted_accounts')
+  assert.deepEqual([kofi.id, gone.id].map(id => { const d = list.find(x => x.user_id === id); return [d.name, d.email_hint, d.deleted_by_name] }),
+    [['Kofi', 'ko***@example.com', 'Admin'], ['Gone', 'go***@example.com', null]])
+  for (const who of [ama, staff, guest]) assert.equal([].concat(await who.read('deleted_accounts')).filter(x => x.user_id).length, 0)
+  assert.ok((await admin.remove('deleted_accounts', [['user_id', 'eq', kofi.id]])).error)
 })
 
 test('other websites, odd input and injection attempts get nowhere', async () => {

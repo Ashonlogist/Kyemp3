@@ -55,6 +55,7 @@ const COLUMNS = {
   request_stats: 'request_id vote_count:int',
   pool_stats: 'pool_id participant_count:int contribution_count:int total_raised:num',
   market_stats: 'market_id buyer_count:int selection_count:int total_raised:num',
+  deleted_accounts: 'user_id name email_hint deleted_by deleted_by_name created_at:time',
   stray_payments: 'paystack_reference user_id amount:num refund_ghs:num paystack_refund_id status created_at:time',
 }
 export type TableName = keyof typeof COLUMNS
@@ -219,6 +220,7 @@ export const ACCESS: Record<TableName, Access> = {
   pool_contributions: { read: either(own('user_id'), staff) },
   payments: { read: own('user_id') },
   refund_events: { read: own('user_id') },
+  deleted_accounts: { read: admin },
   stray_payments: { read: either(own('user_id'), admin) },
   saved_payment_methods: { read: own('user_id') },
   payout_accounts: { read: either(own('organizer_id'), admin) },

@@ -23,6 +23,10 @@ export default async function handler(req: Request, env: Env): Promise<Response>
      LIMIT 1`, user_id).first();
   if (busy) throw new Error("This person still has money in a pool or market. Finish or refund it first.");
 
-  await db.sql("DELETE FROM users WHERE id = ?", user_id).run();
+  // The database notes the deletion itself; this adds who did it.
+  await env.DB.batch([
+    db.sql("DELETE FROM users WHERE id = ?", user_id),
+    db.sql("UPDATE deleted_accounts SET deleted_by = ?1, deleted_by_name = (SELECT display_name FROM profiles WHERE id = ?1) WHERE user_id = ?2 AND deleted_by_name IS NULL", user.id, user_id),
+  ]);
   return json({ ok: true, user_id });
 }

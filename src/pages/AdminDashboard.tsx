@@ -4,7 +4,7 @@ import { format } from 'date-fns'
 import { toast } from 'sonner'
 import { api, db } from '@/lib/db'
 import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser, payoutTransferAction } from '@/lib/api'
-import type { Pool, DisputeFlag, VerificationRequest, VerificationLevel, Profile, PayoutTransfer, PayoutAccount } from '@/types'
+import type { DeletedAccount, Pool, DisputeFlag, VerificationRequest, VerificationLevel, Profile, PayoutTransfer, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { daysLabel, ghs, poolFill, poolPrice, transferFee, withPoolStats } from '@/lib/pools'
 import { cn } from '@/lib/utils'
@@ -100,6 +100,7 @@ export default function AdminDashboard() {
   const [otpInput, setOtpInput] = useState('')
   const [users, setUsers] = useState<Profile[]>([])
   const [userSearch, setUserSearch] = useState('')
+  const [deleted, setDeleted] = useState<DeletedAccount[]>([])
   const [roleUpdating, setRoleUpdating] = useState<string | null>(null)
   const [verifying, setVerifying] = useState<string | null>(null)
   const [scoreUpdating, setScoreUpdating] = useState<string | null>(null)
@@ -113,7 +114,7 @@ export default function AdminDashboard() {
 
   async function fetchAll() {
     setLoading(true)
-    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications(), fetchUsers(), fetchPayouts(), fetchShares()])
+    await Promise.all([fetchPools(), fetchDisputes(), fetchLedger(), fetchVerifications(), fetchUsers(), fetchDeleted(), fetchPayouts(), fetchShares()])
     setLoading(false)
   }
 
@@ -132,6 +133,11 @@ export default function AdminDashboard() {
       .select('*')
       .order('created_at', { ascending: false })
     setUsers((data ?? []) as Profile[])
+  }
+
+  async function fetchDeleted() {
+    const { data } = await db.from('deleted_accounts').select('*').order('created_at', { ascending: false }).limit(50)
+    setDeleted((data ?? []) as DeletedAccount[])
   }
 
   async function changeRole(target: Profile, newRole: 'member' | 'staff' | 'admin') {
@@ -794,6 +800,16 @@ export default function AdminDashboard() {
                   >
                     Delete
                   </Button>
+                </div>
+              ))}
+            </Panel>
+            <Panel title="Deleted accounts">
+              {deleted.length === 0 ? <Empty>No accounts have been deleted since this list was added.</Empty> : deleted.map(d => (
+                <div key={d.user_id} className="border-t py-4">
+                  <div className="text-[17px] font-medium">{d.name ?? 'No name'}</div>
+                  <div className="text-[15px] wrap-anywhere text-muted-foreground">
+                    {[d.email_hint, format(new Date(d.created_at), 'd MMM yyyy, h:mm a'), d.deleted_by_name ? `deleted by ${d.deleted_by_name}` : 'deleted directly in the database'].filter(Boolean).join(', ')}
+                  </div>
                 </div>
               ))}
             </Panel>
