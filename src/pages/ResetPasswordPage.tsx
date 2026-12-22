@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Wordmark } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { auth } from '@/lib/db'
@@ -13,16 +14,18 @@ export default function ResetPasswordPage() {
   const [token] = useState(() => window.location.hash.slice(1))
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState('')
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
+    setProblem('')
     try {
       await auth.resetPassword(token, password)
       toast.success('Password changed. You’re signed in.')
       navigate('/', { replace: true })
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not change your password')
+      setProblem(err instanceof Error ? err.message : 'Could not change your password')
     } finally {
       setSaving(false)
     }
@@ -39,6 +42,7 @@ export default function ResetPasswordPage() {
             <Input id="new-password" type="password" autoComplete="new-password" minLength={8} required placeholder="At least 8 characters"
               value={password} onChange={e => setPassword(e.target.value)} className="h-11 bg-muted/50 border-muted-foreground/20" />
           </div>
+          <FormProblem>{problem}</FormProblem>
           <Button type="submit" size="lg" className="h-12 w-full text-base font-bold" disabled={saving}>{saving ? 'Saving…' : 'Save and sign in'}</Button>
         </form>
       ) : (

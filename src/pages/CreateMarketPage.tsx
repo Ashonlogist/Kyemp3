@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import type { Group } from '@/types'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -32,6 +33,7 @@ export default function CreateMarketPage() {
   const { profile } = useAuth()
   const [groups, setGroups] = useState<Group[]>([])
   const [loading, setLoading] = useState(false)
+  const [problem, setProblem] = useState('')
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -71,6 +73,7 @@ export default function CreateMarketPage() {
     e.preventDefault()
     if (!profile) return
     setLoading(true)
+    setProblem('')
     try {
       const title = form.title.trim()
       const description = form.description.trim()
@@ -121,7 +124,7 @@ export default function CreateMarketPage() {
       toast.success('Market created and opened!')
       navigate(`/markets/${data.id}`)
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create market')
+      setProblem(err instanceof Error ? err.message : 'Failed to create market')
     } finally {
       setLoading(false)
     }
@@ -295,6 +298,7 @@ export default function CreateMarketPage() {
           </CardContent>
         </Card>
 
+        <FormProblem>{problem}</FormProblem>
         <Button type="submit" size="lg" className="w-full" disabled={loading}>
           {loading ? 'Creating…' : 'Open Market'}
         </Button>

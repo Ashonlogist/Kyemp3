@@ -1,8 +1,14 @@
 import { QueryBuilder, type QueryError } from '../../shared/query'
 
+/** Like fetch, but losing the connection is explained in our own words. */
+export async function reach(url: string, init?: RequestInit): Promise<Response> {
+  try { return await fetch(url, init) }
+  catch { throw new Error("We couldn't connect. Check your internet and try again.") }
+}
+
 /** Calls our own server. The session is a cookie, so the browser adds it. */
 export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api/${path}`, body === undefined ? undefined : {
+  const res = await reach(`/api/${path}`, body === undefined ? undefined : {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

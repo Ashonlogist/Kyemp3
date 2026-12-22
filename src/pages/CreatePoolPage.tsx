@@ -11,6 +11,7 @@ import PasteLink from '@/components/PasteLink'
 import PriceCalculator, { NO_COSTS, costFormOf, costsFrom, tierFor } from '@/components/PriceCalculator'
 import { landed } from '../../shared/landed'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -55,6 +56,7 @@ export default function CreatePoolPage() {
   const { profile } = useAuth()
   const [poolType, setPoolType] = useState<PoolType>('product')
   const [loading, setLoading] = useState(false)
+  const [problem, setProblem] = useState('')
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [repoolTitle, setRepoolTitle] = useState<string | null>(null)
   const [groupName, setGroupName] = useState<string | null>(null)
@@ -191,6 +193,7 @@ export default function CreatePoolPage() {
     }
 
     setLoading(true)
+    setProblem('')
     try {
       const base = {
         organizer_id: profile.id,
@@ -283,7 +286,7 @@ export default function CreatePoolPage() {
       if (groupId) navigate(`/groups/${groupId}`)
       else navigate(`/pools/${data.id}`)
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create pool')
+      setProblem(err instanceof Error ? err.message : 'Failed to create pool')
     } finally {
       setLoading(false)
     }
@@ -651,6 +654,7 @@ export default function CreatePoolPage() {
           </label>
         </div>
 
+        <FormProblem>{problem}</FormProblem>
         <Button type="submit" size="lg" className="w-full" disabled={loading || !agreedToTerms}>
           {loading ? 'Submitting...' : 'Submit Pool for Review'}
         </Button>

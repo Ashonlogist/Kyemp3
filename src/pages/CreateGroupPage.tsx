@@ -4,6 +4,7 @@ import { ArrowLeft, Users } from 'lucide-react'
 import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -17,13 +18,14 @@ export default function CreateGroupPage() {
   const [description, setDescription] = useState('')
   const [cover, setCover] = useState('')
   const [loading, setLoading] = useState(false)
+  const [problem, setProblem] = useState('')
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!profile) return
     const trimmed = name.trim()
-    if (!trimmed) { toast.error('Enter a group name'); return }
     setLoading(true)
+    setProblem('')
     try {
       const { data, error } = await db
         .from('groups')
@@ -39,7 +41,7 @@ export default function CreateGroupPage() {
       toast.success('Group created!')
       navigate(`/groups/${data.id}`)
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create group')
+      setProblem(err instanceof Error ? err.message : 'Failed to create group')
     } finally {
       setLoading(false)
     }
@@ -86,6 +88,7 @@ export default function CreateGroupPage() {
             </div>
           </CardContent>
         </Card>
+        <FormProblem>{problem}</FormProblem>
         <Button type="submit" size="lg" className="w-full" disabled={loading}>
           {loading ? 'Creating…' : 'Create Group'}
         </Button>

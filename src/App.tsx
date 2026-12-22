@@ -70,7 +70,13 @@ export default function App() {
     <BrowserRouter>
       <ThemeProvider>
         <AuthProvider>
-          <Toaster position="top-center" richColors />
+          <Toaster
+            position="top-center"
+            toastOptions={{
+              style: { background: 'var(--primary)', color: 'var(--primary-foreground)', border: 0, borderRadius: 22, padding: '14px 18px', fontFamily: 'inherit', fontSize: 15 },
+              classNames: { error: '[&_[data-icon]]:text-brand' },
+            }}
+          />
           <Routes>
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />

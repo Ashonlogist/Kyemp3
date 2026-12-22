@@ -12,8 +12,8 @@ import { FailScreen, JoinedScreen, PayWays, PriceLines, WaitScreen, usePayWays }
 import { Icon, Notice, Photo, RoundButton, RoundLink } from '@/components/kit'
 import ShareSheet from '@/components/ShareSheet'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Skeleton } from '@/components/ui/skeleton'
-import { toast } from 'sonner'
 
 export default function JoinPoolPage() {
   const { id } = useParams<{ id: string }>()
@@ -21,6 +21,7 @@ export default function JoinPoolPage() {
   const [pool, setPool] = useState<Pool | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [problem, setProblem] = useState('')
   const [count, setUnits] = useState(1)
   const [picked, setPicked] = useState<Pick[]>([])
   const [shareOpen, setShareOpen] = useState(false)
@@ -93,6 +94,7 @@ export default function JoinPoolPage() {
   async function pay() {
     if (!pool) return
     setSubmitting(true)
+    setProblem('')
     const bought = hasUnits ? units : 1
     try {
       if (ways.savedCardId) {
@@ -114,7 +116,7 @@ export default function JoinPoolPage() {
       if (!momo && result.authorization_url) window.open(result.authorization_url, '_blank', 'noopener')
       flow.wait({ reference: result.reference, kind: momo ? 'momo' : 'card', url: momo ? null : result.authorization_url })
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not start the payment')
+      setProblem(err instanceof Error ? err.message : 'Could not start the payment')
     } finally {
       setSubmitting(false)
     }
@@ -160,6 +162,7 @@ export default function JoinPoolPage() {
           <Icon name="lock" />
           <span>Held in escrow. {closesLabel(pool.deadline)}. If the pool doesn't fill you get {ghs(refundFor(order))} back; Paystack keeps its charge.</span>
         </p>
+        <FormProblem className="mb-3">{problem}</FormProblem>
         <Button size="xl" className="w-full" onClick={() => void pay()} disabled={submitting || !ways.ready || !chosen}>
           {submitting ? 'Starting payment…' : !chosen ? `Choose a ${options.map(o => o.name.toLowerCase()).join(' and ')}` : `Pay ${ghs(total)}`}
         </Button>

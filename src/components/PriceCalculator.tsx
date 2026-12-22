@@ -64,10 +64,10 @@ export default function PriceCalculator({ form, onChange, units, tiers }: {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="cost-unit_price" label="Supplier's price for one *" hint={tiers.length > 1 ? tiers.map(t => `${t.price} from ${t.from.toLocaleString('en-US')}`).join(', ') + ' units' : undefined}>
           <div className="flex gap-2">
-            <select aria-label="Currency" value={form.currency} onChange={e => onChange({ ...form, currency: e.target.value as Currency })} className="rounded-md border border-input bg-background px-2.5 text-base">
+            <select aria-label="Currency" value={form.currency} onChange={e => onChange({ ...form, currency: e.target.value as Currency })} className="h-12 rounded-md border border-input bg-background px-2.5 text-base">
               {CURRENCIES.map(c => <option key={c}>{c}</option>)}
             </select>
-            {box('unit_price', true)}
+            <div className="min-w-0 flex-1">{box('unit_price', true)}</div>
           </div>
         </Field>
         {form.currency !== 'GHS' && (

@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { PageTitle, Photo } from '@/components/kit'
 import PasteLink from '@/components/PasteLink'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -22,6 +23,7 @@ export default function RequestsPage() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [form, setForm] = useState(EMPTY)
   const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
 
   const load = useCallback(async () => {
     const { data, error } = await db.from('product_requests').select('*').order('created_at', { ascending: false }).limit(200)
@@ -41,13 +43,14 @@ export default function RequestsPage() {
   async function send(e: React.FormEvent) {
     e.preventDefault()
     setSending(true)
+    setProblem('')
     try {
       const saved = await requestProduct({ ...form, image_url: form.image_url || null })
       toast.success(saved.pool_id ? "There's already a pool for that. Look for it below." : saved.already ? 'Somebody already asked for that, so we added your vote.' : "Added. We'll tell you if a pool opens.")
       setForm(EMPTY)
       await load()
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not add your request')
+      setProblem(err instanceof Error ? err.message : 'Could not add your request')
     } finally {
       setSending(false)
     }
@@ -83,6 +86,7 @@ export default function RequestsPage() {
               <div className="min-w-0 flex-1 space-y-2">
                 <Input aria-label="What is it?" placeholder="What is it?" required maxLength={120} value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} className="bg-background" />
                 <Input aria-label="Colour, size or anything else" placeholder="Colour, size or anything else (optional)" maxLength={500} value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className="bg-background" />
+                <FormProblem>{problem}</FormProblem>
                 <Button type="submit" disabled={sending || !form.title.trim()}>{sending ? 'Adding…' : 'Request it'}</Button>
               </div>
             </div>

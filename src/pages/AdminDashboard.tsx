@@ -776,7 +776,7 @@ export default function AdminDashboard() {
                     {u.kyc_status === 'pending' && <div className="text-[15px] text-brand-text">ID waiting to be checked</div>}
                     {u.kyc_status === 'rejected' && <div className="text-[15px] text-brand-text">ID rejected</div>}
                   </div>
-                  <form className="flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void updateTrustScore(u, String(new FormData(e.currentTarget).get('score'))) }}>
+                  <form noValidate className="flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void updateTrustScore(u, String(new FormData(e.currentTarget).get('score'))) }}>
                     <Input name="score" aria-label={`Trust score for ${u.display_name ?? 'this member'}`} title="Trust score, 0 to 5" type="number" min={0} max={5} step={0.1} defaultValue={u.trust_score ?? 0} className="h-10 w-20" />
                     <Button type="submit" size="sm" variant="secondary" disabled={scoreUpdating === u.id}>{scoreUpdating === u.id ? 'Saving…' : 'Save score'}</Button>
                   </form>

@@ -9,6 +9,7 @@ import { Wordmark } from '@/components/Logo'
 import { SlidingPill } from '@/components/motion'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -21,6 +22,10 @@ import { toast } from 'sonner'
 type Step = 'login' | 'name' | 'phone'
 const STEPS: Step[] = ['login', 'name', 'phone']
 const FIELD = 'h-14 px-5 text-lg'
+
+const longEnough = (v: string) => v.length < 8 ? 'Use at least 8 characters.' : null
+const realPhone = (v: string) => ghanaPhone(v) ? null : 'Enter a Ghanaian number, like 0244 000 000.'
+const phoneOrEmail = (v: string) => v.includes('@') || ghanaPhone(v) ? null : 'Enter your full phone number or email.'
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'code'
 
@@ -52,6 +57,8 @@ export default function AuthPage() {
   const [email, setEmail] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  // Shown under the field it's about, or above the button.
+  const [problem, setProblem] = useState<{ text: string; about?: 'email' | 'phone' | 'password' | 'code' } | null>(null)
   const [agreeToTerms, setAgreeToTerms] = useState(false)
   const [resetSent, setResetSent] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
@@ -63,13 +70,14 @@ export default function AuthPage() {
   const [code, setCode] = useState('')
 
   useEffect(() => { void auth.options().then(setOptions) }, [])
+  useEffect(() => setProblem(null), [mode])
 
   const cameBack = params.get('google')
   useEffect(() => {
     if (!cameBack) return
     void (async () => {
       const who = cameBack === 'failed' ? null : await auth.googlePending()
-      if (!who) toast.error("Google sign-in didn't work. Please try again.")
+      if (!who) setProblem({ text: "Google sign-in didn't work. Please try again." })
       else if (cameBack === 'connect') { setMode('signin'); setLogin(who.email); setGoogle({ step: 'connect', email: who.email, name: who.name }) }
       else { setMode('signup'); setDisplayName(who.name); setGoogle({ step: 'finish', email: who.email, name: who.name.trim() }) }
       setParams({}, { replace: true })
@@ -85,17 +93,21 @@ export default function AuthPage() {
   const started = finishing || (email.trim() && password.length >= 8)
   const step: Step = !started ? 'login' : wanted === 'phone' && !displayName.trim() ? 'name' : wanted === 'login' && finishing ? 'phone' : wanted
   const partway = mode === 'signup' && step !== 'login'
+  const under = (field: string) => problem?.about === field ? problem.text : undefined
+  const above = <FormProblem>{problem?.about ? null : problem?.text}</FormProblem>
+  const failed = (err: unknown, otherwise: string) => err instanceof Error ? err.message : otherwise
   const goTo = (to: Step) => navigate('/auth', { state: { step: to } })
 
   async function handleSendCode(e?: React.FormEvent) {
     e?.preventDefault()
+    setProblem(null)
     setLoading(true)
     try {
       await auth.sendCode(login)
       setCode('')
       setCodeSent(true)
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not send the code')
+      setProblem({ text: failed(err, 'Could not send the code') })
     } finally {
       setLoading(false)
     }
@@ -103,18 +115,14 @@ export default function AuthPage() {
 
   function handleStep(e: React.FormEvent) {
     e.preventDefault()
-    if (step === 'login') {
-      if (password.length < 8) { toast.error('Password must be at least 8 characters'); return }
-      goTo('name')
-    } else if (step === 'name') {
-      if (!displayName.trim()) { toast.error('Please enter your name'); return }
-      goTo('phone')
-    } else void signUp()
+    if (step === 'login') goTo('name')
+    else if (step === 'name') goTo('phone')
+    else void signUp()
   }
 
   async function signUp() {
-    if (!ghanaPhone(phone)) { toast.error('Enter a valid Ghanaian phone number'); return }
-    if (!agreeToTerms) { toast.error('Please read and accept the Terms & Conditions'); return }
+    if (!agreeToTerms) { setProblem({ text: 'Please read and accept the terms.' }); return }
+    setProblem(null)
     setLoading(true)
     try {
       if (finishing) await auth.finishGoogle({ display_name: displayName, phone })
@@ -124,9 +132,10 @@ export default function AuthPage() {
       if (options.codes || (options.emails && !finishing)) navigate('/confirm', { replace: true, state: { next: '/' } })
       else { toast.success('Welcome to Kyempɛ!'); navigate('/', { replace: true }) }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Sign up failed'
-      toast.error(message)
-      if (!finishing && /email/i.test(message) && !/phone/i.test(message)) goTo('login')
+      const text = failed(err, 'Sign up failed')
+      const [email, phone] = [/email/i.test(text), /phone/i.test(text)]
+      setProblem({ text, about: email === phone ? undefined : email ? 'email' : 'phone' })
+      if (!finishing && email && !phone) goTo('login')
     } finally {
       setLoading(false)
     }
@@ -134,12 +143,13 @@ export default function AuthPage() {
 
   async function handleForgot(e: React.FormEvent) {
     e.preventDefault()
+    setProblem(null)
     setLoading(true)
     try {
       await auth.forgotPassword(login)
       setResetSent(true)
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not send the link')
+      setProblem({ text: failed(err, 'Could not send the link') })
     } finally {
       setLoading(false)
     }
@@ -147,7 +157,6 @@ export default function AuthPage() {
 
   function handleSignIn(e: React.FormEvent) {
     e.preventDefault()
-    if (!login.trim() || !password) { toast.error('Enter your phone number or email and password'); return }
     void enter(() => auth.signIn(login, password))
   }
 
@@ -157,6 +166,7 @@ export default function AuthPage() {
   }
 
   async function enter(signIn: () => Promise<void>) {
+    setProblem(null)
     setLoading(true)
     try {
       await signIn()
@@ -177,7 +187,8 @@ export default function AuthPage() {
       toast.success('Welcome back!')
       navigate(role === 'staff' ? '/staff' : role === 'admin' ? '/admin' : '/')
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Sign in failed')
+      const text = failed(err, 'Sign in failed')
+      setProblem({ text, about: /^Wrong/.test(text) ? 'password' : /^That code/.test(text) ? 'code' : undefined })
     } finally {
       setLoading(false)
     }
@@ -202,7 +213,7 @@ export default function AuthPage() {
 
       {/* ── Right: Auth Form ────────────────────────────────────── */}
       <div className="flex items-center justify-center min-h-screen lg:min-h-0 p-5 sm:p-10 max-lg:items-start max-lg:pt-8 bg-background">
-        <div className="w-full max-w-sm space-y-8">
+        <div className="w-full max-w-sm space-y-8" onInput={() => setProblem(null)}>
 
           {/* Mobile logo */}
           <Link to="/" className="inline-block rounded-sm lg:hidden"><Wordmark className="h-[25px]" /></Link>
@@ -253,15 +264,15 @@ export default function AuthPage() {
               {step === 'login' && <>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-email" className="text-[15px]">Email</Label>
-                  <Input id="signup-email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} className={FIELD} required />
+                  <Input problem={under('email')} id="signup-email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} className={FIELD} required />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-password" className="text-[15px]">Password</Label>
                   <div className="relative">
-                    <Input id="signup-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e => setPassword(e.target.value)} className={cn(FIELD, 'pr-12')} required />
+                    <Input id="signup-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={e => setPassword(e.target.value)} check={longEnough} className={cn(FIELD, 'pr-12')} required />
                   <button
                     type="button"
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute right-4 top-7 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                     onClick={() => setShowPassword(s => !s)}
                     tabIndex={-1}
                   >
@@ -282,7 +293,7 @@ export default function AuthPage() {
                 <p className="text-[17px] leading-relaxed">We use it for your orders and MoMo.</p>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-phone" className="text-[15px]">Phone number</Label>
-                  <Input id="signup-phone" type="tel" autoComplete="tel" autoFocus placeholder="0244 000 000" value={phone} onChange={e => setPhone(e.target.value)} className={FIELD} required />
+                  <Input problem={under('phone')} id="signup-phone" type="tel" autoComplete="tel" autoFocus placeholder="0244 000 000" value={phone} onChange={e => setPhone(e.target.value)} check={realPhone} className={FIELD} required />
                 </div>
                 <div className="animate-slide-up stagger-4">
                   <div className="flex items-start gap-3 rounded-lg border border-muted-foreground/20 bg-muted/40 p-3 transition-colors hover:border-primary/40 hover:bg-muted/70">
@@ -319,6 +330,7 @@ export default function AuthPage() {
                 </div>
               </>}
 
+              {above}
               <Button type="submit" size="xl" className="w-full" disabled={loading || (step === 'phone' && !agreeToTerms)}>
                 {loading ? 'Creating account…' : step === 'phone' ? 'Create account' : <>Continue<ArrowRight className="size-4" /></>}
               </Button>
@@ -337,20 +349,7 @@ export default function AuthPage() {
             <form onSubmit={handleSignIn} className="space-y-4">
               <div className="space-y-1.5 animate-slide-up">
                 <Label htmlFor="signin-login" className="text-[15px]">Phone number or email</Label>
-                <div className="flex">
-                  <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-muted-foreground/20 bg-muted/70 text-sm text-muted-foreground h-11 shrink-0">
-                    🇬🇭
-                  </span>
-                  <Input
-                    id="signin-login"
-                    type="text"
-                    placeholder="0244 000 000 or you@example.com"
-                    value={login}
-                    onChange={e => setLogin(e.target.value)}
-                    className="rounded-l-none h-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
-                    required
-                  />
-                </div>
+                <Input id="signin-login" autoComplete="username" placeholder="0244 000 000 or you@example.com" value={login} onChange={e => setLogin(e.target.value)} check={phoneOrEmail} className={FIELD} required />
                 <p className="text-xs text-muted-foreground">Use the phone number or email you signed up with.</p>
               </div>
 
@@ -359,17 +358,18 @@ export default function AuthPage() {
                 <div className="relative">
                   <Input
                     id="signin-password"
+                    problem={under('password')}
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="••••••••"
+                    placeholder="Your password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    className="h-11 pr-11 bg-muted/50 border-muted-foreground/20 focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all"
+                    className={cn(FIELD, 'pr-12')}
                     required
                     autoComplete="current-password"
                   />
                   <button
                     type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute right-4 top-7 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                     onClick={() => setShowPassword(s => !s)}
                     tabIndex={-1}
                   >
@@ -389,6 +389,7 @@ export default function AuthPage() {
                 )}
               </div>
 
+              {above}
               <Button
                 type="submit"
                 size="lg"
@@ -417,9 +418,10 @@ export default function AuthPage() {
               <p role="status" className="leading-relaxed">If {login} has an account, we've texted it a 6-digit code. It works for 10 minutes.</p>
               <div className="space-y-1.5">
                 <Label htmlFor="code" className="text-[15px]">Code</Label>
-                <Input id="code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code"
+                <Input problem={under('code')} id="code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code"
                   placeholder="000000" autoFocus className="h-11 bg-muted/50 border-muted-foreground/20 tabular-nums" required />
               </div>
+              {above}
               <Button type="submit" size="lg" className="w-full h-12 font-bold text-base" disabled={loading || code.length !== 6}>
                 {loading ? 'One moment…' : 'Sign in'}
               </Button>
@@ -432,9 +434,10 @@ export default function AuthPage() {
             <form onSubmit={handleSendCode} className="animate-slide-up space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="code-phone" className="text-[15px]">Phone number</Label>
-                <Input id="code-phone" type="tel" autoComplete="tel" value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000"
+                <Input id="code-phone" check={realPhone} type="tel" autoComplete="tel" value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000"
                   className="h-11 bg-muted/50 border-muted-foreground/20" required />
               </div>
+              {above}
               <Button type="submit" size="lg" className="w-full h-12 font-bold text-base" disabled={loading}>
                 {loading ? 'Sending…' : 'Text me a code'}
               </Button>
@@ -450,9 +453,10 @@ export default function AuthPage() {
             <form onSubmit={handleForgot} className="animate-slide-up space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="forgot-login" className="text-[15px]">Phone number or email</Label>
-                <Input id="forgot-login" value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000 or you@example.com"
+                <Input id="forgot-login" check={phoneOrEmail} value={login} onChange={e => setLogin(e.target.value)} placeholder="0244 000 000 or you@example.com"
                   className="h-11 bg-muted/50 border-muted-foreground/20" required />
               </div>
+              {above}
               <Button type="submit" size="lg" className="w-full h-12 font-bold text-base" disabled={loading}>
                 {loading ? 'Sending…' : 'Email me a link'}
               </Button>

@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useUnconfirmed } from '@/hooks/useUnconfirmed'
 import { useTheme } from '@/contexts/ThemeContext'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
@@ -57,6 +58,7 @@ export default function ProfilePage() {
   const [location, setLocation] = useState('')
   const [website, setWebsite] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
+  const [problem, setProblem] = useState('')
   const avatarRef = useRef<HTMLInputElement>(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [followOpen, setFollowOpen] = useState(false)
@@ -275,6 +277,7 @@ export default function ProfilePage() {
   async function handleSaveProfile() {
     if (!profile) return
     setSavingProfile(true)
+    setProblem('')
     try {
       const updates: Record<string, string | boolean | null> = {
         display_name: displayName.trim() || profile.display_name,
@@ -301,7 +304,7 @@ export default function ProfilePage() {
       setEditingBio(false)
       toast.success('Profile updated')
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update profile')
+      setProblem(err instanceof Error ? err.message : 'Failed to update profile')
     } finally {
       setSavingProfile(false)
     }
@@ -474,6 +477,7 @@ export default function ProfilePage() {
                 />
                 <Input placeholder="Location" value={location} onChange={e => setLocation(e.target.value)} />
                 <Input placeholder="Website" value={website} onChange={e => setWebsite(e.target.value)} />
+                <FormProblem>{problem}</FormProblem>
                 <div className="flex gap-2">
                   <Button size="sm" onClick={handleSaveProfile} disabled={savingProfile}>
                     {savingProfile ? 'Saving…' : 'Save'}

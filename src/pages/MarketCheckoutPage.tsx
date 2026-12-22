@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import { db } from '@/lib/db'
 import { marketCheckout, marketCheckPayment, type MarketCartItem } from '@/lib/api'
 import type { Market, MarketProduct } from '@/types'
@@ -10,6 +9,7 @@ import { closesLabel, feesOn, ghs, paidFor } from '@/lib/pools'
 import { FailScreen, FullScreen, PayWays, PriceLines, WaitScreen, usePayWays } from '@/components/checkout'
 import { Money, Notice, Photo, RoundLink } from '@/components/kit'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +23,7 @@ export default function MarketCheckoutPage() {
   const [lines, setLines] = useState<CartLine[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [problem, setProblem] = useState('')
   const ways = usePayWays()
   const flow = usePaymentFlow(marketCheckPayment)
 
@@ -75,6 +76,7 @@ export default function MarketCheckoutPage() {
 
   async function pay() {
     setSubmitting(true)
+    setProblem('')
     const momo = ways.way === 'mobile_money'
     try {
       const result = await marketCheckout({
@@ -91,7 +93,7 @@ export default function MarketCheckoutPage() {
       if (url) window.open(url, '_blank', 'noopener')
       flow.wait({ reference: result.reference, kind: momo ? 'momo' : 'card', url })
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Could not start the payment')
+      setProblem(err instanceof Error ? err.message : 'Could not start the payment')
     } finally {
       setSubmitting(false)
     }
@@ -149,6 +151,7 @@ export default function MarketCheckoutPage() {
       <PayWays ways={ways} />
 
       <div className="mt-auto pt-6">
+        <FormProblem className="mb-3">{problem}</FormProblem>
         <Button size="xl" className="w-full" onClick={() => void pay()} disabled={submitting || !ways.ready}>{submitting ? 'Starting payment…' : `Pay ${ghs(total)}`}</Button>
         <p className="mt-3 text-center text-sm text-muted-foreground">
           Paid through Paystack. By ordering you agree to the <Link to="/terms" className="underline underline-offset-2">terms</Link>.

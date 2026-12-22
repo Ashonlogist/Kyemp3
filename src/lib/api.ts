@@ -1,4 +1,4 @@
-import { api, auth, db } from '@/lib/db'
+import { api, auth, db, reach } from '@/lib/db'
 import type { Currency } from '../../shared/landed'
 import type { Pick } from '../../shared/options'
 import type { Stage } from '../../shared/tracking'
@@ -137,7 +137,7 @@ export async function uploadToStorage(file: File): Promise<string> {
 export const uploadPrivate = (file: File) => upload('kyc', file)
 
 async function upload(folder: 'public' | 'kyc', file: File): Promise<string> {
-  const res = await fetch(`/api/files/${folder}`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
+  const res = await reach(`/api/files/${folder}`, { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new Error(data?.error ?? 'Upload failed')
   return data.url

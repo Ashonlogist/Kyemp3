@@ -9,6 +9,7 @@ import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { useUnconfirmed } from '@/hooks/useUnconfirmed'
 import { Button } from '@/components/ui/button'
+import { FormProblem } from '@/components/ui/form-problem'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
@@ -30,6 +31,7 @@ export default function VerificationPage() {
   const waiting = useUnconfirmed(profile)
   const [step, setStep] = useState<Step>('docs')
   const [submitting, setSubmitting] = useState(false)
+  const [problem, setProblem] = useState('')
   const [idUpload, setIdUpload] = useState<Upload | null>(null)
   const [selfieUpload, setSelfieUpload] = useState<Upload | null>(null)
   const idInputRef = useRef<HTMLInputElement>(null)
@@ -50,6 +52,7 @@ export default function VerificationPage() {
       return
     }
     setSubmitting(true)
+    setProblem('')
     try {
       const [idDocumentUrl, selfieUrl] = await Promise.all([
         uploadPrivate(idUpload.file),
@@ -65,7 +68,7 @@ export default function VerificationPage() {
       await refreshProfile()
       toast.success('Verification submitted! You will be notified once reviewed.')
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to submit verification')
+      setProblem(err instanceof Error ? err.message : 'Failed to submit verification')
     } finally {
       setSubmitting(false)
     }
@@ -255,6 +258,7 @@ export default function VerificationPage() {
               </p>
             </div>
 
+            <FormProblem>{problem}</FormProblem>
             <div className="flex gap-3">
               <Button variant="outline" size="lg" className="h-12 flex-1" onClick={() => setStep('docs')}>
                 <ArrowLeft className="size-4 mr-1" /> Back
