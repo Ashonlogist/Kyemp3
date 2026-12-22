@@ -59,7 +59,7 @@ export default function AccountMenu() {
             <p className="truncate text-[15px] text-muted-foreground">{profile.phone}</p>
           </div>
           {links.map(l => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
-          <button type="button" className={cn(item, 'text-brand-text')} onClick={async () => { setOpen(false); await signOut(); navigate('/pools') }}>
+          <button type="button" className={cn(item, 'text-brand-text')} onClick={async () => { setOpen(false); await signOut(); navigate('/') }}>
             Sign out
           </button>
         </div>

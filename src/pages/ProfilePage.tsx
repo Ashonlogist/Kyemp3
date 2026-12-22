@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon, CreditCard, Trash2, Landmark, Plus, BellRing } from 'lucide-react'
 import { auth, db } from '@/lib/db'
 import { uploadToStorage, listSavedCards, removeCard, payoutAccountAction } from '@/lib/api'
@@ -39,6 +39,7 @@ const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'defau
 
 export default function ProfilePage() {
   const { profile, signOut, refreshProfile } = useAuth()
+  const navigate = useNavigate()
   const { theme, setTheme } = useTheme()
   const stats = usePlatformStats()
   const [contributions, setContributions] = useState<PoolContribution[]>([])
@@ -329,6 +330,7 @@ export default function ProfilePage() {
 
   async function handleSignOut() {
     await signOut()
+    navigate('/')
     toast.success('Signed out')
   }
 
