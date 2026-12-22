@@ -33,7 +33,7 @@ export default function TermsPage() {
             Operator
           </div>
           <p>{TERMS_META.operator}</p>
-          <p className="mt-1">Contact: support@kyemp3.com</p>
+          <p className="mt-1">Contact: support@kyemp3.store</p>
           <p className="mt-1">Please read these Terms carefully before using Kyemp3. By creating an account, making a contribution, or using the Platform, you agree to be bound by them.</p>
         </div>
 

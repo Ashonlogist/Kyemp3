@@ -130,7 +130,7 @@ export const PART3: TermSection[] = [
     id: 'contact',
     title: '33. Complaints, Support, and Contact Information',
     body: [
-      'If you have any questions, complaints, or concerns about these Terms, the Platform, a Pool, a Product, a delivery, or any other matter, you may contact our support team through the Platform\'s support channels or by email at support@kyemp3.com, by phone at [Support Phone Number], or by writing to Kyemp3 Ltd, [Registered Office Address], Accra, Ghana.',
+      'If you have any questions, complaints, or concerns about these Terms, the Platform, a Pool, a Product, a delivery, or any other matter, you may contact our support team through the Platform\'s support channels or by email at support@kyemp3.store, by phone at [Support Phone Number], or by writing to Kyemp3 Ltd, [Registered Office Address], Accra, Ghana.',
       'We aim to acknowledge all complaints within two (2) business days of receipt and to provide a substantive response within fifteen (15) business days. Where a complaint requires a longer investigation, we will notify you of the extended timeframe and of the reason for the extension.',
       'If you are not satisfied with the resolution of a complaint, you may escalate the matter through the dispute resolution process in Section 26, or you may lodge a complaint with the Consumer Protection Agency of Ghana or the Data Protection Commission, as applicable.',
       'This document is a draft prepared as a template for review. It is provided for general information and does not constitute legal advice. You should obtain independent legal advice on the suitability and enforceability of these Terms in respect of your specific circumstances before relying on them.',

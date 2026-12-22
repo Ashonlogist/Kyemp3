@@ -8,6 +8,7 @@ import { handleFiles } from './files.ts'
 import { isLocal } from './google.ts'
 import { json } from './http.ts'
 import { emailAboutDm } from './lib/dm.ts'
+import { forwardSupport } from './lib/support.ts'
 import { rpc } from './rpc.ts'
 import adminDeleteUser from './functions/admin-delete-user.ts'
 import cardRemove from './functions/card-remove.ts'
@@ -123,6 +124,9 @@ export default {
       return json({ error: message }, url.pathname.startsWith('/api/fn/') ? 400 : 500)
     }
   },
+
+  // Cloudflare Email Routing hands us what's sent to the support address.
+  email: (message, env) => forwardSupport(message, env),
 
   // Every 15 minutes (wrangler.jsonc). One job failing doesn't stop the others.
   async scheduled(_event, env) {

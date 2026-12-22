@@ -15,6 +15,8 @@ export interface Env {
   HUBTEL_SMS_URL?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  /** Who gets emails to the support address, with commas between. */
+  SUPPORT_FORWARD_TO?: string
   VAPID_PUBLIC_KEY?: string
   VAPID_PRIVATE_KEY?: string
   STUCK_POOL_DAYS?: string
