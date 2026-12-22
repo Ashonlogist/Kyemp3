@@ -43,7 +43,7 @@ export async function processDeadlines(db: Db, env: Env) {
     // Find all open pools past their deadline
     const { data: expiredPools } = await db
       .from("pools")
-      .select("id, title, organizer_id, pool_type, moq_units, required_participants, total_amount_needed")
+      .select("id, title, organizer_id, pool_type, moq_units")
       .eq("status", "open")
       .lt("deadline", now);
 

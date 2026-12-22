@@ -17,7 +17,7 @@ export function usePlatformStats() {
       try {
         const [{ count: members }, { count: pools }, { count: markets }, { data: statsRows }] = await Promise.all([
           db.from('profiles').select('id', { count: 'exact', head: true }),
-          db.from('pools').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+          db.from('pools').select('id', { count: 'exact', head: true }).eq('pool_type', 'product').eq('status', 'open'),
           db.from('markets').select('id', { count: 'exact', head: true }).eq('status', 'open'),
           db.from('pool_stats').select('total_raised'),
         ])

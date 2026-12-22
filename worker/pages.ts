@@ -6,6 +6,9 @@ import { viewerOf } from './auth.ts'
 import { Db } from './db.ts'
 import type { Env } from './env.ts'
 
+/** Pages for a kind of pool we no longer have. */
+const RETIRED = /^\/invest(ments?|ors?|ing)?(\/|$)/i
+
 interface About { title: string; description?: string; image?: string | null; index: boolean; status?: number }
 
 const MISSING: About = { title: titled('Page not found'), index: false, status: 404 }
@@ -66,11 +69,23 @@ function tags(about: About, url: URL, site: string): string {
     + (url.pathname === '/' ? siteName(site) : '')
 }
 
+/** Staff still need these pages, to sort out anything left over. */
+async function isRetired(id: string, req: Request, env: Env): Promise<boolean> {
+  const old = await env.DB.prepare("SELECT 1 FROM pools WHERE id = ? AND pool_type <> 'product'").bind(id).first()
+  if (!old) return false
+  const viewer = await viewerOf(req, env)
+  return viewer?.role !== 'admin' && viewer?.role !== 'staff'
+}
+
 export async function servePage(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url)
   const site = env.SITE_URL ? new URL(env.SITE_URL).origin : url.origin
   if (req.method !== 'GET' && req.method !== 'HEAD') return env.ASSETS.fetch(req)
   if (url.pathname === '/sitemap.xml') return sitemap(env, site)
+
+  if (RETIRED.test(url.pathname)) return Response.redirect(`${site}/`, 301)
+  const poolId = url.pathname.match(/^\/pools\/([^/]+)/)?.[1]
+  if (poolId && await isRetired(poolId, req, env).catch(() => false)) return Response.redirect(`${site}/`, 302)
 
   // Icons and other files. Anything that isn't one comes back as the app's HTML.
   if (!pageFor(url.pathname)) {
@@ -94,10 +109,10 @@ export async function servePage(req: Request, env: Env): Promise<Response> {
 }
 
 async function sitemap(env: Env, site: string): Promise<Response> {
-  const open = (table: 'pools' | 'markets', ends: string) =>
-    env.DB.prepare(`SELECT id, updated_at FROM ${table} WHERE status = 'open' AND visibility = 'public' AND (${ends} IS NULL OR ${ends} > ?) ORDER BY created_at DESC LIMIT 5000`)
+  const open = (table: 'pools' | 'markets', ends: string, also = '') =>
+    env.DB.prepare(`SELECT id, updated_at FROM ${table} WHERE status = 'open' AND visibility = 'public' ${also} AND (${ends} IS NULL OR ${ends} > ?) ORDER BY created_at DESC LIMIT 5000`)
       .bind(new Date().toISOString()).all<{ id: string; updated_at: string }>()
-  const [pools, markets] = await Promise.all([open('pools', 'deadline'), open('markets', 'close_at')])
+  const [pools, markets] = await Promise.all([open('pools', 'deadline', "AND pool_type = 'product'"), open('markets', 'close_at')])
   const urls = [
     ...Object.keys(PUBLIC_PAGES).map(p => `<url><loc>${site}${p}</loc></url>`),
     ...[['pools', pools], ['markets', markets]].flatMap(([area, found]) =>

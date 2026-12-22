@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { Glyph } from '@/components/Logo'
 import { SlidingPill } from '@/components/motion'
-import { daysLabel, ghs, leftLabel, poolFill, poolPrice, usualPrice, isJoinable } from '@/lib/pools'
+import { daysLabel, ghs, leftLabel, poolFill, poolPrice, isJoinable } from '@/lib/pools'
 import type { Pool, PoolType } from '@/types'
 
 const ICONS = {
@@ -98,7 +98,7 @@ export function Bar({ pct, className, fill }: { pct: number; className?: string;
 }
 
 const EMPTY_TINTS: Record<PoolType | 'market', string> = {
-  product: '#6B3A28', service: '#33475A', investment: '#4B5337', market: '#4A4452',
+  product: '#6B3A28', market: '#4A4452',
 }
 
 /** Fades in once loaded, instead of painting in strips. Already loaded ones just show. */
@@ -140,7 +140,6 @@ export function LeftChip({ pool, ring = true, className }: { pool: Pool; ring?: 
 export function PoolTile({ pool, layout = 'stack', className, ring }: {
   pool: Pool; layout?: 'row' | 'stack' | 'grid'; className?: string; ring?: boolean
 }) {
-  const usual = usualPrice(pool)
   return (
     <Link to={`/pools/${pool.id}`} className={cn('group relative block overflow-hidden rounded-[26px] bg-track text-white transition-[scale] duration-200 active:scale-[.98]', className)}>
       <Photo src={pool.image_url} kind={pool.pool_type} className="transition-[scale] duration-700 ease-glide group-hover:scale-[1.03]" />
@@ -151,7 +150,6 @@ export function PoolTile({ pool, layout = 'stack', className, ring }: {
           <span className="text-2xl leading-[1.15] font-medium tracking-[-0.013em] line-clamp-2">{pool.title}</span>
           <span data-nosnippet="" className="text-[17px] whitespace-nowrap">
             {ghs(poolPrice(pool))}
-            {usual && <s className="ml-2.5 opacity-70">{usual.toLocaleString('en-US')}</s>}
           </span>
         </span>
       ) : (

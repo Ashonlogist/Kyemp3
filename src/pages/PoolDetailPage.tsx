@@ -9,7 +9,7 @@ import { picksText } from '../../shared/options'
 import { CostLines } from '@/components/PriceCalculator'
 import { TrackingForm, TrackingSteps } from '@/components/PoolTracking'
 import { useAuth } from '@/contexts/AuthContext'
-import { FEE_PERCENT, PAYSTACK_PERCENT, closesLabel, firstName, ghs, isJoinable, poolFill, poolPrice, usualPrice, paidFor, withPoolStats } from '@/lib/pools'
+import { FEE_PERCENT, PAYSTACK_PERCENT, closesLabel, firstName, ghs, isJoinable, poolFill, poolPrice, paidFor, withPoolStats } from '@/lib/pools'
 import { Bar, Icon, Money, Photo, RoundButton, RoundLink, Steps } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -67,6 +67,7 @@ export default function PoolDetailPage() {
     // A failed refresh keeps what's on screen; only a missing pool sends people away.
     if (error) { toast.error("Couldn't load the latest on this pool", { id: 'pool-refresh' }); return }
     if (!data) { navigate('/pools'); return }
+    if (data.pool_type !== 'product' && !isAdmin && profile?.role !== 'staff') { navigate('/', { replace: true }); return }
 
     const [[withStats], { data: people }, { data: funded }, own, { data: steps }, picks] = await Promise.all([
       withPoolStats([data as unknown as Pool]),
@@ -84,7 +85,7 @@ export default function PoolDetailPage() {
     setMembers((people ?? []) as typeof members)
     setHasMoney(funded !== false)
     if (!own?.error) setMine((own?.data?.[0] ?? null) as PoolContribution | null)
-  }, [id, navigate, userId, isAdmin])
+  }, [id, navigate, userId, isAdmin, profile?.role])
 
   useEffect(() => {
     void fetchPool()
@@ -106,7 +107,6 @@ export default function PoolDetailPage() {
 
   const fill = poolFill(pool)
   const price = poolPrice(pool)
-  const usual = usualPrice(pool)
   const organizer = pool.organizer
   const name = firstName(organizer?.display_name)
   const isOrganizer = profile?.id === pool.organizer_id
@@ -151,35 +151,18 @@ export default function PoolDetailPage() {
     if (ok) await fetchPool()
   }
 
-  const next = pool.pool_type === 'product' ? [
+  const next = [
     { title: 'The pool fills', body: `${name} places the order, and only then is the money released.` },
     { title: 'It travels', body: 'Follow it on this page, from the supplier until it’s ready for you.' },
     { title: 'You collect', body: 'Show your pickup code, or ask the organizer about delivery.' },
     { title: "If it doesn't fill", body: `Your money goes back to your MoMo or card, minus Paystack's ${PAYSTACK_PERCENT}% charge.` },
-  ] : pool.pool_type === 'service' ? [
-    { title: 'The pool fills', body: `${name} books it with ${pool.provider_name || 'the provider'}, and only then is the money released.` },
-    { title: 'You use it', body: 'Dates and details come through the pool chat.' },
-    { title: "If it doesn't fill", body: `Your money goes back to your MoMo or card, minus Paystack's ${PAYSTACK_PERCENT}% charge.` },
-  ] : [
-    { title: 'The target is met', body: `${name} makes the purchase, and only then is the money released.` },
-    { title: 'You get your share', body: 'Units are allocated in proportion to what you put in.' },
-    { title: "If it isn't met", body: `Your money goes back to your MoMo or card, minus Paystack's ${PAYSTACK_PERCENT}% charge.` },
   ]
 
-  const facts: [string, ReactNode][] = pool.pool_type === 'product' ? [
+  const facts: [string, ReactNode][] = [
     ['Bulk price per unit', ghs(pool.unit_bulk_price)],
     ['Minimum order', `${n(pool.moq_units ?? 0)} units`],
     ...(pool.options ?? []).map(o => [o.name, o.values.join(', ')] as [string, ReactNode]),
     ...(pool.supplier_link ? [['Supplier', <a key="s" href={pool.supplier_link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Open their page</a>] as [string, ReactNode]] : []),
-  ] : pool.pool_type === 'service' ? [
-    ['Provider', pool.provider_name],
-    ['Normal price', ghs(pool.normal_price)],
-    ['People needed', n(pool.required_participants ?? 0)],
-  ] : [
-    ['Instrument', pool.instrument_name],
-    ['Price per unit', ghs(pool.price_per_unit)],
-    ['Minimum units', n(pool.min_units_required ?? 0)],
-    ['Total needed', ghs(pool.total_amount_needed)],
   ]
   facts.push(['Fees added when you pay', `${FEE_PERCENT}%, plus Paystack's ${PAYSTACK_PERCENT}%`])
   facts.push(['Closes', format(new Date(pool.deadline), 'd MMM yyyy, h:mm a')])
@@ -209,18 +192,16 @@ export default function PoolDetailPage() {
 
           <div className="max-lg:-mt-3.5">
             <Money amount={price} className="text-[clamp(48px,15vw,60px)] lg:text-[clamp(60px,5.8vw,84px)]" />
-            {usual && <p className="mt-3.5 text-lg text-muted-foreground"><s>{ghs(usual)}</s> normally</p>}
-            {pool.pool_type === 'investment' && <p className="mt-3.5 text-lg text-muted-foreground">per unit of {pool.instrument_name}</p>}
           </div>
 
           <div className="rounded-[30px] bg-muted p-5 lg:rounded-[32px] lg:p-7">
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-              <div className={fill.money ? 'text-[34px] leading-none tracking-[-0.021em] lg:text-[44px]' : 'text-[52px] leading-[.9] tracking-[-0.021em] lg:text-[68px]'}>
+              <div className="text-[52px] leading-[.9] tracking-[-0.021em] lg:text-[68px]">
                 {n(fill.filled)}<span className="text-muted-foreground">/{n(fill.total)}</span>
               </div>
               <div className="ml-auto text-right">
                 <div className="text-[17px] font-medium">
-                  {fill.left === 0 ? 'Full' : fill.money ? `${ghs(fill.left)} to go` : `${n(fill.left)} ${fill.left === 1 ? 'spot' : 'spots'} left`}
+                  {fill.left === 0 ? 'Full' : `${n(fill.left)} ${fill.left === 1 ? 'spot' : 'spots'} left`}
                 </div>
                 <div className="text-muted-foreground">{joinable || pool.status !== 'open' ? (pool.status === 'open' ? closesLabel(pool.deadline) : 'Closed') : 'Closed'}</div>
               </div>
@@ -230,7 +211,7 @@ export default function PoolDetailPage() {
               {members.length > 0
                 ? <AvatarStack people={members} max={4} total={members.length} />
                 : <span>{pool.participant_count ? `${n(pool.participant_count)} joined` : 'Be the first to join'}</span>}
-              {!!pool.total_raised && !fill.money && <span>{ghs(pool.total_raised)} {pool.status === 'open' ? 'in escrow' : 'raised'}</span>}
+              {!!pool.total_raised && <span>{ghs(pool.total_raised)} {pool.status === 'open' ? 'in escrow' : 'raised'}</span>}
             </div>
           </div>
 
@@ -268,10 +249,6 @@ export default function PoolDetailPage() {
               <div key={k} data-nosnippet="" className="flex justify-between gap-6 border-b py-3.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right wrap-anywhere">{v}</dd></div>
             ))}
           </dl>
-
-          {pool.pool_type === 'investment' && (
-            <p className="text-[15px] text-muted-foreground">Investments can lose money, and past results don't promise future ones. This isn't financial advice.</p>
-          )}
 
           {canManage && (
             <div className="rounded-[30px] bg-muted p-5">

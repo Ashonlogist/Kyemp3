@@ -14,13 +14,12 @@ export async function openPoolOrder(db: Db, user: Viewer, poolId: unknown, units
 
   const { data: pool } = await db.from("pools").select("*").eq("id", poolId).eq("status", "open").maybeSingle();
   if (!pool) throw new Error("Pool not found or not open");
+  if (pool.pool_type !== "product") throw new Error("This pool isn't available any more");
   if (pool.deadline < new Date().toISOString()) throw new Error("This pool's deadline has passed");
 
-  // A service is one place per person.
-  const count = pool.pool_type === "service" ? 1 : units as number;
+  const count = units as number;
   const picks = tidyPicks(pool.options as Option[] | null, picked, count);
-  const each = pool.pool_type === "product" ? pool.price_per_participant ?? pool.unit_bulk_price
-    : pool.pool_type === "service" ? pool.discounted_price : pool.price_per_unit;
+  const each = pool.price_per_participant ?? pool.unit_bulk_price;
   const amount = Math.round((each ?? 0) * count * 100) / 100;
   if (!(amount > 0)) throw new Error("Invalid pool amount");
 

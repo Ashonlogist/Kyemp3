@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { db } from '@/lib/db'
 import type { Pool } from '@/types'
-import { ghs, isJoinable, poolFill, poolPrice, usualPrice, withPoolStats } from '@/lib/pools'
+import { ghs, isJoinable, poolFill, poolPrice, withPoolStats } from '@/lib/pools'
 import { Wordmark } from '@/components/Logo'
 import { Icon, Money, Photo, PoolTile, Ring } from '@/components/kit'
 import { JoinedScreen, PickupScreen } from '@/components/checkout'
@@ -19,12 +19,6 @@ const EXAMPLES = [
   { name: 'Chronograph', own: 980, pool: 640, size: 25, img: '/img/chronograph.jpg' },
   { name: 'Drinks fridge', own: 8750, pool: 6900, size: 8, img: '/img/fridge.jpg' },
   { name: 'Velvet sofa', own: 6100, pool: 4200, size: 10, img: '/img/sofa.jpg' },
-]
-
-const KINDS = [
-  { title: 'Products', body: 'Anything with a minimum order, from sneakers to a shop fridge.', note: 'You pay per unit and collect yours when it lands.' },
-  { title: 'Services', body: 'A clinic, a driving school or a course that lowers its price for a full group.', note: 'You see the normal price next to the group price.' },
-  { title: 'Investments', body: 'Reach the minimum on something like a treasury bill together.', note: "Returns aren't guaranteed, and this isn't financial advice." },
 ]
 
 const MONEY = [
@@ -60,7 +54,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     let cancelled = false
-    void db.from('pools').select('*').eq('status', 'open').gt('deadline', new Date().toISOString())
+    void db.from('pools').select('*').eq('pool_type', 'product').eq('status', 'open').gt('deadline', new Date().toISOString())
       .order('deadline').limit(30)
       .then(async ({ data }) => {
         const open = (await withPoolStats((data ?? []) as Pool[])).filter(p => isJoinable(p) && poolFill(p).left > 0)
@@ -101,19 +95,6 @@ export default function LandingPage() {
               })}
             </div>
           )}
-        </section>
-
-        <section className="reveal pt-24">
-          <h2 className={cn(H2, 'mb-[52px] max-w-[760px]')}>Pool for more than products</h2>
-          <div className="grid gap-x-8 gap-y-10 md:grid-cols-3">
-            {KINDS.map(k => (
-              <div key={k.title} className="flex flex-col gap-3.5 border-t border-ink pt-[22px]">
-                <h3 className="text-[34px] leading-[1.05] font-medium tracking-[-0.019em]">{k.title}</h3>
-                <p className="text-[17px] text-[#4A4A4E]">{k.body}</p>
-                <p className="text-[15px] text-[#66666A]">{k.note}</p>
-              </div>
-            ))}
-          </div>
         </section>
 
         <section id="money" className="reveal grid scroll-mt-6 items-center gap-x-[72px] gap-y-12 pt-24 lg:grid-cols-2">
@@ -215,7 +196,6 @@ export default function LandingPage() {
 
 function Hero({ featured }: { featured?: Pool }) {
   const nav = [['#how', 'How it works'], ['#open', 'Pools'], ['#markets', 'Markets'], ['#questions', 'Questions']]
-  const usual = featured && usualPrice(featured)
   const fill = featured && poolFill(featured)
   return (
     <section className="relative flex min-h-[max(720px,100svh)] flex-col overflow-hidden bg-black text-white lg:min-h-[960px]">
@@ -247,10 +227,9 @@ function Hero({ featured }: { featured?: Pool }) {
                 <Money amount={poolPrice(featured)} className="text-[34px]" />
               </span>
               <span className="flex flex-col items-end gap-2">
-                {usual && <s className="text-[15px] text-[#E4E4E8]">{ghs(usual)}</s>}
                 <span className="flex items-center gap-2 font-medium whitespace-nowrap">
                   <Ring pct={fill.pct} className="size-[22px]" />
-                  {fill.money ? `${Math.round(fill.pct)}% raised` : `${fill.filled} of ${fill.total} in`}
+                  {fill.filled} of {fill.total} in
                 </span>
               </span>
             </Link>

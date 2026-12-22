@@ -2,7 +2,7 @@ import type { Costs } from '../../shared/landed'
 import type { Option, Pick } from '../../shared/options'
 import type { Stage } from '../../shared/tracking'
 
-export type PoolType = 'product' | 'service' | 'investment'
+export type PoolType = 'product'
 
 export type PoolStatus =
   | 'pending_approval'
@@ -145,16 +145,6 @@ export interface Pool {
   /** Only filled in for the organizer and staff. */
   costs?: Costs | null
   request_id?: string | null
-  // service fields
-  provider_name: string | null
-  normal_price: number | null
-  discounted_price: number | null
-  required_participants: number | null
-  // investment fields
-  instrument_name: string | null
-  price_per_unit: number | null
-  min_units_required: number | null
-  total_amount_needed: number | null
   // computed/joined
   organizer?: Profile
   contribution_count?: number

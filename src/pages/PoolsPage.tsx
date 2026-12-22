@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { db } from '@/lib/db'
-import type { Pool, PoolType } from '@/types'
+import type { Pool } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { VISIBLE_POOL_STATUSES, isJoinable, withPoolStats } from '@/lib/pools'
 import { PageTitle, PoolTile, SearchPill, Segmented } from '@/components/kit'
@@ -11,7 +11,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
 type Sort = 'deadline' | 'newest' | 'joined'
-type Kind = 'all' | PoolType
 
 /** Neighbouring cards differ in height, which gives the grid its staggered look. */
 function Column({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -33,7 +32,6 @@ export default function PoolsPage() {
   const { profile } = useAuth()
   const [pools, setPools] = useState<Pool[]>([])
   const [loading, setLoading] = useState(true)
-  const [kind, setKind] = useState<Kind>('all')
   const [sort, setSort] = useState<Sort>('deadline')
   const [query, setQuery] = useState('')
   const columns = useColumns()
@@ -41,7 +39,7 @@ export default function PoolsPage() {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data, error } = await db.from('pools').select('*').in('status', VISIBLE_POOL_STATUSES)
+      const { data, error } = await db.from('pools').select('*').eq('pool_type', 'product').in('status', VISIBLE_POOL_STATUSES)
       if (error || !data) { if (!cancelled) setLoading(false); return }
       const next = await withPoolStats(data as Pool[])
       if (cancelled) return
@@ -56,13 +54,13 @@ export default function PoolsPage() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return pools
-      .filter(p => (kind === 'all' || p.pool_type === kind) && (!q || p.title.toLowerCase().includes(q) || (p.description ?? '').toLowerCase().includes(q)))
+      .filter(p => !q || p.title.toLowerCase().includes(q) || (p.description ?? '').toLowerCase().includes(q))
       .sort((a, b) =>
         Number(isJoinable(b)) - Number(isJoinable(a))
         || (sort === 'newest' ? b.created_at.localeCompare(a.created_at)
           : sort === 'joined' ? (b.participant_count ?? 0) - (a.participant_count ?? 0)
           : a.deadline.localeCompare(b.deadline)))
-  }, [pools, kind, sort, query])
+  }, [pools, sort, query])
 
   const cols = Array.from({ length: columns }, (_, c) => shown.filter((_, i) => i % columns === c))
 
@@ -77,15 +75,11 @@ export default function PoolsPage() {
         </div>
       </div>
 
-      <div className="grid gap-2 lg:grid-cols-[1fr_auto_auto]">
+      <div className="grid gap-2 lg:grid-cols-[1fr_auto]">
         <SearchPill label="Search pools" placeholder="What do you want to buy?" value={query} onChange={setQuery} />
         <Segmented<Sort>
           label="Sort pools" value={sort} onChange={setSort}
           options={[{ value: 'deadline', label: 'Closing soon' }, { value: 'newest', label: 'New' }, { value: 'joined', label: 'Most joined' }]}
-        />
-        <Segmented<Kind>
-          label="Kind of pool" value={kind} onChange={setKind} className="no-scrollbar overflow-x-auto"
-          options={[{ value: 'all', label: 'All' }, { value: 'product', label: 'Products' }, { value: 'service', label: 'Services' }, { value: 'investment', label: 'Invest' }]}
         />
       </div>
 

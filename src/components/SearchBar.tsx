@@ -31,8 +31,6 @@ interface PoolResult {
   status: string
   pool_type: string
   price_per_participant: number | null
-  discounted_price: number | null
-  price_per_unit: number | null
   organizer: { display_name: string | null }[] | null
 }
 
@@ -89,7 +87,8 @@ export default function SearchBar({ mode }: { mode: 'inline' | 'overlay' }) {
         .limit(limit),
       db
         .from('pools')
-        .select('id, title, image_url, status, pool_type, price_per_participant, discounted_price, price_per_unit, organizer:profiles!organizer_id(display_name)')
+        .select('id, title, image_url, status, pool_type, price_per_participant, organizer:profiles!organizer_id(display_name)')
+        .eq('pool_type', 'product')
         .in('status', POOL_STATUSES)
         .or([['title', 'ilike', debounced], ['description', 'ilike', debounced]])
         .order('created_at', { ascending: false })

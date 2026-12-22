@@ -24,6 +24,7 @@ export default async function handler(req: Request, env: Env): Promise<Response>
       .maybeSingle();
     if (!pool) throw new Error("Pool not found");
     if (pool.organizer_id !== user.id) throw new Error("You can only submit your own pool");
+    if (pool.pool_type !== "product") throw new Error("Pools are for products only");
     if (pool.status !== "pending_approval") throw new Error("Pool is not awaiting approval");
 
     const { data: profile } = await db

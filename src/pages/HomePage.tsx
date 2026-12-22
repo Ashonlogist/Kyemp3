@@ -45,7 +45,7 @@ function MemberHome({ profile }: { profile: Profile }) {
   const loadFeed = useCallback(async () => {
     const [{ data: postData }, { data: poolData }, { data: joined }, { data: follows }, { data: peopleData }] = await Promise.all([
       db.from('posts').select('*, user:profiles(*)').order('created_at', { ascending: false }).limit(30),
-      db.from('pools').select('*').eq('status', 'open').gt('deadline', new Date().toISOString()).order('deadline').limit(12),
+      db.from('pools').select('*').eq('pool_type', 'product').eq('status', 'open').gt('deadline', new Date().toISOString()).order('deadline').limit(12),
       db.from('pool_contributions').select('pool:pools(*)').eq('user_id', userId).eq('status', 'confirmed'),
       db.from('follows').select('following_id').eq('follower_id', userId),
       db
@@ -150,8 +150,6 @@ function Lead({ pool, joined, loading }: { pool: Pool | null; joined: boolean; l
   if (pool && fill) {
     eyebrow = joined ? "You're in this one" : pool.title
     title = fill.left === 0 ? <>It's full.<br />The order goes in next</>
-      : fill.money ? <>{ghs(fill.left)} more<br />and it's funded</>
-      : pool.pool_type === 'service' ? <>{fill.left} more {fill.left === 1 ? 'person' : 'people'}<br />and it starts</>
       : <>{fill.left} more {fill.left === 1 ? 'spot' : 'spots'}<br />and it ships</>
   }
 
@@ -179,7 +177,7 @@ function Lead({ pool, joined, loading }: { pool: Pool | null; joined: boolean; l
               <Link to={`/pools/${pool.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-2">
                 <Ring pct={fill.pct} className="size-6" />
                 <span className="truncate">
-                  {fill.money ? `${Math.round(fill.pct)}% raised` : `${n(fill.filled)} of ${n(fill.total)}`}, {closesLabel(pool.deadline).replace('Closes', 'closes')}
+                  {n(fill.filled)} of {n(fill.total)}, {closesLabel(pool.deadline).replace('Closes', 'closes')}
                 </span>
               </Link>
               <button type="button" aria-label="Share this pool" onClick={() => setShareOpen(true)} className="flex size-[46px] shrink-0 items-center justify-center rounded-full bg-white text-ink hover:bg-white/90">

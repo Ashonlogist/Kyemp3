@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Package, Stethoscope, BarChart3, AlertTriangle, ShieldCheck, RotateCcw, Users } from 'lucide-react'
+import { ArrowLeft, Package, AlertTriangle, ShieldCheck, RotateCcw, Users } from 'lucide-react'
 import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { notifyPoolSubmitted, siteUrl, uploadToStorage, type LinkedProduct } from '@/lib/api'
-import type { Pool, PoolType, ProductRequest } from '@/types'
+import type { Pool, ProductRequest } from '@/types'
 import { Photo, Segmented } from '@/components/kit'
 import OptionsEditor, { optionsFrom, type OptionForm } from '@/components/OptionsEditor'
 import PasteLink from '@/components/PasteLink'
@@ -20,33 +20,6 @@ import { Separator } from '@/components/ui/separator'
 import { toast } from 'sonner'
 import { addDays, format } from 'date-fns'
 
-const POOL_TYPES = [
-  {
-    type: 'product' as PoolType,
-    icon: Package,
-    title: 'Product Pool',
-    desc: 'Bypass retail markup by splitting a bulk/wholesale order. You set the MOQ and unit price.',
-    color: 'border-primary bg-primary/5',
-    selectedColor: 'border-primary bg-primary text-primary-foreground',
-  },
-  {
-    type: 'service' as PoolType,
-    icon: Stethoscope,
-    title: 'Service Pool',
-    desc: 'Get a group discount from a service provider (clinic, gym, etc.) by committing enough participants.',
-    color: 'border-border bg-muted/30',
-    selectedColor: 'border-primary bg-primary text-primary-foreground',
-  },
-  {
-    type: 'investment' as PoolType,
-    icon: BarChart3,
-    title: 'Investment Pool',
-    desc: 'Pool together to meet minimum investment thresholds for IPOs, T-bills, or other instruments.',
-    color: 'border-border bg-muted/30',
-    selectedColor: 'border-primary bg-primary text-primary-foreground',
-  },
-]
-
 export default function CreatePoolPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -54,7 +27,6 @@ export default function CreatePoolPage() {
   const groupId = searchParams.get('group')
   const requestId = searchParams.get('request')
   const { profile } = useAuth()
-  const [poolType, setPoolType] = useState<PoolType>('product')
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState('')
   const [agreedToTerms, setAgreedToTerms] = useState(false)
@@ -73,20 +45,9 @@ export default function CreatePoolPage() {
     description: '',
     image_url: '',
     deadline: format(addDays(new Date(), 14), 'yyyy-MM-dd'),
-    // product
     supplier_link: '',
     unit_bulk_price: '',
     moq_units: '',
-    // service
-    provider_name: '',
-    normal_price: '',
-    discounted_price: '',
-    required_participants: '',
-    // investment
-    instrument_name: '',
-    price_per_unit: '',
-    min_units_required: '',
-    total_amount_needed: '',
   })
 
   useEffect(() => {
@@ -114,7 +75,6 @@ export default function CreatePoolPage() {
         return
       }
       const src = data as Pool
-      setPoolType(src.pool_type)
       setOptions((src.options ?? []).map(o => ({ name: o.name, values: o.values.join(', ') })))
       if (src.costs) setCosts(costFormOf(src.costs))
       else setPricing('final')
@@ -127,14 +87,6 @@ export default function CreatePoolPage() {
         supplier_link: src.supplier_link ?? '',
         unit_bulk_price: src.unit_bulk_price != null ? String(src.unit_bulk_price) : '',
         moq_units: src.moq_units != null ? String(src.moq_units) : '',
-        provider_name: src.provider_name ?? '',
-        normal_price: src.normal_price != null ? String(src.normal_price) : '',
-        discounted_price: src.discounted_price != null ? String(src.discounted_price) : '',
-        required_participants: src.required_participants != null ? String(src.required_participants) : '',
-        instrument_name: src.instrument_name ?? '',
-        price_per_unit: src.price_per_unit != null ? String(src.price_per_unit) : '',
-        min_units_required: src.min_units_required != null ? String(src.min_units_required) : '',
-        total_amount_needed: src.total_amount_needed != null ? String(src.total_amount_needed) : '',
       }))
     })()
   }, [repoolId])
@@ -197,7 +149,7 @@ export default function CreatePoolPage() {
     try {
       const base = {
         organizer_id: profile.id,
-        pool_type: poolType,
+        pool_type: 'product',
         title: form.title.trim(),
         description: form.description.trim(),
         image_url: form.image_url.trim() || null,
@@ -205,45 +157,19 @@ export default function CreatePoolPage() {
         status: 'pending_approval',
       }
 
-      let extras: Record<string, unknown> = {}
-
-      if (poolType === 'product') {
-        const breakdown = pricing === 'costs' ? costsFrom(costs, form.moq_units) : null
-        if (pricing === 'costs' && !breakdown) throw new Error('Check the costs. One of the numbers is missing.')
-        const unitPrice = breakdown ? landed(breakdown).each : parseFloat(form.unit_bulk_price)
-        const moq = parseInt(form.moq_units)
-        if (isNaN(unitPrice) || isNaN(moq)) throw new Error('Enter valid unit price and MOQ')
-        extras = {
-          supplier_link: form.supplier_link.trim() || null,
-          unit_bulk_price: unitPrice,
-          moq_units: moq,
-          price_per_participant: parseFloat((unitPrice).toFixed(2)),
-          costs: breakdown,
-          options: optionsFrom(options),
-          request_id: requestId,
-        }
-      } else if (poolType === 'service') {
-        const normal = parseFloat(form.normal_price)
-        const discounted = parseFloat(form.discounted_price)
-        const participants = parseInt(form.required_participants)
-        if (isNaN(discounted) || isNaN(participants)) throw new Error('Enter valid prices and participant count')
-        extras = {
-          provider_name: form.provider_name.trim() || null,
-          normal_price: isNaN(normal) ? null : normal,
-          discounted_price: discounted,
-          required_participants: participants,
-        }
-      } else {
-        const pricePerUnit = parseFloat(form.price_per_unit)
-        const minUnits = parseInt(form.min_units_required)
-        const totalNeeded = parseFloat(form.total_amount_needed)
-        if (isNaN(pricePerUnit) || isNaN(minUnits) || isNaN(totalNeeded)) throw new Error('Enter valid investment details')
-        extras = {
-          instrument_name: form.instrument_name.trim() || null,
-          price_per_unit: pricePerUnit,
-          min_units_required: minUnits,
-          total_amount_needed: totalNeeded,
-        }
+      const breakdown = pricing === 'costs' ? costsFrom(costs, form.moq_units) : null
+      if (pricing === 'costs' && !breakdown) throw new Error('Check the costs. One of the numbers is missing.')
+      const unitPrice = breakdown ? landed(breakdown).each : parseFloat(form.unit_bulk_price)
+      const moq = parseInt(form.moq_units)
+      if (isNaN(unitPrice) || isNaN(moq)) throw new Error('Enter valid unit price and MOQ')
+      const extras = {
+        supplier_link: form.supplier_link.trim() || null,
+        unit_bulk_price: unitPrice,
+        moq_units: moq,
+        price_per_participant: parseFloat((unitPrice).toFixed(2)),
+        costs: breakdown,
+        options: optionsFrom(options),
+        request_id: requestId,
       }
 
       const { data, error } = await db
@@ -367,46 +293,17 @@ export default function CreatePoolPage() {
         <div className="text-sm space-y-1">
           <p className="font-semibold text-warning-foreground">Organizer Responsibility</p>
           <p className="text-muted-foreground text-xs">
-            As pool organizer, you are responsible for negotiating with the supplier/provider, confirming the purchase once the pool fills, and updating participants on delivery/fulfillment.
+            As pool organizer, you are responsible for negotiating with the supplier, confirming the purchase once the pool fills, and updating participants on delivery/fulfillment.
             Organizers who fail to fulfill pools will have their trust score reduced and may be suspended.
           </p>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Pool Type */}
-        <div className="space-y-3">
-          <Label className="text-base font-semibold">Pool Type</Label>
-          <div className="grid sm:grid-cols-3 gap-3">
-            {POOL_TYPES.map(pt => {
-              const Icon = pt.icon
-              const selected = poolType === pt.type
-              return (
-                <button
-                  key={pt.type}
-                  type="button"
-                  onClick={() => setPoolType(pt.type)}
-                  className={`rounded-xl border-2 p-4 text-left transition-all cursor-pointer ${selected ? pt.selectedColor : pt.color + ' hover:border-primary/50'}`}
-                >
-                  <Icon className={`size-5 mb-2 ${selected ? 'opacity-90' : 'text-primary'}`} />
-                  <div className="font-semibold text-sm">{pt.title}</div>
-                  <div className={`text-xs mt-1 leading-relaxed ${selected ? 'opacity-80' : 'text-muted-foreground'}`}>
-                    {pt.desc}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="supplier_link" className="text-base font-semibold">Start from a link</Label>
+          <PasteLink id="supplier_link" value={form.supplier_link} onChange={v => set('supplier_link', v)} onRead={fillFrom} />
         </div>
-
-        <Separator />
-
-        {poolType === 'product' && (
-          <div className="space-y-2">
-            <Label htmlFor="supplier_link" className="text-base font-semibold">Start from a link</Label>
-            <PasteLink id="supplier_link" value={form.supplier_link} onChange={v => set('supplier_link', v)} onRead={fillFrom} />
-          </div>
-        )}
 
         {/* Basic Info */}
         <Card>
@@ -428,7 +325,7 @@ export default function CreatePoolPage() {
               <Label htmlFor="description">Description *</Label>
               <Textarea
                 id="description"
-                placeholder="Describe the item/service/investment, why this is a good deal, how distribution/delivery will work..."
+                placeholder="Describe the item, why this is a good deal, how delivery will work..."
                 value={form.description}
                 onChange={e => set('description', e.target.value)}
                 rows={4}
@@ -465,179 +362,43 @@ export default function CreatePoolPage() {
           </CardContent>
         </Card>
 
-        {/* Type-specific fields */}
-        {poolType === 'product' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Package className="size-4 text-primary" />
-                Product Details
-              </CardTitle>
-              <CardDescription>
-                How many you need to order, and what one costs once it's in Ghana.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="moq_units">Units to order (the pool fills at this number) *</Label>
-                <Input id="moq_units" type="number" min="2" placeholder="e.g. 50" value={form.moq_units} onChange={e => setUnits(e.target.value)} required />
-                {minOrder !== null && Number(form.moq_units) > 0 && Number(form.moq_units) < minOrder && (
-                  <p className="text-[15px] font-medium">The supplier's page says at least {minOrder}.</p>
-                )}
-              </div>
-              <Segmented
-                label="How to set the price" value={pricing} onChange={setPricing}
-                options={[{ value: 'costs', label: 'Work out the price' }, { value: 'final', label: 'I know the price' }]}
-              />
-              {pricing === 'costs' ? <PriceCalculator form={costs} onChange={setCosts} units={form.moq_units} tiers={tiers} /> : (
-                <div className="space-y-1.5">
-                  <Label htmlFor="unit_bulk_price">Price for one (GHS) *</Label>
-                  <Input id="unit_bulk_price" type="number" min="0" step="0.01" placeholder="0.00" value={form.unit_bulk_price} onChange={e => set('unit_bulk_price', e.target.value)} required />
-                  <p className="text-[13px] text-muted-foreground">Include freight, duty and delivery to Ghana. You can't ask for more later.</p>
-                </div>
+        {/* Product details */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Package className="size-4 text-primary" />
+              Product Details
+            </CardTitle>
+            <CardDescription>
+              How many you need to order, and what one costs once it's in Ghana.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="moq_units">Units to order (the pool fills at this number) *</Label>
+              <Input id="moq_units" type="number" min="2" placeholder="e.g. 50" value={form.moq_units} onChange={e => setUnits(e.target.value)} required />
+              {minOrder !== null && Number(form.moq_units) > 0 && Number(form.moq_units) < minOrder && (
+                <p className="text-[15px] font-medium">The supplier's page says at least {minOrder}.</p>
               )}
-              <Separator />
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Colours and sizes (optional)</p>
-                <OptionsEditor rows={options} onChange={setOptions} />
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {poolType === 'service' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Stethoscope className="size-4 text-primary" />
-                Service Details
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+            </div>
+            <Segmented
+              label="How to set the price" value={pricing} onChange={setPricing}
+              options={[{ value: 'costs', label: 'Work out the price' }, { value: 'final', label: 'I know the price' }]}
+            />
+            {pricing === 'costs' ? <PriceCalculator form={costs} onChange={setCosts} units={form.moq_units} tiers={tiers} /> : (
               <div className="space-y-1.5">
-                <Label htmlFor="provider_name">Provider Name *</Label>
-                <Input
-                  id="provider_name"
-                  placeholder="e.g. Dental Smiles Clinic, Accra"
-                  value={form.provider_name}
-                  onChange={e => set('provider_name', e.target.value)}
-                  required
-                />
+                <Label htmlFor="unit_bulk_price">Price for one (GHS) *</Label>
+                <Input id="unit_bulk_price" type="number" min="0" step="0.01" placeholder="0.00" value={form.unit_bulk_price} onChange={e => set('unit_bulk_price', e.target.value)} required />
+                <p className="text-[13px] text-muted-foreground">Include freight, duty and delivery to Ghana. You can't ask for more later.</p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="normal_price">Normal Price (GHS)</Label>
-                  <Input
-                    id="normal_price"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={form.normal_price}
-                    onChange={e => set('normal_price', e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="discounted_price">Group Price (GHS) *</Label>
-                  <Input
-                    id="discounted_price"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={form.discounted_price}
-                    onChange={e => set('discounted_price', e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="required_participants">Participants Needed to Unlock Discount *</Label>
-                <Input
-                  id="required_participants"
-                  type="number"
-                  min="2"
-                  placeholder="e.g. 20"
-                  value={form.required_participants}
-                  onChange={e => set('required_participants', e.target.value)}
-                  required
-                />
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {poolType === 'investment' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <BarChart3 className="size-4 text-primary" />
-                Investment Details
-              </CardTitle>
-              <CardDescription>
-                Set the minimum participation requirements for this investment instrument.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="instrument_name">Instrument Name *</Label>
-                <Input
-                  id="instrument_name"
-                  placeholder="e.g. Accra Brewery IPO, 91-day T-bill"
-                  value={form.instrument_name}
-                  onChange={e => set('instrument_name', e.target.value)}
-                  required
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="price_per_unit">Price per Unit/Share (GHS) *</Label>
-                  <Input
-                    id="price_per_unit"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={form.price_per_unit}
-                    onChange={e => set('price_per_unit', e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="min_units_required">Min Units Required *</Label>
-                  <Input
-                    id="min_units_required"
-                    type="number"
-                    min="1"
-                    placeholder="e.g. 1000"
-                    value={form.min_units_required}
-                    onChange={e => set('min_units_required', e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="total_amount_needed">Total Amount Needed (GHS) *</Label>
-                <Input
-                  id="total_amount_needed"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={form.total_amount_needed}
-                  onChange={e => set('total_amount_needed', e.target.value)}
-                  required
-                />
-              </div>
-              <div className="bg-warning/10 border border-warning/30 rounded-lg p-3">
-                <p className="text-xs text-warning-foreground">
-                  <strong>Returns and allocations</strong> are distributed proportionally to each participant's contribution.
-                  All investments carry risk. This platform is not a licensed investment advisor.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+            )}
+            <Separator />
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Colours and sizes (optional)</p>
+              <OptionsEditor rows={options} onChange={setOptions} />
+            </div>
+          </CardContent>
+        </Card>
 
         {/* Terms agreement */}
         <div className="flex items-start gap-3 bg-muted/50 rounded-xl p-4">

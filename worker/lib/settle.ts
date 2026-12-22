@@ -34,7 +34,7 @@ export async function settlePoolPayment(db: Db, secret: string, payment: Payment
     const { results } = await db.sql(
       `UPDATE pool_contributions SET status = 'confirmed', updated_at = ?
        WHERE id = ? AND paystack_reference = ? AND status IN ('pending', 'failed')
-         AND pool_id IN (SELECT id FROM pools WHERE status IN ('open', 'confirmed_purchasing'))
+         AND pool_id IN (SELECT id FROM pools WHERE pool_type = 'product' AND status IN ('open', 'confirmed_purchasing'))
        RETURNING id`, new Date().toISOString(), order.id, reference).all();
     if (results.length === 0) {
       const { data: now } = await db.from("pool_contributions").select("status").eq("paystack_reference", reference).maybeSingle();
@@ -161,9 +161,8 @@ export async function refundStray(db: Db, secret: string, reference: string, use
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function targetMet(pool: Record<string, any>, stats: Record<string, any> | null): boolean {
-  if (pool.pool_type === "product") return (stats?.contribution_count ?? 0) >= (pool.moq_units ?? Infinity);
-  if (pool.pool_type === "service") return (stats?.participant_count ?? 0) >= (pool.required_participants ?? Infinity);
-  return (stats?.total_raised ?? 0) >= (pool.total_amount_needed ?? Infinity);
+  // Anything else is an older kind of pool. It never fills, so it ends in refunds.
+  return pool.pool_type === "product" && (stats?.contribution_count ?? 0) >= (pool.moq_units ?? Infinity);
 }
 
 /** Starts the purchase once the target is met. True if this call did it. */

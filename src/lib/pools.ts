@@ -10,17 +10,9 @@ export function ghs(n: number | null | undefined): string {
   return `GHS ${(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n ?? 0) ? 0 : 2, maximumFractionDigits: 2 })}`
 }
 
-/** What one spot costs, whichever kind of pool it is. */
+/** What one spot costs. */
 export function poolPrice(pool: Pool): number {
-  if (pool.pool_type === 'product') return pool.price_per_participant ?? pool.unit_bulk_price ?? 0
-  if (pool.pool_type === 'service') return pool.discounted_price ?? 0
-  return pool.price_per_unit ?? 0
-}
-
-/** The price outside the pool. Only services record one. */
-export function usualPrice(pool: Pool): number | null {
-  const usual = pool.pool_type === 'service' ? pool.normal_price : null
-  return usual && usual > poolPrice(pool) ? usual : null
+  return pool.price_per_participant ?? pool.unit_bulk_price ?? 0
 }
 
 export interface PoolFill {
@@ -28,30 +20,23 @@ export interface PoolFill {
   total: number
   left: number
   pct: number
-  /** True when progress is counted in cedis rather than spots. */
-  money: boolean
 }
 
 export function poolFill(pool: Pool): PoolFill {
-  const money = pool.pool_type === 'investment'
-  const filled = money
-    ? pool.total_raised ?? 0
-    : pool.pool_type === 'product' ? pool.contribution_count ?? 0 : pool.participant_count ?? 0
-  const total = (money
-    ? pool.total_amount_needed
-    : pool.pool_type === 'product' ? pool.moq_units : pool.required_participants) || 1
-  return { filled, total, left: Math.max(0, total - filled), pct: Math.min(100, (filled / total) * 100), money }
+  const filled = pool.contribution_count ?? 0
+  const total = pool.moq_units || 1
+  return { filled, total, left: Math.max(0, total - filled), pct: Math.min(100, (filled / total) * 100) }
 }
 
 export function isJoinable(pool: Pool): boolean {
-  return pool.status === 'open' && !isPast(new Date(pool.deadline))
+  return pool.pool_type === 'product' && pool.status === 'open' && !isPast(new Date(pool.deadline))
 }
 
 export function leftLabel(pool: Pool): string {
   if (!isJoinable(pool)) return pool.status === 'fulfilled' ? 'Delivered' : 'Closed'
-  const { left, money } = poolFill(pool)
+  const { left } = poolFill(pool)
   if (left === 0) return 'Full'
-  return money ? `${ghs(left)} left` : `${left} left`
+  return `${left} left`
 }
 
 export function daysLabel(date: string): string {

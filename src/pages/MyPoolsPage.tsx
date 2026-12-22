@@ -37,7 +37,7 @@ export default function MyPoolsPage() {
     const load = async () => {
       const { data } = await db
         .from('pool_contributions')
-        .select('*, pool:pools(id, title, image_url, pool_type, status, organizer_id, deadline, moq_units, required_participants, total_amount_needed)')
+        .select('*, pool:pools(id, title, image_url, pool_type, status, organizer_id, deadline, moq_units)')
         .eq('user_id', profile.id)
         .order('created_at', { ascending: false })
       if (cancelled) return
@@ -98,18 +98,8 @@ export default function MyPoolsPage() {
   function renderProgress(c: PoolContribution) {
     const pool = c.pool as unknown as Pool | undefined
     const s = pool ? stats[pool.id] : undefined
-    let target = 0
-    let current = 0
-    if (pool?.pool_type === 'product') {
-      target = pool.moq_units ?? 0
-      current = s?.contribution_count ?? 0
-    } else if (pool?.pool_type === 'service') {
-      target = pool.required_participants ?? 0
-      current = s?.participant_count ?? 0
-    } else {
-      target = pool?.total_amount_needed ?? 0
-      current = s?.total_raised ?? 0
-    }
+    const target = pool?.moq_units ?? 0
+    const current = s?.contribution_count ?? 0
     if (!target) return null
     const pct = Math.min(100, Math.round((current / target) * 100))
     return (

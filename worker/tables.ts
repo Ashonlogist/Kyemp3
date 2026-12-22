@@ -18,7 +18,7 @@ type Me = Viewer | null
 const COLUMNS = {
   profiles: 'id phone display_name email role trust_score:num avatar_url created_at:time updated_at:time is_verified:bool kyc_status kyc_data:json bio location website social_handle followers_count:int following_count:int phone_verified:bool email_verified:bool verification_level',
   groups: 'id name description cover_image_url creator_id created_at:time',
-  pools: 'id organizer_id pool_type title description image_url status deadline:time supplier_link unit_bulk_price:num moq_units:int price_per_participant:num provider_name normal_price:num discounted_price:num required_participants:int instrument_name price_per_unit:num min_units_required:int total_amount_needed:num created_at:time updated_at:time confirmed_at:time purchased_at:time fulfilled_at:time visibility group_id options:json costs:json request_id',
+  pools: 'id organizer_id pool_type title description image_url status deadline:time supplier_link unit_bulk_price:num moq_units:int price_per_participant:num created_at:time updated_at:time confirmed_at:time purchased_at:time fulfilled_at:time visibility group_id options:json costs:json request_id',
   chat_rooms: 'id pool_id created_at:time',
   posts: 'id user_id content image_url poll_question poll_options:json created_at:time updated_at:time',
   comments: 'id post_id pool_id parent_id user_id content created_at:time',
@@ -127,7 +127,13 @@ const MY_ADMIN_GROUPS = `${MY_GROUPS} AND role IN ('owner', 'admin')`
 const inMyGroups: Rule = me => !!me && `group_id IN (${MY_GROUPS})`
 const publicOnes: Rule = () => `visibility = 'public'`
 
-const canSeePool = either(publicOnes, own('organizer_id'), staff, inMyGroups,
+// Only product pools are on offer. Ones of an older kind stay in the database,
+// for their organizer, the people who paid into them, and staff.
+const shopping = (rule: Rule): Rule => me => {
+  const r = rule(me)
+  return typeof r === 'string' ? `(${r}) AND pool_type = 'product'` : r && `pool_type = 'product'`
+}
+const canSeePool = either(shopping(publicOnes), own('organizer_id'), staff, shopping(inMyGroups),
   me => !!me && 'id IN (SELECT pool_id FROM pool_contributions WHERE user_id = $me)')
 const canSeeMarket = either(publicOnes, own('creator_id'), staff, inMyGroups,
   me => !!me && 'id IN (SELECT market_id FROM market_selections WHERE buyer_id = $me)')
@@ -178,8 +184,8 @@ export const ACCESS: Record<TableName, Access> = {
   pools: {
     read: canSeePool,
     cleanNew: row => {
+      if (row.pool_type !== 'product') throw new DbError('Pools are for products only')
       if (row.supplier_link && !/^https?:\/\//i.test(String(row.supplier_link))) throw new DbError('The supplier link should start with https://')
-      if (row.pool_type !== 'product') { delete row.options; delete row.costs; return }
       row.options = tidyOptions(row.options)
       if (row.costs == null) return
       // The price comes from the costs, not from whatever was sent beside them.
@@ -189,7 +195,7 @@ export const ACCESS: Record<TableName, Access> = {
       row.unit_bulk_price = row.price_per_participant = landed(costs).each
     },
     insert: {
-      columns: 'pool_type title description image_url deadline supplier_link unit_bulk_price moq_units price_per_participant provider_name normal_price discounted_price required_participants instrument_name price_per_unit min_units_required total_amount_needed visibility group_id options costs request_id',
+      columns: 'pool_type title description image_url deadline supplier_link unit_bulk_price moq_units price_per_participant visibility group_id options costs request_id',
       set: me => ({ organizer_id: me.id, status: 'pending_approval' }),
       check: (_, row) => [
         row.group_id && `$group_id IN (${MY_GROUPS})`,

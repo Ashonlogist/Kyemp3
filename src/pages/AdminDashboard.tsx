@@ -662,7 +662,7 @@ export default function AdminDashboard() {
             <Td>
               <span className="flex items-center gap-3 whitespace-nowrap">
                 <Bar pct={fill.pct} className="h-1.5 w-24 shrink-0" />
-                {fill.money ? `${Math.round(fill.pct)}%` : `${fill.filled}/${fill.total}`}
+                {fill.filled}/{fill.total}
               </span>
             </Td>
             <Td className="whitespace-nowrap">{pool.status === 'open' ? daysLabel(pool.deadline) : pool.status === 'purchased' ? 'Purchased' : 'Purchasing'}</Td>

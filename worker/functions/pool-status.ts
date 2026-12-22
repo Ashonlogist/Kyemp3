@@ -32,7 +32,7 @@ export default async function handler(req: Request, env: Env): Promise<Response>
 
     const { data: pool } = await db
       .from("pools")
-      .select("id, title, status, organizer_id, pool_type, moq_units, required_participants, total_amount_needed, request_id")
+      .select("id, title, status, organizer_id, pool_type, moq_units, request_id")
       .eq("id", pool_id)
       .maybeSingle();
     if (!pool) throw new Error("Pool not found");
@@ -50,6 +50,9 @@ export default async function handler(req: Request, env: Env): Promise<Response>
         `Invalid transition: cannot move pool from '${pool.status}' to '${transition.to}'`
       );
     }
+
+    // Older kinds of pool can still be ended and refunded, but not opened.
+    if (action === "approve" && pool.pool_type !== "product") throw new Error("Pools are for products only");
 
     // Closing ends the opt-in phase and starts the purchase — only allowed once
     // the pool has actually met its target (MOQ / participants / amount).

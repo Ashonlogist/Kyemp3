@@ -69,7 +69,7 @@ export default function JoinPoolPage() {
       <>
         <JoinedScreen
           picture={picture} filled={n(fill.filled)} total={n(fill.total)} pct={fill.pct} doneTo={back} onShare={() => setShareOpen(true)}
-          after={fill.left === 0 ? 'Full. The order can go in.' : fill.money ? `${ghs(fill.left)} to go` : `${fill.left} ${fill.left === 1 ? 'spot' : 'spots'} to go`}
+          after={fill.left === 0 ? 'Full. The order can go in.' : `${fill.left} ${fill.left === 1 ? 'spot' : 'spots'} to go`}
         />
         <ShareSheet open={shareOpen} onOpenChange={setShareOpen} poolId={pool.id} />
       </>
@@ -81,13 +81,12 @@ export default function JoinPoolPage() {
   }
 
   const price = poolPrice(pool)
-  const hasUnits = pool.pool_type !== 'service'
-  const maxUnits = Math.max(1, fill.money ? Math.ceil(fill.left / (price || 1)) : fill.left)
+  const maxUnits = Math.max(1, fill.left)
   const options = pool.options ?? []
   const picks = options.length === 0 ? undefined : picked.length ? picked : [blankPick(options)]
   const units = picks ? picks.reduce((sum, p) => sum + p.units, 0) : count
   const chosen = !picks || picks.every(isPicked)
-  const amount = price * (hasUnits ? units : 1)
+  const amount = price * units
   const order = { amount, ...feesOn(amount) }
   const total = paidFor(order)
 
@@ -95,10 +94,9 @@ export default function JoinPoolPage() {
     if (!pool) return
     setSubmitting(true)
     setProblem('')
-    const bought = hasUnits ? units : 1
     try {
       if (ways.savedCardId) {
-        const result = await chargeCard({ pool_id: pool.id, units: bought, picks, payment_method_id: ways.savedCardId })
+        const result = await chargeCard({ pool_id: pool.id, units, picks, payment_method_id: ways.savedCardId })
         if (result.status === 'success') flow.succeed()
         else if (result.status === 'failed' || !result.reference) flow.fail(result.message)
         else flow.wait({ reference: result.reference, kind: 'card' })
@@ -107,7 +105,7 @@ export default function JoinPoolPage() {
       const momo = ways.way === 'mobile_money'
       const result = await initiatePayment({
         pool_id: pool.id,
-        units: bought,
+        units,
         picks,
         channel: momo ? 'mobile_money' : 'card',
         phone: momo ? ways.phone : undefined,
@@ -144,7 +142,7 @@ export default function JoinPoolPage() {
           <span className="mr-2 text-[28px] font-medium tracking-[-0.004em]">GHS</span>
           {Number(whole).toLocaleString('en-US')}<span className="text-muted-foreground">.{cents}</span>
         </div>
-        {hasUnits && !picks && (
+        {!picks && (
           <div className="mt-7 inline-flex items-center gap-1.5 rounded-full bg-muted p-1">
             <RoundButton icon="minus" label="One fewer" tone="card" disabled={units <= 1} onClick={() => setUnits(u => Math.max(1, u - 1))} />
             <span aria-live="polite" className="min-w-[76px] font-medium">{units} {units === 1 ? 'unit' : 'units'}</span>
