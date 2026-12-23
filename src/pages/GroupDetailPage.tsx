@@ -110,7 +110,7 @@ export default function GroupDetailPage() {
 
   if (loading) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-8 space-y-4">
+      <div className="mx-auto w-full max-w-[1920px] px-4 py-8 lg:px-7 space-y-4">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-96 w-full rounded-2xl" />
       </div>
@@ -128,7 +128,7 @@ export default function GroupDetailPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
+    <div className="mx-auto w-full max-w-[1920px] px-4 pt-[18px] space-y-4 lg:px-7">
       <div className="flex items-center justify-between">
         <Button variant="ghost" size="sm" asChild>
           <Link to="/groups"><ArrowLeft className="size-4" />Back to Groups</Link>
@@ -150,6 +150,8 @@ export default function GroupDetailPage() {
         </div>
       </div>
 
+      <div className="space-y-4 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0">
+      <div className="space-y-4">
       <div className="rounded-2xl overflow-hidden border border-border/60">
         {group.cover_image_url ? (
           <div className="h-32 bg-cover bg-center" style={{ backgroundImage: `url(${group.cover_image_url})` }} />
@@ -204,8 +206,10 @@ export default function GroupDetailPage() {
         </div>
       )}
 
+      </div>
+
       <div className="border rounded-2xl bg-card overflow-hidden">
-        <div ref={scrollRef} className="h-[60vh] overflow-y-auto px-4 py-3 space-y-3 chat-wallpaper">
+        <div ref={scrollRef} className="h-[60vh] lg:h-[calc(100dvh-264px)] lg:min-h-[280px] overflow-y-auto px-4 py-3 space-y-3 chat-wallpaper">
           {messages.length === 0 ? (
             <div className="flex items-center justify-center h-full text-muted-foreground text-sm text-center px-6">
               <div>
@@ -218,7 +222,7 @@ export default function GroupDetailPage() {
             const mine = msg.sender_id === profile?.id
             return (
               <div key={msg.id} className={`flex gap-2 ${mine ? 'justify-end' : ''}`}>
-                <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm shadow-sm ${mine ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-foreground'}`}>
+                <div className={`max-w-[min(85%,560px)] rounded-xl px-3 py-2 text-sm shadow-sm ${mine ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-foreground'}`}>
                   {!mine && (
                     <p className="text-[10px] font-bold mb-0.5 opacity-70">
                       <DisplayName
@@ -266,6 +270,7 @@ export default function GroupDetailPage() {
             <Send className="size-4" />
           </Button>
         </div>
+      </div>
       </div>
     </div>
   )

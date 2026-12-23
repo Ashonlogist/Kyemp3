@@ -65,7 +65,7 @@ export default function MarketDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-[1440px] lg:grid lg:grid-cols-2 lg:gap-4 lg:px-4">
+      <div className="mx-auto w-full max-w-[1920px] lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-4 lg:px-4">
         <Skeleton className="h-[400px] rounded-t-none rounded-b-[38px] lg:h-[700px] lg:rounded-[36px]" />
         <div className="space-y-3 p-5"><Skeleton className="h-[100px]" /><Skeleton className="h-[100px]" /><Skeleton className="h-[100px]" /></div>
       </div>
@@ -124,15 +124,15 @@ export default function MarketDetailPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:px-4">
-      <section className="relative h-[400px] overflow-hidden rounded-b-[38px] lg:sticky lg:top-[78px] lg:h-[min(868px,calc(100dvh-94px))] lg:rounded-[36px]">
+    <div className="mx-auto w-full max-w-[1920px] lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-4 lg:px-4">
+      <section className="relative h-[400px] overflow-hidden rounded-b-[38px] lg:sticky lg:top-[78px] lg:h-[min(640px,calc(100dvh-94px))] lg:rounded-[36px]">
         <Photo src={market.cover_image_url} kind="market" />
         <div className="absolute inset-x-[18px] top-[18px] flex justify-between lg:inset-x-6 lg:top-6">
           <RoundLink to="/markets" icon="back" label="All markets" tone="glass" />
           <RoundButton icon="share" label="Share" tone="glass" onClick={() => setShareOpen(true)} />
         </div>
         <div className="absolute inset-x-3 bottom-3 rounded-[28px] bg-white/86 p-[18px] text-ink backdrop-blur-xl lg:inset-x-6 lg:bottom-6 lg:p-7">
-          <h1 className="text-[27px] leading-[1.05] font-medium tracking-[-0.017em] lg:text-[44px]">{market.title}</h1>
+          <h1 className="text-[27px] leading-[1.05] font-medium tracking-[-0.017em] lg:text-[34px]">{market.title}</h1>
           <div className="mt-2.5 flex justify-between gap-3 text-[15px] text-[#4A4A4E] lg:text-[17px]">
             <span>{market.buyer_count ?? 0} {market.buyer_count === 1 ? 'buyer' : 'buyers'} in</span>
             <span>{!isOpen ? 'Closed' : market.close_at ? closesLabel(market.close_at) : 'No closing date'}</span>
@@ -161,7 +161,7 @@ export default function MarketDetailPage() {
         )}
 
         {products.length === 0 && <p className="py-14 text-center text-[17px] text-muted-foreground">Nothing is listed in this market yet.</p>}
-        <ul>
+        <ul className="xl:grid xl:grid-cols-2 xl:gap-x-8">
           {products.map(p => {
             const qty = cart[p.id] ?? 0
             const soldOut = p.max_quantity != null && (market.selection_count ?? 0) >= p.max_quantity

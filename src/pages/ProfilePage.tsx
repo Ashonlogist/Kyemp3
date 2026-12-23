@@ -349,7 +349,7 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen">
       {/* Hero profile banner */}
-      <div className="mx-auto max-w-2xl px-4 pt-4">
+      <div className="mx-auto w-full max-w-[1920px] px-4 pt-4 lg:px-7">
         <div className="rounded-[36px] bg-ink p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
@@ -417,7 +417,7 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 pt-3.5 pb-8 space-y-3.5">
+      <div className="mx-auto w-full max-w-[1920px] space-y-3.5 px-4 pt-3.5 pb-8 lg:px-7">
         {/* Platform stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <Link to="/pools" className="bg-card border border-border/60 rounded-2xl p-4 hover:border-primary/40 transition-colors">
@@ -438,6 +438,8 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        <div className="space-y-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3.5 lg:space-y-0 xl:grid-cols-3">
+        <div className="min-w-0 space-y-3.5">
         {/* Bio & social */}
         <Card>
           <CardContent className="pt-5 space-y-4">
@@ -591,84 +593,68 @@ export default function ProfilePage() {
             </p>
           </CardContent>
         </Card>
+        </div>
 
-        {/* Notifications */}
+        <div className="min-w-0 space-y-3.5">
+        {/* Transaction history */}
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <BellRing className="size-4" />
-              Notifications
+              <Clock className="size-4" />
+              Transaction History
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {isPushSupported() ? (
-              <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">Browser push</div>
-                  <div className="text-xs text-muted-foreground">
-                    {pushEnabled
-                      ? 'Enabled on this device. Notifications arrive even when the app is closed.'
-                      : 'Get a browser notification for payments, fulfillment and account updates.'}
-                  </div>
-                </div>
-                {pushEnabled ? (
-                  <Button size="sm" variant="outline" onClick={handleDisablePush} disabled={pushLoading} className="shrink-0">
-                    {pushLoading ? <Loader2 className="size-4 animate-spin" /> : 'Disable'}
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={handleEnablePush} disabled={pushLoading} className="shrink-0">
-                    {pushLoading ? <Loader2 className="size-4 animate-spin" /> : 'Enable'}
-                  </Button>
-                )}
+          <CardContent>
+            {loading ? (
+              <p className="text-muted-foreground text-sm text-center py-6">Loading…</p>
+            ) : contributions.length === 0 ? (
+              <div className="text-center py-10 space-y-2">
+                <User className="size-10 mx-auto opacity-20" />
+                <p className="text-muted-foreground text-sm">No transactions yet</p>
+                <Button size="sm" asChild variant="outline"><Link to="/pools">Browse Pools</Link></Button>
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">Browser push isn't supported in this browser.</p>
-            )}
-
-            <div className="text-xs text-muted-foreground">
-              Choose how you're reached for each type of update. In-app notifications are always on.
-              Email for payments can't be turned off.
-            </div>
-
-            {prefsLoading ? (
-              <p className="text-muted-foreground text-sm text-center py-4">Loading…</p>
-            ) : (
               <div className="space-y-3">
-                {['payments', 'fulfillment', 'social', 'account'].map(cat => (
-                  <div key={cat} className="rounded-lg border p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold">{CATEGORY_LABELS[cat]}</span>
-                      <div className="flex items-center gap-1.5">
-                        {(['email', 'sms', 'push'] as const).map(ch => {
-                          const locked = cat === 'payments' && ch === 'email'
-                          const enabled = prefs[cat]?.[ch] ?? DEFAULT_PREFS[cat][ch]
-                          return (
-                            <button
-                              key={ch}
-                              type="button"
-                              disabled={locked}
-                              title={locked ? 'Payments email alerts are always on' : `${CATEGORY_LABELS[cat]} via ${CHANNEL_LABELS[ch]}`}
-                              onClick={() => void togglePref(cat, ch, !enabled)}
-                              className={`flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed ${
-                                enabled
-                                  ? 'bg-primary text-primary-foreground'
-                                  : 'bg-muted text-muted-foreground hover:text-foreground'
-                              } ${locked ? 'opacity-70' : ''}`}
+                {contributions.map((c, i) => {
+                  const status = CONTRIBUTION_STATUS_BADGE[c.status] ?? { label: c.status, variant: 'secondary' as const }
+                  const pool = c.pool as { id?: string; title?: string; pool_type?: string; status?: string }
+                  return (
+                    <div key={c.id}>
+                      {i > 0 && <Separator className="my-3" />}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className={`mt-1 rounded-full p-1.5 shrink-0 ${c.status === 'refunded' ? 'bg-muted' : 'bg-primary/10'}`}>
+                            {c.status === 'refunded'
+                              ? <ArrowDownLeft className="size-3.5 text-muted-foreground" />
+                              : <ShieldCheck className="size-3.5 text-primary" />
+                            }
+                          </div>
+                          <div className="min-w-0">
+                            <Link
+                              to={`/pools/${pool?.id}`}
+                              className="text-sm font-medium hover:underline truncate block"
                             >
-                              <span className={`size-1.5 rounded-full ${enabled ? 'bg-primary-foreground' : 'bg-muted-foreground'}`} />
-                              {CHANNEL_LABELS[ch]}
-                            </button>
-                          )
-                        })}
+                              {pool?.title ?? 'Unknown pool'}
+                            </Link>
+                            <div className="text-xs text-muted-foreground flex gap-1.5 flex-wrap mt-0.5">
+                              <span>{format(new Date(c.created_at), 'PP')}</span>
+                              {c.units > 1 && <span>· {c.units} units</span>}
+                              <Badge variant={status.variant} className="text-[10px] px-1 py-0">{status.label}</Badge>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className={`font-bold text-sm ${c.status === 'refunded' ? 'text-muted-foreground' : 'text-foreground'}`}>
+                            {c.status === 'refunded' ? '–' : ''}GHS {(c.status === 'refunded' ? refundFor(c) : paidFor(c)).toLocaleString()}
+                          </div>
+                          {pool?.status && (
+                            <div className="text-[10px] text-muted-foreground capitalize">{pool.status.replace(/_/g, ' ')}</div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-                {!profile.phone && (
-                  <p className="text-[11px] text-muted-foreground">
-                    SMS alerts need a phone number — add one under Edit profile.
-                  </p>
-                )}
+                  )
+                })}
               </div>
             )}
           </CardContent>
@@ -727,6 +713,18 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
 
+        <Button variant="outline" size="sm" className="w-full" asChild>
+          <Link to="/messages"><Mail className="size-4 mr-1" />Messages</Link>
+        </Button>
+
+        {profile.role === 'admin' && (
+          <Button variant="outline" className="w-full" asChild>
+            <Link to="/admin">Go to Admin Dashboard</Link>
+          </Button>
+        )}
+        </div>
+
+        <div className="min-w-0 space-y-3.5">
         {/* Payout accounts (organizers) */}
         <Card>
           <CardHeader>
@@ -865,79 +863,89 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
 
-        <Button variant="outline" size="sm" className="w-full" asChild>
-          <Link to="/messages"><Mail className="size-4 mr-1" />Messages</Link>
-        </Button>
-
-        {/* Transaction history */}
+        {/* Notifications */}
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <Clock className="size-4" />
-              Transaction History
+              <BellRing className="size-4" />
+              Notifications
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            {loading ? (
-              <p className="text-muted-foreground text-sm text-center py-6">Loading…</p>
-            ) : contributions.length === 0 ? (
-              <div className="text-center py-10 space-y-2">
-                <User className="size-10 mx-auto opacity-20" />
-                <p className="text-muted-foreground text-sm">No transactions yet</p>
-                <Button size="sm" asChild variant="outline"><Link to="/pools">Browse Pools</Link></Button>
+          <CardContent className="space-y-4">
+            {isPushSupported() ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">Browser push</div>
+                  <div className="text-xs text-muted-foreground">
+                    {pushEnabled
+                      ? 'Enabled on this device. Notifications arrive even when the app is closed.'
+                      : 'Get a browser notification for payments, fulfillment and account updates.'}
+                  </div>
+                </div>
+                {pushEnabled ? (
+                  <Button size="sm" variant="outline" onClick={handleDisablePush} disabled={pushLoading} className="shrink-0">
+                    {pushLoading ? <Loader2 className="size-4 animate-spin" /> : 'Disable'}
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={handleEnablePush} disabled={pushLoading} className="shrink-0">
+                    {pushLoading ? <Loader2 className="size-4 animate-spin" /> : 'Enable'}
+                  </Button>
+                )}
               </div>
             ) : (
+              <p className="text-xs text-muted-foreground">Browser push isn't supported in this browser.</p>
+            )}
+
+            <div className="text-xs text-muted-foreground">
+              Choose how you're reached for each type of update. In-app notifications are always on.
+              Email for payments can't be turned off.
+            </div>
+
+            {prefsLoading ? (
+              <p className="text-muted-foreground text-sm text-center py-4">Loading…</p>
+            ) : (
               <div className="space-y-3">
-                {contributions.map((c, i) => {
-                  const status = CONTRIBUTION_STATUS_BADGE[c.status] ?? { label: c.status, variant: 'secondary' as const }
-                  const pool = c.pool as { id?: string; title?: string; pool_type?: string; status?: string }
-                  return (
-                    <div key={c.id}>
-                      {i > 0 && <Separator className="my-3" />}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <div className={`mt-1 rounded-full p-1.5 shrink-0 ${c.status === 'refunded' ? 'bg-muted' : 'bg-primary/10'}`}>
-                            {c.status === 'refunded'
-                              ? <ArrowDownLeft className="size-3.5 text-muted-foreground" />
-                              : <ShieldCheck className="size-3.5 text-primary" />
-                            }
-                          </div>
-                          <div className="min-w-0">
-                            <Link
-                              to={`/pools/${pool?.id}`}
-                              className="text-sm font-medium hover:underline truncate block"
+                {['payments', 'fulfillment', 'social', 'account'].map(cat => (
+                  <div key={cat} className="rounded-lg border p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">{CATEGORY_LABELS[cat]}</span>
+                      <div className="flex items-center gap-1.5">
+                        {(['email', 'sms', 'push'] as const).map(ch => {
+                          const locked = cat === 'payments' && ch === 'email'
+                          const enabled = prefs[cat]?.[ch] ?? DEFAULT_PREFS[cat][ch]
+                          return (
+                            <button
+                              key={ch}
+                              type="button"
+                              disabled={locked}
+                              title={locked ? 'Payments email alerts are always on' : `${CATEGORY_LABELS[cat]} via ${CHANNEL_LABELS[ch]}`}
+                              onClick={() => void togglePref(cat, ch, !enabled)}
+                              className={`flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed ${
+                                enabled
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-muted text-muted-foreground hover:text-foreground'
+                              } ${locked ? 'opacity-70' : ''}`}
                             >
-                              {pool?.title ?? 'Unknown pool'}
-                            </Link>
-                            <div className="text-xs text-muted-foreground flex gap-1.5 flex-wrap mt-0.5">
-                              <span>{format(new Date(c.created_at), 'PP')}</span>
-                              {c.units > 1 && <span>· {c.units} units</span>}
-                              <Badge variant={status.variant} className="text-[10px] px-1 py-0">{status.label}</Badge>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className={`font-bold text-sm ${c.status === 'refunded' ? 'text-muted-foreground' : 'text-foreground'}`}>
-                            {c.status === 'refunded' ? '–' : ''}GHS {(c.status === 'refunded' ? refundFor(c) : paidFor(c)).toLocaleString()}
-                          </div>
-                          {pool?.status && (
-                            <div className="text-[10px] text-muted-foreground capitalize">{pool.status.replace(/_/g, ' ')}</div>
-                          )}
-                        </div>
+                              <span className={`size-1.5 rounded-full ${enabled ? 'bg-primary-foreground' : 'bg-muted-foreground'}`} />
+                              {CHANNEL_LABELS[ch]}
+                            </button>
+                          )
+                        })}
                       </div>
                     </div>
-                  )
-                })}
+                  </div>
+                ))}
+                {!profile.phone && (
+                  <p className="text-[11px] text-muted-foreground">
+                    SMS alerts need a phone number — add one under Edit profile.
+                  </p>
+                )}
               </div>
             )}
           </CardContent>
         </Card>
-
-        {profile.role === 'admin' && (
-          <Button variant="outline" className="w-full" asChild>
-            <Link to="/admin">Go to Admin Dashboard</Link>
-          </Button>
-        )}
+        </div>
+        </div>
       </div>
 
       <FollowListDialog

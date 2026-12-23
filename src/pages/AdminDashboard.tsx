@@ -691,7 +691,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="flex-1 bg-canvas">
-      <div className="mx-auto max-w-[1440px] px-3.5 pt-[22px] pb-8 lg:px-7">
+      <div className="mx-auto max-w-[1920px] px-3.5 pt-[22px] pb-8 lg:px-7">
         <header className="mb-[34px] flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <Link to="/"><Wordmark className="h-[24px]" /></Link>
           <nav aria-label="Admin" className="no-scrollbar relative order-last flex w-full gap-0.5 overflow-x-auto rounded-full bg-card p-[5px] xl:order-none xl:w-auto">

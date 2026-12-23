@@ -271,7 +271,7 @@ export default function CreatePoolPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+    <div className="mx-auto w-full max-w-[1920px] px-4 py-6 space-y-6 lg:px-7">
       <Button variant="ghost" size="sm" asChild>
         <Link to="/pools"><ArrowLeft className="size-4" />Back to Pools</Link>
       </Button>
@@ -323,12 +323,13 @@ export default function CreatePoolPage() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="space-y-2">
+      <form onSubmit={handleSubmit} className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0 min-[100rem]:grid-cols-3">
+        <div className="space-y-2 lg:col-span-full lg:max-w-[760px]">
           <Label htmlFor="supplier_link" className="text-base font-semibold">Start from a link</Label>
           <PasteLink id="supplier_link" value={form.supplier_link} onChange={v => set('supplier_link', v)} onRead={fillFrom} />
         </div>
 
+        <div className="min-w-0 space-y-5 min-[100rem]:contents">
         {/* Basic Info */}
         <Card>
           <CardHeader>
@@ -356,6 +357,28 @@ export default function CreatePoolPage() {
                 required
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="deadline">Deadline to Fill *</Label>
+              <Input
+                id="deadline"
+                type="date"
+                value={form.deadline}
+                min={format(addDays(new Date(), 3), 'yyyy-MM-dd')}
+                onChange={e => set('deadline', e.target.value)}
+                required
+              />
+              <p className="text-xs text-muted-foreground">
+                If the pool doesn't fill by this date, all contributions will be automatically refunded.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Photos and details</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="image_url">Picture (optional)</Label>
               <div className="flex gap-2">
@@ -395,29 +418,17 @@ export default function CreatePoolPage() {
               <Textarea id="details" rows={6} placeholder={'Material: Stainless steel\nCapacity: 40oz\nSize: 34 × 16 cm'} value={details} onChange={e => setDetails(e.target.value)} />
               <p className="text-xs text-muted-foreground">One on each line. A supplier's link fills these in, so remove anything that isn't right.</p>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="deadline">Deadline to Fill *</Label>
-              <Input
-                id="deadline"
-                type="date"
-                value={form.deadline}
-                min={format(addDays(new Date(), 3), 'yyyy-MM-dd')}
-                onChange={e => set('deadline', e.target.value)}
-                required
-              />
-              <p className="text-xs text-muted-foreground">
-                If the pool doesn't fill by this date, all contributions will be automatically refunded.
-              </p>
-            </div>
           </CardContent>
         </Card>
+        </div>
 
+        <div className="min-w-0 space-y-5">
         {/* Product details */}
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <Package className="size-4 text-primary" />
-              Product Details
+              Order and price
             </CardTitle>
             <CardDescription>
               How many you need to order, and what one costs once it's in Ghana.
@@ -469,6 +480,7 @@ export default function CreatePoolPage() {
         <Button type="submit" size="lg" className="w-full" disabled={loading || !agreedToTerms}>
           {loading ? 'Submitting...' : 'Submit Pool for Review'}
         </Button>
+        </div>
       </form>
     </div>
   )

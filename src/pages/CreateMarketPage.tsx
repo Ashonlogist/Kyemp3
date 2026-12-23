@@ -155,7 +155,7 @@ export default function CreateMarketPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+    <div className="mx-auto w-full max-w-[1920px] px-4 py-6 space-y-6 lg:px-7">
       <Button variant="ghost" size="sm" asChild>
         <Link to="/markets"><ArrowLeft className="size-4" />Back to Markets</Link>
       </Button>
@@ -169,7 +169,7 @@ export default function CreateMarketPage() {
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-5 lg:space-y-0">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Market Details</CardTitle>
@@ -242,6 +242,7 @@ export default function CreateMarketPage() {
           </CardContent>
         </Card>
 
+        <div className="min-w-0 space-y-5">
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <div>
@@ -252,7 +253,7 @@ export default function CreateMarketPage() {
               <Plus className="size-4" />Add product
             </Button>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 min-[94rem]:grid min-[94rem]:grid-cols-2 min-[94rem]:gap-4 min-[94rem]:space-y-0">
             {products.map((p, idx) => (
               <div key={idx} className="rounded-xl border border-border/70 p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -302,6 +303,7 @@ export default function CreateMarketPage() {
         <Button type="submit" size="lg" className="w-full" disabled={loading}>
           {loading ? 'Creating…' : 'Open Market'}
         </Button>
+        </div>
       </form>
     </div>
   )

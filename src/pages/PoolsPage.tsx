@@ -18,7 +18,7 @@ function Column({ children, className }: { children: React.ReactNode; className?
 }
 
 function useColumns() {
-  const count = () => window.innerWidth >= 1280 ? 4 : window.innerWidth >= 768 ? 3 : 2
+  const count = () => window.innerWidth >= 1680 ? 6 : window.innerWidth >= 1440 ? 5 : window.innerWidth >= 1280 ? 4 : window.innerWidth >= 768 ? 3 : 2
   const [n, setN] = useState(count)
   useEffect(() => {
     const on = () => setN(count())
@@ -65,7 +65,7 @@ export default function PoolsPage() {
   const cols = Array.from({ length: columns }, (_, c) => shown.filter((_, i) => i % columns === c))
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pt-[18px] lg:px-7 lg:pt-8">
+    <div className="mx-auto max-w-[1920px] px-4 pt-[18px] lg:px-7 lg:pt-8">
       <div className="mb-[18px] flex items-center justify-between pl-1">
         <PageTitle>Pools</PageTitle>
         <div className="lg:hidden"><AccountMenu /></div>

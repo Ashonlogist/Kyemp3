@@ -7,6 +7,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { PoolTile } from '@/components/kit'
+import { withPoolStats } from '@/lib/pools'
 import FollowButton from '@/components/FollowButton'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
@@ -54,12 +56,12 @@ export default function PublicProfilePage() {
       .in('status', ['open', 'confirmed_purchasing', 'purchased', 'fulfilled'])
       .order('created_at', { ascending: false })
       .limit(10)
-    setPools((data ?? []) as unknown as Pool[])
+    setPools(await withPoolStats((data ?? []) as unknown as Pool[]))
   }
 
   if (loading) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-16 space-y-4">
+      <div className="mx-auto w-full max-w-[1920px] px-4 py-16 lg:px-7 space-y-4">
         <div className="h-24 shimmer-bg rounded-2xl" />
         <div className="h-4 shimmer-bg rounded-full w-48 mx-auto" />
       </div>
@@ -77,7 +79,7 @@ export default function PublicProfilePage() {
 
   return (
     <div className="min-h-screen">
-      <div className="mx-auto max-w-2xl px-4 pt-4">
+      <div className="mx-auto w-full max-w-[1920px] px-4 pt-4 lg:px-7">
         <div className="rounded-[36px] bg-ink p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div className="relative shrink-0">
@@ -126,7 +128,8 @@ export default function PublicProfilePage() {
         </div>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 pt-3.5 pb-8 space-y-3.5">
+      <div className="mx-auto w-full max-w-[1920px] px-4 pt-3.5 pb-8 space-y-3.5 lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start lg:gap-7 lg:space-y-0 lg:px-7">
+        <div className="space-y-3.5">
         <Card>
           <CardContent className="pt-5 space-y-4">
             {targetProfile.bio ? (
@@ -175,30 +178,16 @@ export default function PublicProfilePage() {
             <div className="text-xs text-muted-foreground mt-0.5">Verified</div>
           </div>
         </div>
+        </div>
 
-        {pools.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Active Pools</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {pools.map(pool => (
-                <Link key={pool.id} to={`/pools/${pool.id}`} className="block hover:bg-muted/40 rounded-lg p-3 transition-colors">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-sm">{pool.title}</span>
-                    <Badge variant="success" className="text-[10px]">{pool.status.replace(/_/g, ' ')}</Badge>
-                  </div>
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-        )}
-
-        {pools.length === 0 && (
-          <div className="text-center py-8 text-muted-foreground text-sm">
-            No active pools yet
-          </div>
-        )}
+        <section className="pt-3 lg:pt-1">
+          <h2 className="mb-3.5 text-xl font-medium">Active pools</h2>
+          {pools.length === 0 ? <p className="text-[17px] text-muted-foreground">No active pools yet</p> : (
+            <div className="grid grid-cols-2 gap-2.5 lg:gap-3.5 xl:grid-cols-3 min-[100rem]:grid-cols-4">
+              {pools.map(p => <PoolTile key={p.id} pool={p} layout="grid" className="h-[270px] lg:h-[320px]" />)}
+            </div>
+          )}
+        </section>
       </div>
 
       <FollowListDialog

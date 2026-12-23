@@ -73,7 +73,8 @@ export default function RequestsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[760px] px-4 pt-[18px] pb-8 lg:pt-8">
+    <div className="mx-auto w-full max-w-[1920px] px-4 pt-[18px] pb-8 lg:grid lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)] lg:items-start lg:gap-12 lg:px-7 lg:pt-8">
+      <div className="lg:sticky lg:top-[106px]">
       <PageTitle>Requests</PageTitle>
       <p className="mt-3 mb-6 text-[17px] text-muted-foreground">Seen something that only sells in bulk? Paste its link. The most wanted ones are the first to get a pool.</p>
 
@@ -93,11 +94,14 @@ export default function RequestsPage() {
           )}
         </form>
       ) : <Button asChild size="lg" className="mb-8"><Link to="/auth">Sign in to request or vote</Link></Button>}
+      </div>
+
+      <div className="min-w-0">
 
       {!rows ? <div className="space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-24 rounded-[26px]" />)}</div>
         : rows.length === 0 ? <p className="py-12 text-center text-[17px] text-muted-foreground">Nobody has asked for anything yet.</p>
         : (
-          <ul className="arrive">
+          <ul className="arrive xl:grid xl:grid-cols-2 xl:gap-x-10 min-[106rem]:grid-cols-3">
             {rows.map(r => (
               <li key={r.id} className="flex items-center gap-3.5 border-t py-3.5">
                 <span className="relative size-[72px] shrink-0 overflow-hidden rounded-[18px]"><Photo src={r.image_url} /></span>
@@ -124,6 +128,7 @@ export default function RequestsPage() {
             ))}
           </ul>
         )}
+      </div>
     </div>
   )
 }

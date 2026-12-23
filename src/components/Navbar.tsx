@@ -30,7 +30,7 @@ export default function Navbar({ desktopOnly }: { desktopOnly?: boolean }) {
 
   return (
     <header className={cn('sticky top-0 z-40 w-full bg-background', desktopOnly && 'hidden lg:block')}>
-      <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-5 lg:px-7">
+      <div className="mx-auto flex h-[74px] max-w-[1920px] items-center justify-between gap-4 px-5 lg:px-7">
         <Link to="/" className="rounded-sm"><Wordmark className="h-[24px]" /></Link>
 
         <nav aria-label="Main" className="relative hidden lg:flex gap-0.5 rounded-full bg-nav p-[5px]">

@@ -134,7 +134,7 @@ export default function StaffDashboard() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] lg:grid lg:grid-cols-[minmax(380px,1fr)_1.4fr] lg:items-start lg:gap-10 lg:px-7">
+    <div className="mx-auto w-full max-w-[1920px] lg:grid lg:grid-cols-[minmax(380px,1fr)_1.4fr] lg:items-start lg:gap-10 lg:px-7">
       <section className="relative rounded-b-[38px] bg-ink px-5 pt-5 pb-6 text-white lg:sticky lg:top-[86px] lg:rounded-[36px] lg:p-8">
         <div className="absolute inset-0 overflow-hidden rounded-[inherit]"><Photo src={cover?.image_url} kind={cover?.pool_type} className="scale-130 blur-[30px] brightness-[.42]" /></div>
         <div className="relative z-10 flex items-center justify-between">

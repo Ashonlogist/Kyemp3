@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { db } from '@/lib/db'
 import { addOnce, watchNew } from '@/lib/live'
@@ -6,12 +6,13 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Send, Inbox, ArrowLeft, MessageCircle, Users } from 'lucide-react'
+import { Send, ArrowLeft, MessageCircle, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
+import { PageTitle } from '@/components/kit'
 import ChatTabs from '@/components/ChatTabs'
 import type { DM, Profile } from '@/types'
 
@@ -76,6 +77,10 @@ export default function DMsPage() {
     setContacts(prev => mergeContacts(prev, [], list))
     setLoading(false)
   }
+
+  // Open on the newest message, and stay there as more arrive.
+  const thread = useRef<HTMLDivElement>(null)
+  useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight }) }, [selectedId, dms.length])
 
   function mergeContacts(prev: Contact[], newProfiles: Profile[], dmList: typeof dms): Contact[] {
     const map = new Map<string, Contact>()
@@ -163,11 +168,10 @@ export default function DMsPage() {
     : []
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+    <div className="mx-auto w-full max-w-[1920px] px-4 pt-[18px] space-y-4 lg:px-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <Inbox className="size-5 text-primary shrink-0" />
-          <h1 className="text-2xl font-extrabold tracking-tight">Messages</h1>
+          <PageTitle>Chats</PageTitle>
           {unreadCount > 0 && (
             <Badge variant="destructive" className="text-[10px]">{unreadCount} new</Badge>
           )}
@@ -175,9 +179,9 @@ export default function DMsPage() {
         <ChatTabs />
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-4">
-        <div className={`${selectedId ? 'hidden sm:block' : ''} sm:col-span-1 border rounded-xl bg-card overflow-hidden`}>
-          <div className="h-[70vh] sm:h-[60vh] overflow-y-auto">
+      <div className="grid gap-4 sm:grid-cols-[minmax(240px,340px)_minmax(0,1fr)]">
+        <div className={`${selectedId ? 'hidden sm:block' : ''} border rounded-xl bg-card overflow-hidden`}>
+          <div className="h-[70vh] sm:h-[calc(100dvh-280px)] sm:min-h-[340px] lg:h-[calc(100dvh-206px)] overflow-y-auto">
             {loading ? (
               <div className="p-4 space-y-3">
                 {Array.from({ length: 4 }).map((_, i) => (
@@ -233,7 +237,7 @@ export default function DMsPage() {
           </div>
         </div>
 
-        <div className={`${selectedId ? 'max-sm:animate-in max-sm:fade-in-0 max-sm:slide-in-from-right-10 max-sm:duration-300 fixed inset-0 z-50 flex flex-col h-dvh' : 'hidden'} sm:static sm:flex sm:flex-col sm:h-[60vh] sm:col-span-2 sm:border sm:rounded-xl bg-card`}>
+        <div className={`${selectedId ? 'max-sm:animate-in max-sm:fade-in-0 max-sm:slide-in-from-right-10 max-sm:duration-300 fixed inset-0 z-50 flex flex-col h-dvh' : 'hidden'} sm:static sm:flex sm:flex-col sm:h-[calc(100dvh-280px)] sm:min-h-[340px] lg:h-[calc(100dvh-206px)] sm:border sm:rounded-xl bg-card`}>
           {selectedId ? (() => {
             const otherName = selectedContact?.profile.display_name ?? 'this user'
             return (
@@ -261,7 +265,7 @@ export default function DMsPage() {
                     />
                   </span>
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 chat-wallpaper">
+                <div ref={thread} className="flex-1 overflow-y-auto px-4 py-3 space-y-3 chat-wallpaper">
                   {threadDms.length === 0 ? (
                     <div className="flex items-center justify-center h-full text-muted-foreground text-sm text-center px-6">
                       You're connected with {otherName}.
@@ -270,7 +274,7 @@ export default function DMsPage() {
                   ) : (
                     threadDms.map(d => (
                       <div key={d.id} className={`flex gap-2 ${d.sender_id === profile.id ? 'justify-end' : ''}`}>
-                        <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm shadow-sm ${
+                        <div className={`max-w-[min(80%,560px)] rounded-xl px-3 py-2 text-sm shadow-sm ${
                           d.sender_id === profile.id
                             ? 'bg-primary text-primary-foreground'
                             : 'bg-card text-foreground'

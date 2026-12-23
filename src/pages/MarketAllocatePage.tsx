@@ -79,7 +79,7 @@ export default function MarketAllocatePage() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-8 space-y-4">
+      <div className="mx-auto w-full max-w-[1920px] px-4 lg:px-7 py-8 space-y-4">
         <Skeleton className="h-8 w-56" />
         <Skeleton className="h-64 w-full rounded-2xl" />
       </div>
@@ -99,7 +99,7 @@ export default function MarketAllocatePage() {
   const confirmedCount = rows.filter(r => r.allocation).length
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+    <div className="mx-auto w-full max-w-[1920px] px-4 lg:px-7 py-6 space-y-6">
       <div className="flex items-center justify-between">
         <Button variant="ghost" size="sm" asChild>
           <Link to={`/markets/${market.id}`}><ArrowLeft className="size-4" />Back to Market</Link>
@@ -147,7 +147,7 @@ export default function MarketAllocatePage() {
           No confirmed orders yet.
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-3 md:grid-cols-2 min-[94rem]:grid-cols-3">
           {rows.map(row => {
             const meta = STATUS_META[row.allocation?.status ?? 'pending']
             const Icon = meta.icon

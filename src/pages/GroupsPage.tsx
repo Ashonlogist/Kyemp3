@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DisplayName } from '@/components/VerifiedBadge'
+import { PageTitle } from '@/components/kit'
 import ChatTabs from '@/components/ChatTabs'
 
 export default function GroupsPage() {
@@ -52,13 +53,11 @@ export default function GroupsPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+    <div className="mx-auto w-full max-w-[1920px] px-4 pt-[18px] space-y-6 lg:px-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2">
-            <Users className="size-6 text-primary" />Groups
-          </h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
+          <PageTitle>Chats</PageTitle>
+          <p className="text-muted-foreground text-[15px] mt-2">
             Private circles to coordinate pools and markets together.
           </p>
         </div>
@@ -71,7 +70,7 @@ export default function GroupsPage() {
       </div>
 
       {loading ? (
-        <div className="space-y-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 min-[100rem]:grid-cols-4">
           {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}
         </div>
       ) : groups.length === 0 ? (
@@ -84,7 +83,7 @@ export default function GroupsPage() {
           <Button asChild size="lg"><Link to="/groups/new"><Plus className="size-4" />Create a Group</Link></Button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 min-[100rem]:grid-cols-4">
           {groups.map(group => (
             <Link
               key={group.id}

@@ -24,6 +24,7 @@ import FollowButton from '@/components/FollowButton'
 import LikeButton from '@/components/LikeButton'
 import OrganizerRating from '@/components/OrganizerRating'
 import PoolChatRoom from '@/components/PoolChatRoom'
+import PoolGallery from '@/components/PoolGallery'
 import PoolDescription, { parseDescription } from '@/components/PoolDescription'
 import ShareSheet from '@/components/ShareSheet'
 import UserAvatar, { AvatarStack } from '@/components/UserAvatar'
@@ -98,9 +99,9 @@ export default function PoolDetailPage() {
 
   if (!pool) {
     return (
-      <div className="mx-auto grid max-w-[1440px] gap-4 lg:grid-cols-[1.25fr_1fr] lg:p-4">
-        <Skeleton className="h-[500px] rounded-none lg:h-[868px] lg:rounded-[36px]" />
-        <div className="space-y-5 p-5 lg:p-9"><Skeleton className="h-14" /><Skeleton className="h-20" /><Skeleton className="h-52" /></div>
+      <div className="mx-auto w-full max-w-[1920px] lg:px-7 lg:pt-2 lg:grid lg:grid-cols-[minmax(0,min(44%,calc(100dvh-200px),600px))_minmax(0,1fr)] lg:items-start lg:gap-x-9 xl:grid-cols-[minmax(0,min(36%,calc(100dvh-200px),600px))_minmax(0,1fr)_minmax(340px,27%)]">
+        <Skeleton className="aspect-square max-h-[62dvh] w-full rounded-none lg:max-h-none lg:rounded-[32px]" />
+        <div className="space-y-5 p-5 lg:p-0"><Skeleton className="h-14" /><Skeleton className="h-20" /><Skeleton className="h-52" /></div>
       </div>
     )
   }
@@ -116,8 +117,8 @@ export default function PoolDetailPage() {
   const n = (v: number) => v.toLocaleString('en-US')
 
   const desc = parseDescription(pool.description ?? '')
-  desc.media = [...(pool.images ?? []).map(src => ({ type: 'image' as const, src })), ...desc.media]
-    .filter((m, i, all) => m.src !== pool.image_url && all.findIndex(o => o.src === m.src) === i)
+  const pictures = [...[pool.image_url, ...(pool.images ?? [])].filter(src => !!src).map(src => ({ type: 'image' as const, src: src! })), ...desc.media]
+    .filter((m, i, all) => all.findIndex(o => o.src === m.src) === i)
 
   async function run(work: () => Promise<unknown>, done: string, failed: string) {
     setBusy(true)
@@ -168,6 +169,16 @@ export default function PoolDetailPage() {
   facts.push(['Fees added when you pay', `${FEE_PERCENT}%, plus Paystack's ${PAYSTACK_PERCENT}%`])
   facts.push(['Closes', format(new Date(pool.deadline), 'd MMM yyyy, h:mm a')])
 
+  const canJoin = joinable && !mine && fill.left > 0
+  const joinLink = (
+    <Link to={profile ? `/pools/${pool.id}/join` : '/auth'} className="group flex gap-1.5">
+      <span data-nosnippet="" className="flex min-h-[62px] flex-1 items-center justify-center rounded-full bg-primary px-5 text-[17px] font-medium text-primary-foreground shadow-[0_8px_30px_rgba(12,12,13,.2)]">
+        {profile ? `Join for ${ghs(price)}` : `Sign in to join for ${ghs(price)}`}
+      </span>
+      <span className="flex size-[62px] shrink-0 items-center justify-center rounded-full bg-brand text-ink transition-transform group-hover:translate-x-0.5"><Icon name="arrow" className="size-[22px]" /></span>
+    </Link>
+  )
+
   const controls = (
     <>
       <LikeButton poolId={pool.id} />
@@ -176,28 +187,21 @@ export default function PoolDetailPage() {
   )
 
   return (
-    <div className="mx-auto max-w-[1440px] lg:px-4">
-      <div className="lg:grid lg:grid-cols-[1.25fr_1fr] lg:gap-4">
-        <section className="relative h-[500px] overflow-hidden text-white lg:sticky lg:top-[78px] lg:h-[min(868px,calc(100dvh-94px))] lg:rounded-[36px]">
-          <Photo src={pool.image_url} alt={pool.title} kind={pool.pool_type} />
-          <span className="scrim hidden lg:block" />
-          <div className="absolute inset-x-[18px] top-[18px] flex justify-between lg:inset-x-6 lg:top-6">
-            <RoundLink to="/pools" icon="back" label="All pools" tone="glass" />
-            <span className="flex gap-2">{controls}</span>
+    <div className="mx-auto max-w-[1920px] lg:px-7 lg:pt-2">
+      <div className="lg:grid lg:grid-cols-[minmax(0,min(44%,calc(100dvh-200px),600px))_minmax(0,1fr)] lg:items-start lg:gap-x-9 xl:grid-cols-[minmax(0,min(36%,calc(100dvh-200px),600px))_minmax(0,1fr)_minmax(340px,27%)]">
+        <PoolGallery title={pool.title} items={pictures}>
+          <RoundLink to="/pools" icon="back" label="All pools" tone="glass" />
+          <span className="flex gap-2">{controls}</span>
+        </PoolGallery>
+
+        <section className="relative -mt-[38px] flex flex-col gap-[22px] rounded-t-[38px] bg-background px-5 pt-[26px] lg:mt-0 lg:rounded-none lg:p-0 xl:order-last">
+          <h1 className="text-2xl leading-tight font-medium text-balance wrap-break-word lg:text-[32px] lg:leading-[1.08] lg:tracking-[-0.02em]">{pool.title}</h1>
+          <div className="max-lg:-mt-3">
+            <Money amount={price} className="text-[clamp(48px,15vw,60px)] lg:text-[52px]" />
           </div>
-          <h1 className="absolute inset-x-8 bottom-[22px] hidden pb-[.14em] text-[clamp(44px,5.4vw,92px)] leading-[.94] font-medium tracking-[-0.025em] text-balance wrap-break-word lg:line-clamp-5">{pool.title}</h1>
-        </section>
-
-        <section className="relative -mt-[38px] flex flex-col gap-[26px] rounded-t-[38px] bg-background px-5 pt-[26px] pb-6 lg:mt-0 lg:gap-8 lg:rounded-none lg:p-[clamp(16px,2.4vw,36px)]">
-          <h2 className="text-2xl leading-tight font-medium lg:hidden">{pool.title}</h2>
-
-          <div className="max-lg:-mt-3.5">
-            <Money amount={price} className="text-[clamp(48px,15vw,60px)] lg:text-[clamp(60px,5.8vw,84px)]" />
-          </div>
-
-          <div className="rounded-[30px] bg-muted p-5 lg:rounded-[32px] lg:p-7">
+          <div className="rounded-[30px] bg-muted p-5 lg:rounded-[32px] lg:p-6">
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-              <div className="text-[52px] leading-[.9] tracking-[-0.021em] lg:text-[68px]">
+              <div className="text-[52px] leading-[.9] tracking-[-0.021em] lg:text-[48px]">
                 {n(fill.filled)}<span className="text-muted-foreground">/{n(fill.total)}</span>
               </div>
               <div className="ml-auto text-right">
@@ -207,7 +211,7 @@ export default function PoolDetailPage() {
                 <div className="text-muted-foreground">{joinable || pool.status !== 'open' ? (pool.status === 'open' ? closesLabel(pool.deadline) : 'Closed') : 'Closed'}</div>
               </div>
             </div>
-            <Bar pct={fill.pct} className="mt-5 mb-[18px] lg:mt-6 lg:mb-5" />
+            <Bar pct={fill.pct} className="mt-5 mb-[18px]" />
             <div className="flex flex-wrap items-center justify-between gap-2.5 text-[15px] text-muted-foreground">
               {members.length > 0
                 ? <AvatarStack people={members} max={4} total={members.length} />
@@ -215,11 +219,10 @@ export default function PoolDetailPage() {
               {!!pool.total_raised && <span>{ghs(pool.total_raised)} {pool.status === 'open' ? 'in escrow' : 'raised'}</span>}
             </div>
           </div>
-
+          {canJoin && <div className="hidden lg:block">{joinLink}</div>}
           {STATUS_NOTE[pool.status] && !(tracking.length && pool.status === 'purchased') && <p className="text-[17px]">{STATUS_NOTE[pool.status]}</p>}
           {mine && <MyOrder order={mine} pool={pool} />}
           {tracking.length > 0 && <TrackingSteps steps={tracking} />}
-
           <div className="flex items-center gap-3.5">
             <Link to={`/profile/${pool.organizer_id}`} className="flex min-w-0 flex-1 items-center gap-3.5">
               <UserAvatar avatar_url={organizer?.avatar_url} display_name={organizer?.display_name} className="size-[52px]" />
@@ -237,20 +240,26 @@ export default function PoolDetailPage() {
               </>
             )}
           </div>
+        </section>
 
-          <PoolDescription {...desc} title={pool.title} details={pool.details ?? []} />
+        <section className="px-5 pt-[26px] lg:col-span-2 lg:px-0 lg:pt-10 xl:col-span-1 xl:pt-0">
+          <PoolDescription text={desc.text} details={pool.details ?? []} />
+        </section>
+      </div>
 
+      <div className="flex flex-col gap-[26px] px-5 pt-[26px] pb-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-14 lg:border-t lg:px-0 lg:pt-10 lg:mt-10">
+        <div className="flex min-w-0 flex-col gap-[26px]">
           <div>
             <h2 className="mb-3.5 text-xl font-medium">What happens next</h2>
             <Steps items={next} />
           </div>
-
           <dl className="border-t">
             {facts.map(([k, v]) => (
               <div key={k} data-nosnippet="" className="flex justify-between gap-6 border-b py-3.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right wrap-anywhere">{v}</dd></div>
             ))}
           </dl>
-
+        </div>
+        <div className="flex min-w-0 flex-col gap-[26px]">
           {canManage && (
             <div className="rounded-[30px] bg-muted p-5">
               <h2 className="text-xl font-medium">Manage this pool</h2>
@@ -285,35 +294,25 @@ export default function PoolDetailPage() {
           )}
 
           {pool.status === 'fulfilled' && mine && <OrganizerRating organizerId={pool.organizer_id} poolId={pool.id} />}
-
           {profile && (
             <div>
               <Button variant="secondary" onClick={() => setShowChat(s => !s)} aria-expanded={showChat}>{showChat ? 'Hide pool chat' : 'Open pool chat'}</Button>
               {showChat && <div className="mt-3"><PoolChatRoom poolId={pool.id} onClose={() => setShowChat(false)} /></div>}
             </div>
           )}
-
           <div>
             <h2 className="mb-3.5 text-xl font-medium">Questions about this pool</h2>
             <CommentSection poolId={pool.id} currentUserId={profile?.id ?? null} currentProfile={profile} />
           </div>
-
           {(mine || isOrganizer) && (
             <button type="button" onClick={() => setDisputeOpen(true)} className="min-h-11 self-start text-[15px] text-muted-foreground underline underline-offset-2 hover:text-foreground">
               Report a problem with this pool
             </button>
           )}
-
-          {joinable && !mine && fill.left > 0 && (
-            <Link to={profile ? `/pools/${pool.id}/join` : '/auth'} className="group sticky bottom-[calc(16px+env(safe-area-inset-bottom))] z-10 flex gap-1.5 lg:gap-2">
-              <span data-nosnippet="" className="flex min-h-[62px] flex-1 items-center justify-center rounded-full bg-primary px-5 text-[17px] font-medium text-primary-foreground shadow-[0_8px_30px_rgba(12,12,13,.2)] lg:min-h-[66px] lg:text-lg">
-                {profile ? `Join for ${ghs(price)}` : `Sign in to join for ${ghs(price)}`}
-              </span>
-              <span className="flex size-[62px] shrink-0 items-center justify-center rounded-full bg-brand text-ink transition-transform group-hover:translate-x-0.5 lg:size-[66px]"><Icon name="arrow" className="size-[22px]" /></span>
-            </Link>
-          )}
-        </section>
+        </div>
       </div>
+
+      {canJoin && <div className="sticky bottom-[calc(16px+env(safe-area-inset-bottom))] z-10 px-5 pb-1 lg:hidden">{joinLink}</div>}
 
       <AlertDialog open={confirming !== null} onOpenChange={open => { if (!open) setConfirming(null) }}>
         <AlertDialogContent>

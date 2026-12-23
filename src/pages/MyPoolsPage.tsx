@@ -1,27 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { picksText } from '../../shared/options'
-import { Wallet, Loader2, Clock, CheckCircle2, XCircle, ShieldCheck, ArrowRight, PackageCheck, Layers } from 'lucide-react'
 import { db } from '@/lib/db'
-import { paidFor, refundFor } from '@/lib/pools'
+import { ghs, paidFor, refundFor } from '@/lib/pools'
 import type { PoolContribution, Pool, PoolStats } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Bar, PageTitle, Photo } from '@/components/kit'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { format } from 'date-fns'
 
 type GroupKey = 'needs_action' | 'active' | 'completed'
 
 const GROUP_META: Record<GroupKey, { label: string; hint: string }> = {
-  needs_action: { label: 'Needs Attention', hint: 'Complete your payment to secure your spot' },
+  needs_action: { label: 'Needs attention', hint: 'Complete your payment to secure your spot' },
   active: { label: 'Active', hint: 'Pools you\'ve paid into that are still underway' },
   completed: { label: 'Completed', hint: 'Delivered, refunded, or cancelled pools' },
 }
 
 function statusLabel(status: string): string {
-  return status.replace(/_/g, ' ')
+  const text = status.replace(/_/g, ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 export default function MyPoolsPage() {
@@ -103,168 +103,81 @@ export default function MyPoolsPage() {
     if (!target) return null
     const pct = Math.min(100, Math.round((current / target) * 100))
     return (
-      <div>
-        <div className="flex justify-between text-[11px] text-muted-foreground mb-1">
-          <span>Progress</span>
-          <span>{pct}%</span>
-        </div>
-        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-          <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-        </div>
+      <div className="mt-4">
+        <Bar pct={pct} />
+        <div className="mt-2 text-[15px] text-muted-foreground">{current} of {target} in</div>
       </div>
     )
   }
 
-  function PoolRow({ c }: { c: PoolContribution }) {
-    const pool = c.pool as unknown as Pool | undefined
-    const isRefunded = c.status === 'refunded'
+  const CARD = 'group flex min-w-0 flex-col rounded-[28px] bg-muted p-4 transition-colors hover:bg-accent'
+  const GRID = 'grid gap-3 md:grid-cols-2 xl:grid-cols-3 min-[100rem]:grid-cols-4'
+
+  function Top({ pool, line, price }: { pool?: Pool; line: string; price?: string }) {
     return (
-      <Link
-        to={`/pools/${pool?.id}`}
-        className="group flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3 hover:border-primary/40 hover:shadow-sm transition-all"
-      >
-        {pool?.image_url ? (
-          <img src={pool.image_url} alt="" className="size-12 rounded-lg object-cover shrink-0" />
-        ) : (
-          <div className="size-12 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <ShieldCheck className="size-5 text-primary" />
+      <div className="flex items-center gap-4">
+        <span className="relative size-[84px] shrink-0 overflow-hidden rounded-[20px]"><Photo src={pool?.image_url} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-[17px] leading-tight font-medium">{pool?.title ?? 'Unknown pool'}</span>
+          <span className="mt-1 block text-[15px] text-muted-foreground">{line}</span>
+          {price && <span className="mt-1 block font-medium tabular-nums">{price}</span>}
+        </span>
+      </div>
+    )
+  }
+
+  function PoolCard({ c }: { c: PoolContribution }) {
+    const pool = c.pool as unknown as Pool | undefined
+    const refunded = c.status === 'refunded'
+    const unpaid = c.status === 'pending' || c.status === 'failed'
+    const line = [
+      refunded ? 'Refunded' : statusLabel(pool?.status ?? ''),
+      picksText(c.picks) || (c.units > 1 ? `${c.units} units` : ''),
+      pool?.status === 'open' && pool.deadline ? `Closes ${format(new Date(pool.deadline), 'd MMM')}` : '',
+    ].filter(Boolean).join(', ')
+    return (
+      <div className={CARD}>
+        <Link to={`/pools/${c.pool_id}`} className="block">
+          <Top pool={pool} line={line} price={ghs(refunded ? refundFor(c) : paidFor(c))} />
+          {renderProgress(c)}
+        </Link>
+        {unpaid && (
+          <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
+            <span className="text-[15px] text-brand-text">{c.status === 'pending' ? 'Not paid yet' : "The payment didn't go through"}</span>
+            <Button asChild size="sm"><Link to={`/pools/${c.pool_id}/join`}>{c.status === 'pending' ? 'Pay now' : 'Try again'}</Link></Button>
           </div>
         )}
-        <div className="flex-1 min-w-0">
-          <div className="font-semibold text-sm truncate">{pool?.title ?? 'Unknown pool'}</div>
-          <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap mt-0.5">
-            <span className="capitalize">{statusLabel(pool?.status ?? '')}</span>
-            {c.picks?.length ? <span>· {picksText(c.picks)}</span> : c.units > 1 && <span>· {c.units} units</span>}
-            {pool?.deadline && <span>· {format(new Date(pool.deadline), 'MMM d')}</span>}
-          </div>
-          {c.fulfillment_status && c.fulfillment_status !== 'pending' && (
-            <div className="flex items-center gap-1 text-[11px] text-primary mt-1">
-              <PackageCheck className="size-3" />
-              <span className="capitalize">{c.fulfillment_status.replace(/_/g, ' ')}</span>
-            </div>
-          )}
-        </div>
-        <div className="text-right shrink-0">
-          <div className={`font-bold text-sm ${isRefunded ? 'text-muted-foreground' : 'text-foreground'}`}>
-            {isRefunded ? '–' : ''}GHS {(isRefunded ? refundFor(c) : paidFor(c)).toLocaleString()}
-          </div>
-          <div className="flex items-center gap-0.5 justify-end text-primary opacity-0 group-hover:opacity-100 transition-opacity text-xs font-semibold">
-            View <ArrowRight className="size-3" />
-          </div>
-        </div>
-      </Link>
+        {c.fulfillment_status && c.fulfillment_status !== 'pending' && <p className="mt-3 border-t pt-3 text-[15px] font-medium">{statusLabel(c.fulfillment_status)}</p>}
+      </div>
     )
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2">
-            <Wallet className="size-6 text-primary" />
-            My Pools
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">Track every pool you've joined at a glance.</p>
-        </div>
-      </div>
-
+    <div className="mx-auto w-full max-w-[1920px] px-4 pt-[18px] lg:px-7 lg:pt-8">
+      <PageTitle>My pools</PageTitle>
       {loading ? (
-        <div className="space-y-4">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-16 w-full rounded-xl" />
-          <Skeleton className="h-16 w-full rounded-xl" />
+        <div className={cn(GRID, 'mt-6')}>{[0, 1, 2].map(i => <Skeleton key={i} className="h-[160px] rounded-[28px]" />)}</div>
+      ) : contributions.length === 0 && organized.length === 0 ? (
+        <div className="px-5 py-20 text-center">
+          <p className="text-2xl font-medium tracking-[-0.015em]">You haven't joined any pools yet</p>
+          <Button asChild size="lg" className="mt-6"><Link to="/pools">See open pools</Link></Button>
         </div>
       ) : (
-        <>
-          {contributions.length === 0 && organized.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center space-y-3">
-                <Layers className="size-10 mx-auto opacity-20" />
-                <p className="text-muted-foreground text-sm">You haven't joined any pools yet.</p>
-                <Button asChild size="sm"><Link to="/pools">Browse Pools</Link></Button>
-              </CardContent>
-            </Card>
-          ) : (
-            <>
-              {groupKeys.map(key => {
-                const items = groups[key]
-                if (items.length === 0) return null
-                return (
-                  <section key={key} className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-bold text-sm">{GROUP_META[key].label}</h2>
-                      <Badge variant="secondary" className="text-[10px]">{items.length}</Badge>
-                      <span className="text-[11px] text-muted-foreground hidden sm:inline">{GROUP_META[key].hint}</span>
-                    </div>
-                    <div className="space-y-2">
-                      {items.map(c => (
-                        <div key={c.id} className="space-y-1.5">
-                          <PoolRow c={c} />
-                          {renderProgress(c)}
-                          {c.status === 'pending' && (
-                            <div className="flex items-center gap-1.5 text-xs text-warning-foreground pl-1">
-                              <Clock className="size-3" />
-                              Payment pending — complete it to keep your spot.
-                              <Button size="sm" variant="link" className="p-0 h-auto text-primary" asChild>
-                                <Link to={`/pools/${c.pool_id}/join`}>Pay now</Link>
-                              </Button>
-                            </div>
-                          )}
-                          {c.status === 'failed' && (
-                            <div className="flex items-center gap-1.5 text-xs text-destructive pl-1">
-                              <XCircle className="size-3" />
-                              Payment failed.
-                              <Button size="sm" variant="link" className="p-0 h-auto text-primary" asChild>
-                                <Link to={`/pools/${c.pool_id}/join`}>Try again</Link>
-                              </Button>
-                            </div>
-                          )}
-                          {c.fulfillment_status === 'delivered' && (
-                            <div className="flex items-center gap-1.5 text-xs text-success pl-1">
-                              <CheckCircle2 className="size-3" />
-                              Delivered. Enjoy your items!
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )
-              })}
-
-              {organized.length > 0 && (
-                <section className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-bold text-sm">Pools You Organize</h2>
-                    <Badge variant="secondary" className="text-[10px]">{organized.length}</Badge>
-                  </div>
-                  <div className="space-y-2">
-                    {organized.map(pool => (
-                      <Link
-                        key={pool.id}
-                        to={`/pools/${pool.id}`}
-                        className="group flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3 hover:border-primary/40 transition-all"
-                      >
-                        {pool.image_url ? (
-                          <img src={pool.image_url} alt="" className="size-12 rounded-lg object-cover shrink-0" />
-                        ) : (
-                          <div className="size-12 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                            <ShieldCheck className="size-5 text-primary" />
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold text-sm truncate">{pool.title}</div>
-                          <div className="text-xs text-muted-foreground mt-0.5 capitalize">{statusLabel(pool.status)}</div>
-                        </div>
-                        <ArrowRight className="size-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                      </Link>
-                    ))}
-                  </div>
-                </section>
-              )}
-            </>
+        <div className="space-y-10 pt-7">
+          {groupKeys.filter(key => groups[key].length > 0).map(key => (
+            <section key={key}>
+              <h2 className="text-xl font-medium">{GROUP_META[key].label} <span className="text-muted-foreground">{groups[key].length}</span></h2>
+              <p className="mt-0.5 mb-3.5 text-[15px] text-muted-foreground">{GROUP_META[key].hint}</p>
+              <div className={GRID}>{groups[key].map(c => <PoolCard key={c.id} c={c} />)}</div>
+            </section>
+          ))}
+          {organized.length > 0 && (
+            <section>
+              <h2 className="mb-3.5 text-xl font-medium">Pools you organize <span className="text-muted-foreground">{organized.length}</span></h2>
+              <div className={GRID}>{organized.map(pool => <Link key={pool.id} to={`/pools/${pool.id}`} className={CARD}><Top pool={pool} line={statusLabel(pool.status)} /></Link>)}</div>
+            </section>
           )}
-        </>
+        </div>
       )}
     </div>
   )

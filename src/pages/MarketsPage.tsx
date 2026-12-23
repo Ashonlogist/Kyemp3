@@ -42,7 +42,7 @@ export default function MarketsPage() {
     .sort((a, b) => Number(open(b)) - Number(open(a)))
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pt-[18px] lg:px-7 lg:pt-8">
+    <div className="mx-auto max-w-[1920px] px-4 pt-[18px] lg:px-7 lg:pt-8">
       <div className="mb-[18px] flex items-center justify-between pl-1">
         <PageTitle>Markets</PageTitle>
         <div className="lg:hidden"><AccountMenu /></div>
@@ -57,7 +57,7 @@ export default function MarketsPage() {
           <Button asChild size="lg"><Link to={profile ? '/markets/new' : '/auth'}>Open a market</Link></Button>
         </div>
       ) : (
-        <div className="arrive mt-3.5 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="arrive mt-3.5 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3 min-[100rem]:grid-cols-4">
           {loading
             ? [0, 1, 2].map(i => <Skeleton key={i} className="h-[320px] rounded-[32px]" />)
             : shown.map(m => (

@@ -5,6 +5,7 @@ import type { Pool, Post, Profile, VerificationLevel } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { closesLabel, ghs, isJoinable, poolFill, withPoolStats } from '@/lib/pools'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Icon, Photo, PoolTile, Ring, RoundButton } from '@/components/kit'
 import { Wordmark } from '@/components/Logo'
@@ -75,40 +76,46 @@ function MemberHome({ profile }: { profile: Profile }) {
   // Without a pool of your own, the lead story is whichever one is nearest to filling.
   const nearest = [...pools].filter(p => poolFill(p).left > 0).sort((a, b) => poolFill(b).pct - poolFill(a).pct)[0]
   const lead = mine ?? nearest ?? null
-  const closing = pools.filter(p => p.id !== lead?.id).slice(0, 8)
+  const closing = pools.filter(p => p.id !== lead?.id).slice(0, 6)
+  const sideBySide = loading || closing.length > 0
 
   return (
-    <div className="mx-auto max-w-[1440px] lg:px-7">
-      <Lead pool={lead} joined={!!mine} loading={loading} />
+    <div className="mx-auto max-w-[1920px] lg:px-7">
+      <div className={cn(sideBySide && 'xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,42%)] xl:gap-3.5')}>
+        <Lead pool={lead} joined={!!mine} loading={loading} />
+        {sideBySide && (
+          <section className="flex min-w-0 flex-col pt-7 xl:pt-0">
+            <div className="flex items-center justify-between px-5 lg:px-0 xl:pb-1.5 xl:pl-1.5">
+              <h2 className="text-2xl font-medium">Closing soon</h2>
+              <Link to="/pools" className="py-2.5 text-muted-foreground hover:text-foreground">See all</Link>
+            </div>
+            <div className="no-scrollbar arrive flex gap-2.5 overflow-x-auto px-5 pt-2.5 lg:px-0 xl:grid xl:flex-1 xl:auto-rows-fr xl:grid-cols-3 xl:overflow-visible xl:pt-0">
+              {loading
+                ? [0, 1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-[232px] w-[172px] shrink-0 rounded-[26px] xl:h-auto xl:w-auto" />)
+                : closing.map(p => <PoolTile key={p.id} pool={p} className="h-[232px] w-[172px] shrink-0 xl:h-auto xl:w-auto" />)}
+            </div>
+          </section>
+        )}
+      </div>
 
-      <div className="grid gap-x-12 pt-7 lg:grid-cols-[minmax(0,1fr)_340px] lg:pt-10">
+      <div className="grid gap-x-12 pt-7 lg:grid-cols-[minmax(0,760px)_minmax(320px,400px)] lg:justify-center min-[100rem]:grid-cols-[minmax(0,1fr)_400px] lg:pt-10">
         <div className="min-w-0">
-          {(loading || closing.length > 0) && (
-            <section>
-              <div className="flex items-center justify-between px-5 lg:px-0">
-                <h2 className="text-2xl font-medium">Closing soon</h2>
-                <Link to="/pools" className="py-2.5 text-muted-foreground hover:text-foreground">See all</Link>
-              </div>
-              <div className="no-scrollbar arrive flex gap-2.5 overflow-x-auto px-5 pt-2.5 lg:px-0">
-                {loading
-                  ? [0, 1, 2].map(i => <Skeleton key={i} className="h-[232px] w-[172px] shrink-0 rounded-[26px]" />)
-                  : closing.map(p => <PoolTile key={p.id} pool={p} className="h-[232px] w-[172px] shrink-0" />)}
-              </div>
-            </section>
-          )}
-
-          <section aria-label="Posts" className="mx-auto max-w-[680px] px-5 pt-8 lg:px-0">
+          <section aria-label="Posts" className="px-5 pt-1 lg:px-0">
             <ComposePost profile={profile} onPosted={() => void loadFeed()} />
             {loading ? (
               <div className="space-y-4 pt-8"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>
             ) : posts.length === 0 ? (
               <p className="py-14 text-center text-[17px] text-muted-foreground">No posts yet. Share what you're looking to buy and see who wants in.</p>
-            ) : posts.map(post => (
+            ) : (
+              <div className="min-[100rem]:grid min-[100rem]:grid-cols-2 min-[100rem]:items-start min-[100rem]:gap-x-10">
+                {posts.map(post => (
               <PostCard
                 key={post.id} post={post} currentUserId={profile.id} currentProfile={profile} showFollow
                 onDeleted={id => setPosts(prev => prev.filter(p => p.id !== id))}
               />
-            ))}
+                ))}
+              </div>
+            )}
           </section>
         </div>
 
@@ -159,6 +166,7 @@ function Lead({ pool, joined, loading }: { pool: Pool | null; joined: boolean; l
       <div className="absolute inset-0 overflow-hidden rounded-[inherit]">
         {!loading && <Photo src={pool ? pool.image_url : '/img/hero-chairs.jpg'} kind={pool?.pool_type} className="object-[center_40%]" />}
         <span className="scrim" />
+        <span className="absolute inset-x-0 top-0 h-32 bg-linear-to-b from-black/50 to-transparent lg:hidden" />
       </div>
       <header className="absolute inset-x-[18px] top-[18px] z-20 flex items-center justify-between lg:hidden">
         <Wordmark className="h-[22px]" />
