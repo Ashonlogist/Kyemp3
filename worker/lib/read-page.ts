@@ -3,6 +3,7 @@
 // we don't try to get past it, and work with what the link says instead.
 
 import { findLink, shorten, titleFromLink } from '../../shared/link.ts'
+import { MAX_DETAILS, MAX_IMAGES, isPicture, type Detail } from '../../shared/details.ts'
 import { CURRENCIES, type Currency } from '../../shared/landed.ts'
 
 export interface Tier { from: number; price: number }
@@ -15,6 +16,9 @@ export interface Product {
   /** Prices by quantity, smallest first. Empty when the page doesn't say. */
   tiers: Tier[]
   min_order: number | null
+  details: Detail[]
+  /** Pictures besides the main one. */
+  images: string[]
   /** True when the shop wouldn't show us the page. */
   blocked: boolean
 }
@@ -74,6 +78,33 @@ function productData(html: string): Json {
   return null
 }
 
+// Notes between factories and shops, which buyers don't need. Certificates are left
+// out because nobody has checked them.
+const TRADE = /^(model|hs code|trademark|brand|origin|transport|pack(age|aging|ing)?$|logo|oem|odm|custom|sample|moq|min|lead ?time|fob|port$|production|delivery|payment|keyword|product name|service|supply|certifi|after.?sales|with light source)/i
+
+function detailsOf(data: Json): Detail[] {
+  const seen = new Set<string>()
+  return [data?.additionalProperty].flat().flatMap((p: Json) => {
+    const name = plain(String(p?.name ?? '')).slice(0, 60), value = plain(String(p?.value ?? '')).slice(0, 300)
+    if (!name || !value || name === value || TRADE.test(name) || seen.has(name.toLowerCase())) return []
+    seen.add(name.toLowerCase())
+    return [{ name, value }]
+  }).slice(0, MAX_DETAILS)
+}
+
+function picturesOf(data: Json, main: string | null, url: URL): string[] {
+  // Made-in-China lists its pictures as .webp, and the main one as .jpg.
+  const same = (s: string) => s.replace(/\.(webp|jpe?g|png)$/i, '')
+  const seen = new Set(main ? [same(main)] : [])
+  return [data?.image].flat().flatMap((i: unknown) => {
+    let src: string | undefined
+    try { src = typeof i === 'string' ? findLink(new URL(i, url).toString())?.toString() : undefined } catch { /* Not a picture. */ }
+    if (!src || !isPicture(src) || seen.has(same(src))) return []
+    seen.add(same(src))
+    return [src.replace(/^(https:\/\/image\.made-in-china\.com\/.*)\.webp$/, '$1.jpg')]
+  }).slice(0, MAX_IMAGES)
+}
+
 export function readHtml(html: string, url: URL): Omit<Product, 'link'> {
   const meta = new Map<string, string>()
   for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
@@ -86,11 +117,13 @@ export function readHtml(html: string, url: URL): Omit<Product, 'link'> {
   const offer = [data?.offers].flat()[0]
 
   const name = plain(typeof data?.name === 'string' ? data.name : meta.get('og:title') ?? '').replace(/^\[[^\]]*\]\s*/, '').replace(/\s+[|–-]\s+[^|–-]*\.(com|cn|net)\b.*$/i, '')
-  if (!name) return { title: titleFromLink(url), image: null, price: null, currency: null, tiers: [], min_order: null, blocked: true }
+  if (!name) return { title: titleFromLink(url), image: null, price: null, currency: null, tiers: [], min_order: null, details: [], images: [], blocked: true }
 
   const picture = meta.get('og:image') ?? [data?.image].flat().find((i: unknown) => typeof i === 'string')
   let image: string | null = null
   try { image = picture ? findLink(new URL(picture, url).toString())?.toString() ?? null : null } catch { /* No picture, then. */ }
+
+  const more = { details: detailsOf(data), images: picturesOf(data, image, url) }
 
   // Made-in-China lists a price for each quantity. The single price it gives to
   // link previews is the lowest one, which a small order doesn't get.
@@ -98,13 +131,13 @@ export function readHtml(html: string, url: URL): Omit<Product, 'link'> {
     .map(([, price, from]) => ({ from: amount(from), price: amount(price) }))
     .filter((t): t is Tier => t.from !== null && t.price !== null)
     .sort((a, b) => a.from - b.from)
-  if (tiers.length) return { title: shorten(name), image, price: tiers[0].price, currency: 'USD', tiers, min_order: tiers[0].from, blocked: false }
+  if (tiers.length) return { title: shorten(name), image, price: tiers[0].price, currency: 'USD', tiers, min_order: tiers[0].from, ...more, blocked: false }
 
   const code = String(meta.get('product:price:currency') ?? meta.get('og:price:currency') ?? offer?.priceCurrency ?? '').toUpperCase().replace('RMB', 'CNY')
   const currency = CURRENCIES.includes(code as Currency) ? code as Currency : null
   // The dearest price listed, so a guess never makes the pool too cheap.
   const price = currency && (amount(offer?.highPrice) ?? amount(offer?.price) ?? amount(meta.get('product:price:amount') ?? meta.get('og:price:amount')) ?? amount(offer?.lowPrice))
-  return { title: shorten(name), image, price, currency: price ? currency : null, tiers: [], min_order: null, blocked: false }
+  return { title: shorten(name), image, price, currency: price ? currency : null, tiers: [], min_order: null, ...more, blocked: false }
 }
 
 export async function readPage(url: URL): Promise<Product> {

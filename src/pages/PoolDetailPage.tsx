@@ -116,7 +116,8 @@ export default function PoolDetailPage() {
   const n = (v: number) => v.toLocaleString('en-US')
 
   const desc = parseDescription(pool.description ?? '')
-  desc.media = desc.media.filter(m => m.src !== pool.image_url)
+  desc.media = [...(pool.images ?? []).map(src => ({ type: 'image' as const, src })), ...desc.media]
+    .filter((m, i, all) => m.src !== pool.image_url && all.findIndex(o => o.src === m.src) === i)
 
   async function run(work: () => Promise<unknown>, done: string, failed: string) {
     setBusy(true)
@@ -237,7 +238,7 @@ export default function PoolDetailPage() {
             )}
           </div>
 
-          <PoolDescription {...desc} />
+          <PoolDescription {...desc} title={pool.title} details={pool.details ?? []} />
 
           <div>
             <h2 className="mb-3.5 text-xl font-medium">What happens next</h2>

@@ -24,6 +24,10 @@ test('each contact is confirmed by its own code, sent to its own address', async
   assert.deepEqual(await flags(ama), { phone: 1, email: 0 })
   const mail = await ask(ama, 'email')
   assert.deepEqual(sent('email').at(-1).body.to, [ama.email])
+  const { from, html, text: words } = sent('email').at(-1).body
+  assert.match(from, /no-reply@/)
+  assert.ok([html, words].every(t => t.includes('support@kyemp3.store')))
+  assert.ok(html.includes(`>${mail}<`) && words.includes(mail))
   assert.deepEqual(await ama.post('auth/confirm', { kind: 'email', code: mail }), { ok: true })
   assert.deepEqual(await flags(ama), { phone: 1, email: 1 })
   assert.ok((await ama.post('auth/confirm', { kind: 'email', code: mail })).error, 'works once')

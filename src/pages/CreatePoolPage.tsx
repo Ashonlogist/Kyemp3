@@ -5,11 +5,12 @@ import { db } from '@/lib/db'
 import { useAuth } from '@/contexts/AuthContext'
 import { notifyPoolSubmitted, siteUrl, uploadToStorage, type LinkedProduct } from '@/lib/api'
 import type { Pool, ProductRequest } from '@/types'
-import { Photo, Segmented } from '@/components/kit'
+import { Photo, RoundButton, Segmented } from '@/components/kit'
 import OptionsEditor, { optionsFrom, type OptionForm } from '@/components/OptionsEditor'
 import PasteLink from '@/components/PasteLink'
 import PriceCalculator, { NO_COSTS, costFormOf, costsFrom, tierFor } from '@/components/PriceCalculator'
 import { landed } from '../../shared/landed'
+import { MAX_IMAGES, detailsFrom, detailsText } from '../../shared/details'
 import { Button } from '@/components/ui/button'
 import { FormProblem } from '@/components/ui/form-problem'
 import { Input } from '@/components/ui/input'
@@ -39,6 +40,8 @@ export default function CreatePoolPage() {
   const [minOrder, setMinOrder] = useState<number | null>(null)
   const [uploading, setUploading] = useState(false)
   const [options, setOptions] = useState<OptionForm[]>([])
+  const [details, setDetails] = useState('')
+  const [images, setImages] = useState<string[]>([])
 
   const [form, setForm] = useState({
     title: '',
@@ -76,6 +79,8 @@ export default function CreatePoolPage() {
       }
       const src = data as Pool
       setOptions((src.options ?? []).map(o => ({ name: o.name, values: o.values.join(', ') })))
+      setDetails(detailsText(src.details))
+      setImages(src.images ?? [])
       if (src.costs) setCosts(costFormOf(src.costs))
       else setPricing('final')
       setRepoolTitle(src.title ?? null)
@@ -117,11 +122,28 @@ export default function CreatePoolPage() {
     }
   }
 
+  async function addPhotos(files: File[]) {
+    setUploading(true)
+    try {
+      for (const file of files.slice(0, MAX_IMAGES - images.length)) {
+        const src = await uploadToStorage(file)
+        setImages(list => [...list, src])
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Could not upload that photo')
+    } finally {
+      setUploading(false)
+    }
+  }
+
   function fillFrom(p: LinkedProduct) {
     setForm(f => ({
       ...f, supplier_link: p.link, title: p.title || f.title, image_url: p.image ?? f.image_url,
       moq_units: p.min_order ? String(Math.max(2, p.min_order)) : f.moq_units,
     }))
+    // Another product's details mustn't stay behind, even if this page has none.
+    setDetails(detailsText(p.details))
+    setImages(p.images)
     setTiers(p.tiers)
     setMinOrder(p.min_order)
     // An old price must not stay beside a new product.
@@ -169,6 +191,8 @@ export default function CreatePoolPage() {
         price_per_participant: parseFloat((unitPrice).toFixed(2)),
         costs: breakdown,
         options: optionsFrom(options),
+        details: detailsFrom(details),
+        images,
         request_id: requestId,
       }
 
@@ -344,6 +368,32 @@ export default function CreatePoolPage() {
                 </Button>
               </div>
               {/^(https:\/\/|\/api\/files\/)\S+$/.test(form.image_url) && <span className="relative block h-44 overflow-hidden rounded-[20px]"><Photo src={form.image_url} alt="Pool picture" /></span>}
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">More photos (optional)</p>
+              {images.length > 0 && (
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {images.map((src, i) => (
+                    <li key={src} className="relative aspect-square overflow-hidden rounded-[20px] bg-muted">
+                      <img src={src} alt={`Extra photo ${i + 1}`} className="size-full object-cover" />
+                      <RoundButton icon="close" label={`Remove photo ${i + 1}`} tone="glass" className="absolute top-1.5 right-1.5" onClick={() => setImages(list => list.filter(s => s !== src))} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {images.length < MAX_IMAGES && (
+                <Button asChild variant="secondary">
+                  <label className="cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-ring">
+                    {uploading ? 'Uploading…' : 'Add photos'}
+                    <input type="file" accept="image/*" multiple className="sr-only" disabled={uploading} onChange={e => { void addPhotos(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+                  </label>
+                </Button>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="details">Size, material and other details (optional)</Label>
+              <Textarea id="details" rows={6} placeholder={'Material: Stainless steel\nCapacity: 40oz\nSize: 34 × 16 cm'} value={details} onChange={e => setDetails(e.target.value)} />
+              <p className="text-xs text-muted-foreground">One on each line. A supplier's link fills these in, so remove anything that isn't right.</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="deadline">Deadline to Fill *</Label>

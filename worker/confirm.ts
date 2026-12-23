@@ -51,8 +51,8 @@ export async function sendConfirmCode(db: Db, env: Env, me: Viewer, ip: string, 
   const sent = kind === 'phone'
     ? await textNumber(env, address, `${code} confirms your phone number on Kyemp3. It works for 10 minutes. Don't share it with anyone.`)
     : await sendEmailTo(env, address, {
-        type: 'confirm', subject: `${code} is your Kyemp3 code`, title: `Your code is ${code}`,
-        body: "Enter it on Kyemp3 to confirm your email. It works for 10 minutes. If you didn't ask for this, you can ignore it.",
+        type: 'confirm', subject: `${code} is your Kyemp3 code`, title: 'Confirm your email', code,
+        body: "Enter this code on Kyemp3. It works for 10 minutes. If you didn't ask for this, you can ignore it.",
       })
   if (!sent) throw bad("We couldn't send the code. Please try again in a few minutes.", 502)
 }

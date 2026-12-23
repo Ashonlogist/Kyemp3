@@ -113,7 +113,7 @@ test('one product is one request, with one vote each', async () => {
   assert.ok((await organizer.add('pools', draft({ unit_bulk_price: 5, moq_units: 2, request_id: 'nope' }))).error)
 })
 
-const MIC = `<html><head><meta property="og:title" content="[Hot Item] Mesh Office Chair &amp; Headrest"/><meta property="og:image" content="https://image.made-in-china.com/a.jpg"/><meta property="product:price:amount" content="57.0" /><meta property="product:price:currency" content="USD" /></head><body>
+const MIC = `<html><head><meta property="og:title" content="[Hot Item] Mesh Office Chair &amp; Headrest"/><meta property="og:image" content="https://image.made-in-china.com/a.jpg"/><meta property="product:price:amount" content="57.0" /><meta property="product:price:currency" content="USD" /><script type="application/ld+json">{"@type":"Product","image":["https://image.made-in-china.com/a.webp","https://image.made-in-china.com/b.webp","https://image.made-in-china.com/b.webp","http://10.0.0.1/c.jpg"],"additionalProperty":[{"name":"Material","value":"Mesh &amp; steel"},{"name":"Load","value":"&gt;120kg"},{"name":"HS Code","value":"9401"},{"name":"Certification","value":"CE"},{"name":"Good quality","value":"Good quality"}]}</script></head><body>
 <span class="swiper-money-container">US$65.00</span> <div class="swiper-unit-container">10-99 <span class="unit">Pieces</span></div>
 <span class="swiper-money-container">US$1,057.00</span> <div class="swiper-unit-container">1,200+ <span class="unit">Pieces</span></div></body></html>`
 
@@ -131,6 +131,7 @@ test('a link fills in the name, picture and the price for the smallest order', a
   assert.deepEqual(await read('https://x.en.made-in-china.com/product/A/China-Chair.html'), {
     link: 'https://x.en.made-in-china.com/product/A/China-Chair.html', title: 'Mesh Office Chair & Headrest', image: 'https://image.made-in-china.com/a.jpg',
     price: 65, currency: 'USD', tiers: [{ from: 10, price: 65 }, { from: 1200, price: 1057 }], min_order: 10, blocked: false,
+    details: [{ name: 'Material', value: 'Mesh & steel' }, { name: 'Load', value: '>120kg' }], images: ['https://image.made-in-china.com/b.jpg'],
   })
   const lamp = await read('https://shop.com/p/lamp')
   assert.deepEqual([lamp.title, lamp.image, lamp.price], ['Desk lamp', 'https://shop.com/lamp.jpg', 9])
@@ -145,4 +146,16 @@ test('a link fills in the name, picture and the price for the smallest order', a
   assert.equal((await read('https://shop.com/loop')).blocked, true)
   assert.ok((await read('http://10.0.0.1/')).error)
   assert.ok((await guest.fn('read-link', { link: 'https://shop.com/p/lamp' })).error)
+})
+
+test('a pool keeps its product details and extra photos, tidied', async () => {
+  const pool = await s.openPool(organizer, admin, { details: [{ name: ' Material ', value: 'Stainless   steel', x: 1 }], images: ['https://a.com/1.jpg', 'https://a.com/1.jpg', '/api/files/2.jpg'] })
+  const [seen] = await guest.read('pools', [['id', 'eq', pool.id]])
+  assert.deepEqual([seen.details, seen.images], [[{ name: 'Material', value: 'Stainless steel' }], ['https://a.com/1.jpg', '/api/files/2.jpg']])
+  const plain = await s.openPool(organizer, admin, { details: [], images: [] })
+  assert.deepEqual((await guest.read('pools', [['id', 'eq', plain.id]])).map(p => [p.details, p.images]), [[null, null]])
+  const line = { name: 'a', value: 'b' }
+  for (const extra of [{ details: 'Steel' }, { details: [{ name: 'Material', value: '' }] }, { details: [null] }, { details: Array(26).fill(line) }, { images: ['javascript:alert(1)'] }, { images: ['http://a.com/1.jpg'] }, { images: 'x' }, { images: Array.from({ length: 9 }, (_, n) => `https://a.com/${n}.jpg`) }]) {
+    assert.ok((await organizer.add('pools', draft({ unit_bulk_price: 5, moq_units: 2, ...extra }))).error, JSON.stringify(extra).slice(0, 80))
+  }
 })

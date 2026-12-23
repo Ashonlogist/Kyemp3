@@ -6,6 +6,7 @@
 
 import { landed, tidyCosts } from '../shared/landed.ts'
 import { tidyOptions } from '../shared/options.ts'
+import { tidyDetails, tidyImages } from '../shared/details.ts'
 import { ghanaPhone } from '../shared/phone.ts'
 import { DbError } from '../shared/query.ts'
 
@@ -18,7 +19,7 @@ type Me = Viewer | null
 const COLUMNS = {
   profiles: 'id phone display_name email role trust_score:num avatar_url created_at:time updated_at:time is_verified:bool kyc_status kyc_data:json bio location website social_handle followers_count:int following_count:int phone_verified:bool email_verified:bool verification_level',
   groups: 'id name description cover_image_url creator_id created_at:time',
-  pools: 'id organizer_id pool_type title description image_url status deadline:time supplier_link unit_bulk_price:num moq_units:int price_per_participant:num created_at:time updated_at:time confirmed_at:time purchased_at:time fulfilled_at:time visibility group_id options:json costs:json request_id',
+  pools: 'id organizer_id pool_type title description image_url status deadline:time supplier_link unit_bulk_price:num moq_units:int price_per_participant:num created_at:time updated_at:time confirmed_at:time purchased_at:time fulfilled_at:time visibility group_id options:json costs:json request_id details:json images:json',
   chat_rooms: 'id pool_id created_at:time',
   posts: 'id user_id content image_url poll_question poll_options:json created_at:time updated_at:time',
   comments: 'id post_id pool_id parent_id user_id content created_at:time',
@@ -187,6 +188,8 @@ export const ACCESS: Record<TableName, Access> = {
       if (row.pool_type !== 'product') throw new DbError('Pools are for products only')
       if (row.supplier_link && !/^https?:\/\//i.test(String(row.supplier_link))) throw new DbError('The supplier link should start with https://')
       row.options = tidyOptions(row.options)
+      row.details = tidyDetails(row.details)
+      row.images = tidyImages(row.images)
       if (row.costs == null) return
       // The price comes from the costs, not from whatever was sent beside them.
       const costs = tidyCosts(row.costs)
@@ -195,7 +198,7 @@ export const ACCESS: Record<TableName, Access> = {
       row.unit_bulk_price = row.price_per_participant = landed(costs).each
     },
     insert: {
-      columns: 'pool_type title description image_url deadline supplier_link unit_bulk_price moq_units price_per_participant visibility group_id options costs request_id',
+      columns: 'pool_type title description image_url deadline supplier_link unit_bulk_price moq_units price_per_participant visibility group_id options costs request_id details images',
       set: me => ({ organizer_id: me.id, status: 'pending_approval' }),
       check: (_, row) => [
         row.group_id && `$group_id IN (${MY_GROUPS})`,

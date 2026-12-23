@@ -279,7 +279,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
       if (before!.email !== email) await sendEmailTo(env, before!.email, {
         subject: 'Your Kyemp3 email was changed',
         title: 'Your email was changed',
-        body: `Your account now uses ${email}. If this wasn't you, reply to this email straight away.`,
+        body: `Your account now uses ${email}. If this wasn't you, email support@kyemp3.store straight away.`,
       })
       return json({ ok: true })
     }

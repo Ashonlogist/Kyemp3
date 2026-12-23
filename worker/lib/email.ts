@@ -6,12 +6,15 @@ import type { Db } from "../db.ts";
 import type { Env } from "../env.ts";
 
 const EMAIL_FROM = "Kyemp3 <no-reply@kyemp3.store>";
+const SUPPORT = "support@kyemp3.store";
 
 export interface EmailMessage {
   type?: string;
   subject: string;
   title: string;
   body: string;
+  /** Shown large, for typing in somewhere. */
+  code?: string;
   rows?: { label: string; value: string }[];
   /** `url` may be a path on the site. */
   action?: { label: string; url: string } | null;
@@ -22,41 +25,51 @@ export type EmailInput = EmailMessage & { userId: string };
 // Titles and messages are written by users, so none of it may become HTML.
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function buildHtml(input: EmailMessage): string {
-  const rowHtml = (input.rows ?? [])
-    .map((r) => `
-      <tr>
-        <td style="padding:8px 0;font-size:13px;color:#64748b;border-bottom:1px solid #eef1f5">${esc(r.label)}</td>
-        <td style="padding:8px 0;font-size:13px;color:#0f172a;font-weight:600;text-align:right;border-bottom:1px solid #eef1f5">${esc(r.value)}</td>
-      </tr>`)
-    .join("");
+const FONT = "font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-  const actionHtml = input.action
-    ? `<a href="${esc(input.action.url)}" style="display:inline-block;margin-top:20px;background:#166534;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:10px">${esc(input.action.label)}</a>`
-    : "";
+// Tables and inline styles, because that's all some email apps understand. The
+// header is a picture with its own background, so dark mode can't hide the logo.
+function buildHtml(input: EmailMessage, site: string): string {
+  const rows = (input.rows ?? []).map((r) => `
+          <tr>
+            <td style="${FONT};padding:14px 0;border-top:1px solid #E6E6E2;font-size:15px;line-height:1.4;color:#66666A">${esc(r.label)}</td>
+            <td align="right" style="${FONT};padding:14px 0 14px 16px;border-top:1px solid #E6E6E2;font-size:15px;line-height:1.4;color:#0C0C0D;font-weight:600;word-break:break-word">${esc(r.value)}</td>
+          </tr>`).join("");
+  const code = input.code ? `
+        <div style="${FONT};margin:28px 0 0;padding:24px 12px;background:#F3F3F1;border-radius:20px;text-align:center;font-size:40px;line-height:1;font-weight:600;letter-spacing:8px;color:#0C0C0D">${esc(input.code)}</div>` : "";
+  const button = input.action ? `
+        <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px"><tr><td style="background:#0C0C0D;border-radius:999px">
+          <a href="${esc(input.action.url)}" style="${FONT};display:inline-block;padding:16px 28px;font-size:16px;line-height:1.2;font-weight:600;color:#FFFFFF;text-decoration:none">${esc(input.action.label)}</a>
+        </td></tr></table>` : "";
 
-  return `
-  <div style="background:#f4f5f7;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-    <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb">
-      <div style="background:linear-gradient(135deg,#166534,#0f766e);padding:24px 28px">
-        <div style="color:#ffffff;font-size:20px;font-weight:800;letter-spacing:-0.02em">Kyemp3</div>
-        <div style="color:#d1fae5;font-size:12px;margin-top:2px">Ghana's social group-buying platform</div>
-      </div>
-      <div style="padding:28px">
-        <h2 style="margin:0 0 12px;font-size:18px;color:#0f172a;line-height:1.35">${esc(input.title)}</h2>
-        <p style="margin:0 0 8px;font-size:14px;color:#334155;line-height:1.6">${esc(input.body)}</p>
-        ${rowHtml ? `<table style="width:100%;margin-top:14px;border-collapse:collapse">${rowHtml}</table>` : ""}
-        ${actionHtml}
-      </div>
-      <div style="padding:16px 28px;border-top:1px solid #eef1f5">
-        <p style="margin:0;font-size:11px;color:#94a3b8;line-height:1.5">
-          You're receiving this because you have an account on Kyemp3.<br/>
-          Questions? Reply to this email and the team will get back to you.
-        </p>
-      </div>
-    </div>
-  </div>`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(input.subject)}</title></head>
+<body style="margin:0;padding:0;background:#F3F3F1">
+  <div style="display:none;max-height:0;overflow:hidden">${esc(input.body)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F3F1"><tr><td align="center" style="padding:24px 12px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border-radius:28px;overflow:hidden">
+      <tr><td bgcolor="#FF5A2B" style="background:#FF5A2B;border-radius:28px 28px 0 0">
+        <a href="${esc(site)}" style="text-decoration:none"><img src="${esc(site)}/email-header.png" width="560" alt="Kyemp&#603;" style="${FONT};display:block;width:100%;height:auto;border:0;border-radius:28px 28px 0 0;font-size:28px;font-weight:700;color:#0C0C0D"></a>
+      </td></tr>
+      <tr><td style="padding:36px 32px 40px">
+        <h1 style="${FONT};margin:0;font-size:30px;line-height:1.12;font-weight:600;letter-spacing:-0.6px;color:#0C0C0D">${esc(input.title)}</h1>
+        <p style="${FONT};margin:14px 0 0;font-size:17px;line-height:1.55;color:#4A4A4E;white-space:pre-line">${esc(input.body)}</p>${code}${rows ? `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;border-bottom:1px solid #E6E6E2">${rows}
+        </table>` : ""}${button}
+      </td></tr>
+    </table>
+    <p style="${FONT};max-width:480px;margin:20px auto 0;padding:0 20px;font-size:13px;line-height:1.55;color:#66666A">Having a problem? Email <a href="mailto:${SUPPORT}" style="color:#0C0C0D;font-weight:600">${SUPPORT}</a>. Replies to this email aren't read.<br>You're getting this because you have a Kyemp&#603; account.</p>
+  </td></tr></table>
+</body>
+</html>`;
 }
+
+/** The same message without the design. Spam filters like to see one. */
+const buildText = (m: EmailMessage) => [
+  m.title, m.body, m.code, m.rows?.map((r) => `${r.label}: ${r.value}`).join("\n"),
+  m.action && `${m.action.label}: ${m.action.url}`, `Having a problem? Email ${SUPPORT}. Replies to this email aren't read.`,
+].filter(Boolean).join("\n\n");
 
 /** Emails somebody by their account. Does nothing until email is set up. */
 export async function sendEmail(db: Db, input: EmailInput): Promise<void> {
@@ -80,7 +93,8 @@ export async function sendEmailTo(env: Env, to: string, input: EmailMessage): Pr
         from: env.EMAIL_FROM ?? EMAIL_FROM,
         to: [to],
         subject: input.subject,
-        html: buildHtml({ ...input, action }),
+        html: buildHtml({ ...input, action }, site ?? "https://kyemp3.store"),
+        text: buildText({ ...input, action }),
         tags: [{ name: "type", value: input.type ?? "info" }],
       }),
     });

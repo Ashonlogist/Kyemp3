@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { RoundButton } from '@/components/kit'
+import type { Detail } from '../../shared/details'
 
 function linkify(text: string) {
   return text.split(/(\s+)/).map((part, i) =>
@@ -39,7 +40,10 @@ export function parseDescription(desc: string): { text: string; media: MediaItem
   return { text: text.trim(), media }
 }
 
-function MediaSlider({ items }: { items: MediaItem[] }) {
+function MediaSlider({ items: all, title }: { items: MediaItem[]; title: string }) {
+  // Suppliers' pictures sometimes disappear.
+  const [broken, setBroken] = useState<string[]>([])
+  const items = all.filter(m => !broken.includes(m.src))
   const ref = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(0)
 
@@ -67,11 +71,11 @@ function MediaSlider({ items }: { items: MediaItem[] }) {
       >
         {items.map((item, i) => (
           <div
-            key={i}
-            className="shrink-0 w-full snap-center aspect-[4/3] rounded-[28px] overflow-hidden bg-black"
+            key={item.src}
+            className="shrink-0 w-full snap-center aspect-square rounded-[28px] overflow-hidden bg-muted"
           >
             {item.type === 'image' ? (
-              <img src={item.src} alt="" loading="lazy" className="w-full h-full object-cover" />
+              <img src={item.src} alt={`${title}, photo ${i + 1}`} loading="lazy" onError={() => setBroken(b => [...b, item.src])} className="w-full h-full object-contain" />
             ) : (
               <video src={item.src} controls preload="metadata" className="w-full h-full object-contain" />
             )}
@@ -90,12 +94,23 @@ function MediaSlider({ items }: { items: MediaItem[] }) {
   )
 }
 
-export default function PoolDescription({ text, media }: { text: string; media: MediaItem[] }) {
-  if (!text && media.length === 0) return null
+export default function PoolDescription({ title, text, media, details }: { title: string; text: string; media: MediaItem[]; details: Detail[] }) {
+  if (!text && media.length === 0 && details.length === 0) return null
   return (
     <div className="space-y-5">
+      <h2 className="text-xl font-medium">About this product</h2>
       {text && <p className="whitespace-pre-wrap break-words text-[17px] text-muted-foreground">{linkify(text)}</p>}
-      <MediaSlider items={media} />
+      <MediaSlider items={media} title={title} />
+      {details.length > 0 && (
+        <div>
+          <dl className="border-t">
+            {details.map(d => (
+              <div key={d.name} className="grid grid-cols-[2fr_3fr] gap-4 border-b py-3"><dt className="text-muted-foreground wrap-anywhere">{d.name}</dt><dd className="wrap-anywhere">{d.value}</dd></div>
+            ))}
+          </dl>
+          <p className="mt-3 text-[15px] text-muted-foreground">These details come from the supplier or organizer. Not sure about something? Ask below before you join.</p>
+        </div>
+      )}
     </div>
   )
 }

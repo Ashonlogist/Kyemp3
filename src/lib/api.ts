@@ -1,4 +1,5 @@
 import { api, auth, db, reach } from '@/lib/db'
+import type { Detail } from '../../shared/details'
 import type { Currency } from '../../shared/landed'
 import type { Pick } from '../../shared/options'
 import type { Stage } from '../../shared/tracking'
@@ -396,6 +397,8 @@ export interface LinkedProduct {
   currency: Currency | null
   tiers: { from: number; price: number }[]
   min_order: number | null
+  details: Detail[]
+  images: string[]
   blocked: boolean
 }
 export const readLink = (link: string) => api<LinkedProduct>('fn/read-link', { link })

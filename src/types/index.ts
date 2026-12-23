@@ -1,5 +1,6 @@
 import type { Costs } from '../../shared/landed'
 import type { Option, Pick } from '../../shared/options'
+import type { Detail } from '../../shared/details'
 import type { Stage } from '../../shared/tracking'
 
 export type PoolType = 'product'
@@ -142,6 +143,8 @@ export interface Pool {
   moq_units: number | null
   price_per_participant: number | null
   options?: Option[] | null
+  details?: Detail[] | null
+  images?: string[] | null
   /** Only filled in for the organizer and staff. */
   costs?: Costs | null
   request_id?: string | null
