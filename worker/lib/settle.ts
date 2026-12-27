@@ -6,6 +6,7 @@
 
 import type { Db } from "../db.ts";
 import { PAYSTACK_PERCENT, paidFor } from "../../shared/fee.ts";
+import { cedis, smsAbout } from "../../shared/sms.ts";
 import { notifyRole, notifyUser } from "./notify.ts";
 import { paystack, receipt } from "./paystack.ts";
 
@@ -52,11 +53,14 @@ export async function settlePoolPayment(db: Db, secret: string, payment: Payment
     crypto.randomUUID(), order.id, order.pool_id, order.user_id, amount, reference, payment.channel ?? null, JSON.stringify(receipt(payment))).run();
   if (meta.changes > 0) {
     await saveCard(db, order.user_id, payment);
+    const { data: pool } = await db.from("pools").select("title").eq("id", order.pool_id).maybeSingle();
     await notifyUser(db, order.user_id, "payments", {
       title: "Payment confirmed!",
       body: "Your contribution has been confirmed. You're in the pool.",
       type: "payment_confirmed",
       poolId: order.pool_id,
+      contributionId: order.id,
+      sms: smsAbout(pool?.title, (t) => `Kyemp3: Payment of ${cedis(amount)} received for "${t}". You're in the pool.`),
       email: {
         subject: "Your pool contribution is confirmed",
         title: "Payment confirmed",
@@ -105,10 +109,12 @@ export async function settleMarketPayment(db: Db, secret: string, payment: Payme
     crypto.randomUUID(), market_id, buyer_id, amount, reference, payment.channel ?? null, JSON.stringify(receipt(payment))).run();
   if (meta.changes > 0) {
     await saveCard(db, buyer_id, payment);
+    const { data: market } = await db.from("markets").select("title").eq("id", market_id).maybeSingle();
     await notifyUser(db, buyer_id, "payments", {
       title: "Order payment confirmed!",
       body: "Your market order has been confirmed. You'll be notified when the market closes and items are packed.",
       type: "market_paid",
+      sms: smsAbout(market?.title, (t) => `Kyemp3: Payment of ${cedis(amount)} received for "${t}". Your order is confirmed.`),
       url: `/markets/${market_id}`,
       email: {
         subject: "Your Kyemp3 market order is confirmed",
@@ -152,6 +158,7 @@ export async function refundStray(db: Db, secret: string, reference: string, use
       title: "Your refund is on its way",
       body: `${why}, so we're sending ${ghs(back)} back to the MoMo or card you paid with.`,
       type: "stray_refund_started",
+      sms: `Kyemp3: ${why}, so ${cedis(back)} is on its way back to the MoMo or card you paid with.`,
       email: { subject: "Your Kyemp3 refund is on its way", rows: [{ label: "Refund", value: ghs(back) }, { label: "Reference", value: reference }] },
     });
   }
@@ -184,6 +191,7 @@ export async function lockIfFull(db: Db, poolId: string): Promise<boolean> {
       body: "The pool has reached its target. The organizer is now executing the purchase.",
       type: "pool_confirmed",
       poolId,
+      sms: smsAbout(pool.title, (t) => `Kyemp3: "${t}" is full. The organizer is now buying the items.`),
       email: {
         subject: `"${pool.title}" is full!`,
         title: "Pool is full, purchase underway",
@@ -196,6 +204,7 @@ export async function lockIfFull(db: Db, poolId: string): Promise<boolean> {
     body: "All participants have paid. Log in to confirm you've executed the purchase.",
     type: "pool_confirmed",
     poolId,
+    sms: smsAbout(pool.title, (t) => `Kyemp3: Your pool "${t}" is full. Log in to confirm the purchase.`),
     email: {
       subject: `"${pool.title}" is full. Time to purchase!`,
       title: "Your pool is full",

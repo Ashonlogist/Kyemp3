@@ -36,6 +36,8 @@ type Action = Parameters<typeof fulfillmentAction>[0]
 
 const CODE_LENGTH = 6
 const IDLE = "Type the buyer's 6-character code."
+/** The text that goes with each step. */
+const TEXT_FOR: Record<string, string> = { ready_pickup: 'order_ready_pickup', out_for_delivery: 'order_out_for_delivery' }
 const nameOf = (o: Order) => o.user?.display_name ?? 'Member'
 const unitsOf = (o: Order) => `${o.units} ${o.units === 1 ? 'unit' : 'units'}`
 
@@ -44,6 +46,8 @@ export default function StaffDashboard() {
   const isStaff = profile?.role === 'staff' || profile?.role === 'admin'
   const [pools, setPools] = useState<Pool[]>([])
   const [orders, setOrders] = useState<Order[]>([])
+  // "order id, kind of text" for each text that never arrived.
+  const [missed, setMissed] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [code, setCode] = useState('')
@@ -60,6 +64,10 @@ export default function StaffDashboard() {
         .from('pool_contributions').select('*, user:profiles!user_id(display_name, phone, avatar_url)')
         .in('pool_id', list.map(p => p.id)).eq('status', 'confirmed').order('created_at')
       : { data: [] }
+    const { data: failed } = list.length > 0
+      ? await db.from('sms_messages').select('contribution_id, type').in('pool_id', list.map(p => p.id)).in('type', Object.values(TEXT_FOR)).eq('status', 'failed')
+      : { data: [] }
+    setMissed(new Set(((failed ?? []) as { contribution_id: string | null; type: string }[]).map(t => `${t.contribution_id} ${t.type}`)))
     setPools(list)
     setOrders((orderData ?? []) as unknown as Order[])
     setLoading(false)
@@ -126,7 +134,7 @@ export default function StaffDashboard() {
           : list.length === 0 ? <p className="border-t py-4 text-muted-foreground">Nobody has a paid order in this pool.</p>
           : (
             <ul>
-              {list.map(o => <OrderRow key={o.id} order={o} busy={busy} run={run} openForm={kind => setForm({ kind, order: o })} />)}
+              {list.map(o => <OrderRow key={o.id} order={o} textFailed={missed.has(`${o.id} ${TEXT_FOR[o.fulfillment_status ?? '']}`)} busy={busy} run={run} openForm={kind => setForm({ kind, order: o })} />)}
             </ul>
           )}
       </section>
@@ -178,8 +186,8 @@ export default function StaffDashboard() {
   )
 }
 
-function OrderRow({ order: o, busy, run, openForm }: {
-  order: Order; busy: boolean; run: (a: Action, done: string) => Promise<boolean>; openForm: (kind: 'delivery' | 'dispatch') => void
+function OrderRow({ order: o, textFailed, busy, run, openForm }: {
+  order: Order; textFailed: boolean; busy: boolean; run: (a: Action, done: string) => Promise<boolean>; openForm: (kind: 'delivery' | 'dispatch') => void
 }) {
   const status = o.fulfillment_status ?? 'pending'
   const courier = [o.delivery_partner, o.delivery_tracking_ref].filter(Boolean).join(', ')
@@ -194,6 +202,7 @@ function OrderRow({ order: o, busy, run, openForm }: {
         <div className="truncate text-[17px] font-medium tracking-[-0.004em]">{nameOf(o)}</div>
         <div className="text-[15px] text-muted-foreground">{how}, {o.picks?.length ? picksText(o.picks) : unitsOf(o)}</div>
         {o.user?.phone && <a href={`tel:${o.user.phone}`} className="text-[15px] text-muted-foreground underline underline-offset-2">{o.user.phone}</a>}
+        {textFailed && <p className="text-[15px] text-destructive">Text didn't arrive. Call them.</p>}
       </div>
       <div className="flex items-center gap-1.5 text-[15px] text-muted-foreground">
         {status === 'delivered' ? (o.fulfillment_method === 'delivery' ? 'Delivered' : 'Collected')

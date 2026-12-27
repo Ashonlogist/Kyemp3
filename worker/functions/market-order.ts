@@ -5,6 +5,7 @@ import { json } from "../http.ts";
 import { feesOn, refundFor } from "../../shared/fee.ts";
 import { paystack, type PaystackReply } from "../lib/paystack.ts";
 import { notifyUser } from "../lib/notify.ts";
+import { cedis, smsAbout } from "../../shared/sms.ts";
 
 export default async function handler(req: Request, env: Env): Promise<Response> {
   try {
@@ -116,6 +117,7 @@ export default async function handler(req: Request, env: Env): Promise<Response>
       title: "Order cancelled — refund initiated",
       body: "Your order has been cancelled. Your payment is being refunded within 3–5 business days.",
       type: "market_refunded",
+      sms: smsAbout(market?.title, (t) => `Kyemp3: ${cedis(refundFor(sel))} for "${t}" is on its way back to the MoMo or card you paid with.`),
       url: `/markets/${marketId}`,
       email: {
         subject: "Your Kyemp3 market order was cancelled",

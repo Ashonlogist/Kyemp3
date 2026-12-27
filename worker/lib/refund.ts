@@ -2,6 +2,7 @@ import type { Db } from "../db.ts";
 import { notifyRole, notifyUser } from "./notify.ts";
 import { paystack } from "./paystack.ts";
 import { refundFor } from "../../shared/fee.ts";
+import { cedis, smsAbout } from "../../shared/sms.ts";
 
 
 /** Pools that ended without a purchase. Nobody's money should stay in them. */
@@ -84,6 +85,8 @@ export async function refundPool(
         body: `${why}: "${pool.title}". We're sending ${value} back to the MoMo or card you paid with.`,
         type: "pool_refund_started",
         poolId: pool.id,
+        contributionId: c.id,
+        sms: smsAbout(pool.title, (t) => `Kyemp3: ${cedis(amount)} for "${t}" is on its way back to the MoMo or card you paid with.`),
         email: {
           subject: `Your refund for "${pool.title}" is on its way`,
           title: "Your refund is on its way",

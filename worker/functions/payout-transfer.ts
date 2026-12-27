@@ -3,6 +3,7 @@ import type { Env } from "../env.ts";
 import { requireUser } from "../auth.ts";
 import { json } from "../http.ts";
 import { notifyUser } from "../lib/notify.ts";
+import { cedis, smsAbout } from "../../shared/sms.ts";
 import { transferFee } from "../../shared/fee.ts";
 
 export default async function handler(req: Request, env: Env): Promise<Response> {
@@ -118,12 +119,7 @@ export default async function handler(req: Request, env: Env): Promise<Response>
           })
           .eq("paystack_reference", reference);
 
-        await notifyUser(db, pool.organizer_id, "payments", {
-          title: "Payout sent",
-          body: `Your payout of GHS ${total.toFixed(2)} for "${pool.title}" has been initiated, after Paystack's GHS ${transfer_fee_ghs} transfer charge.`,
-          type: "payout_initiated",
-          poolId: pool_id,
-        });
+        await payoutSent(db, pool, total, transfer_fee_ghs);
 
         return json({
             ok: true,
@@ -201,6 +197,9 @@ export default async function handler(req: Request, env: Env): Promise<Response>
         })
         .eq("id", transfer_id);
 
+      const { data: pool } = await db.from("pools").select("id, title, organizer_id").eq("id", row.pool_id).maybeSingle();
+      if (pool) await payoutSent(db, pool, row.amount_ghs, row.transfer_fee_ghs ?? 0);
+
       return json({ ok: true, status: fd?.status === "success" ? "success" : "pending" });
     }
 
@@ -209,4 +208,15 @@ export default async function handler(req: Request, env: Env): Promise<Response>
     const msg = err instanceof Error ? err.message : "Unknown error";
     return json({ error: msg }, 400);
   }
+}
+
+/** Told once Paystack has it, which is after the bank code if it asks for one. */
+async function payoutSent(db: Db, pool: { id: string; title: string; organizer_id: string }, total: number, charge: number) {
+  await notifyUser(db, pool.organizer_id, "payments", {
+    title: "Payout sent",
+    body: `Your payout of GHS ${total.toFixed(2)} for "${pool.title}" has been initiated, after Paystack's GHS ${charge} transfer charge.`,
+    type: "payout_initiated",
+    poolId: pool.id,
+    sms: smsAbout(pool.title, (t) => `Kyemp3: Your payout of ${cedis(total)} for "${t}" is on its way.`),
+  });
 }

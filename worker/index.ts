@@ -35,6 +35,7 @@ import readLink from './functions/read-link.ts'
 import requestProduct from './functions/request-product.ts'
 import sendEmail from './functions/send-email.ts'
 import webhook from './functions/webhook.ts'
+import zendWebhook from './functions/zend-webhook.ts'
 
 const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<Response>> = {
   'admin-delete-user': adminDeleteUser,
@@ -73,8 +74,9 @@ async function api(req: Request, env: Env, ctx: ExecutionContext): Promise<Respo
   const [area, ...rest] = new URL(req.url).pathname.slice('/api/'.length).split('/')
   const name = rest.join('/')
 
-  // Paystack isn't a browser and signs its messages instead.
+  // Paystack and Zend aren't browsers and sign their messages instead.
   if (area === 'paystack' && name === 'webhook' && req.method === 'POST') return webhook(req, env)
+  if (area === 'zend' && name === 'webhook' && req.method === 'POST') return zendWebhook(req, env)
   if (req.method !== 'GET' && !fromOurSite(req)) return json({ error: 'Not allowed' }, 403)
 
   if (area === 'auth') return handleAuth(name, req, env)

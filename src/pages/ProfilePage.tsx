@@ -940,6 +940,11 @@ export default function ProfilePage() {
                     SMS alerts need a phone number — add one under Edit profile.
                   </p>
                 )}
+                {waiting?.includes('phone') && (
+                  <p className="text-xs text-muted-foreground">
+                    <Link to="/confirm" state={{ next: '/profile' }} className="text-primary underline underline-offset-2">Confirm your number</Link> to get SMS alerts.
+                  </p>
+                )}
               </div>
             )}
           </CardContent>

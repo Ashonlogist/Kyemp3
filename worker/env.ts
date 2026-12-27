@@ -9,10 +9,10 @@ export interface Env {
   PAYSTACK_SECRET_KEY?: string
   RESEND_KEY?: string
   EMAIL_FROM?: string
-  HUBTEL_CLIENT_ID?: string
-  HUBTEL_CLIENT_SECRET?: string
-  HUBTEL_SENDER_ID?: string
-  HUBTEL_SMS_URL?: string
+  ZEND_API_KEY?: string
+  /** The name texts come from. Zend has to approve it first. */
+  ZEND_SENDER_ID?: string
+  ZEND_WEBHOOK_SECRET?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
   /** Who gets emails to the support address, with commas between. */

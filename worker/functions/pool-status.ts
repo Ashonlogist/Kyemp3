@@ -2,6 +2,7 @@ import { Db } from "../db.ts";
 import type { Env } from "../env.ts";
 import { requireUser } from "../auth.ts";
 import { json } from "../http.ts";
+import { smsAbout } from "../../shared/sms.ts";
 import { notifyUser, notifyRole } from "../lib/notify.ts";
 import { refundPool } from "../lib/refund.ts";
 import { targetMet } from "../lib/settle.ts";
@@ -170,6 +171,7 @@ export default async function handler(req: Request, env: Env): Promise<Response>
           title: "Pool closed",
           body: `"${pool.title}" reached its target and has been closed. The purchase is starting.`,
           type: "pool_closed",
+          sms: smsAbout(pool.title, (t) => `Kyemp3: "${t}" is full. The organizer is now buying the items.`),
           poolId: pool_id,
           email: {
             subject: `"${pool.title}" is closed — purchase starting`,

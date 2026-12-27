@@ -3,6 +3,7 @@ import type { Env } from "../env.ts";
 import { requireUser } from "../auth.ts";
 import { json } from "../http.ts";
 import { notifyUser } from "../lib/notify.ts";
+import { smsAbout } from "../../shared/sms.ts";
 import { getDeliveryAdapter } from "../lib/delivery.ts";
 
 
@@ -87,6 +88,8 @@ export default async function handler(req: Request, env: Env): Promise<Response>
           title: "Ready for pickup",
           body: `Your item is ready for pickup. Show this code: ${code}`,
           type: "order_ready_pickup",
+          contributionId: contribution_id,
+          sms: smsAbout(order.pool_title, (t) => `Kyemp3: "${t}" is ready for pickup. Your code is ${code}.`),
           subject: `"${order.pool_title}" is ready for pickup`,
           rows: [{ label: "Pickup code", value: code }],
         });
@@ -135,6 +138,8 @@ export default async function handler(req: Request, env: Env): Promise<Response>
           title: "Out for delivery",
           body: `Your item from "${order.pool_title}" is out for delivery via ${finalPartner}.`,
           type: "order_out_for_delivery",
+          contributionId: contribution_id,
+          sms: smsAbout(order.pool_title, (t) => `Kyemp3: "${t}" is out for delivery.`),
           subject: `"${order.pool_title}" is out for delivery`,
           rows: [
             { label: "Courier", value: finalPartner ?? "Kyemp3 Courier" },
@@ -276,6 +281,8 @@ async function notifyMember(
     body: string;
     type: string;
     subject: string;
+    sms?: string;
+    contributionId?: string;
     rows?: { label: string; value: string }[];
   }
 ) {
@@ -284,6 +291,8 @@ async function notifyMember(
     body: input.body,
     type: input.type,
     poolId,
+    sms: input.sms,
+    contributionId: input.contributionId,
     email: {
       subject: input.subject,
       rows: input.rows,

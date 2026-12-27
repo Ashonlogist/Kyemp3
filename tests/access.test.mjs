@@ -56,12 +56,12 @@ test('password reset works once, ends old sessions, and never says who has an ac
 test('sign-in codes: work once, die after five wrong tries, and never for admins', async () => {
   const abena = await s.join('Abena')
   const { phone } = await s.one('SELECT phone FROM profiles WHERE id = ?', abena.id)
-  const texts = () => s.calls.filter(c => c.host === 'sms.hubtel.com')
-  const ask = async () => { assert.ok((await guest.post('auth/send-code', { phone: '0' + phone.slice(4) })).ok); return texts().at(-1).body.content.match(/^\d{6}/)[0] }
+  const texts = () => s.calls.filter(c => c.host === 'api.tryzend.com')
+  const ask = async () => { assert.ok((await guest.post('auth/send-code', { phone: '0' + phone.slice(4) })).ok); return texts().at(-1).body.body.match(/^\d{6}/)[0] }
   assert.equal((await guest.post('auth/options')).codes, true)
 
   const code = await ask()
-  assert.deepEqual(texts().at(-1).body.to, [phone.slice(1)])
+  assert.equal(texts().at(-1).body.to, phone)
   const both = await Promise.all([1, 2].map(() => s.person().post('auth/code', { phone, code })))
   assert.deepEqual(both.map(r => r.user?.id ?? 'no').sort(), [abena.id, 'no'].sort())
 

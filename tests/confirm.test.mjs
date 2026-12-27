@@ -6,9 +6,9 @@ let s
 before(async () => { s = await startServer() })
 after(() => s.stop())
 
-const HOST = { phone: 'sms.hubtel.com', email: 'api.resend.com' }
+const HOST = { phone: 'api.tryzend.com', email: 'api.resend.com' }
 const sent = kind => s.calls.filter(c => c.host === HOST[kind])
-const codeIn = kind => { const b = sent(kind).at(-1).body; return (b.content ?? b.subject).match(/^\d{6}/)[0] }
+const codeIn = kind => { const b = sent(kind).at(-1).body; return (b.subject ?? b.body).match(/^\d{6}/)[0] }
 const flags = who => s.one('SELECT phone_verified AS phone, email_verified AS email FROM profiles WHERE id = ?', who.id)
 const ask = async (who, kind) => { assert.deepEqual(await who.post('auth/confirm/send', { kind }), { ok: true }); return codeIn(kind) }
 const otherThan = code => code === '000000' ? '000001' : '000000'
@@ -18,7 +18,7 @@ test('each contact is confirmed by its own code, sent to its own address', async
   const { phone } = await s.one('SELECT phone FROM profiles WHERE id = ?', ama.id)
   assert.deepEqual(await flags(ama), { phone: 0, email: 0 })
   const text = await ask(ama, 'phone')
-  assert.deepEqual(sent('phone').at(-1).body.to, [phone.slice(1)])
+  assert.equal(sent('phone').at(-1).body.to, phone)
   assert.ok((await ama.post('auth/confirm', { kind: 'email', code: text })).error)
   assert.deepEqual(await ama.post('auth/confirm', { kind: 'phone', code: text }), { ok: true })
   assert.deepEqual(await flags(ama), { phone: 1, email: 0 })

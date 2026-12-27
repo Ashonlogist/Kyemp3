@@ -9,7 +9,7 @@ import type { Env } from './env.ts'
 import { canGoogle, connect, cookie, forget, goToGoogle, pendingOf, readCookie, redirect, remember, whoCameBack } from './google.ts'
 import { hex, json, randomToken, sha256 } from './http.ts'
 import { sendEmailTo } from './lib/email.ts'
-import { canText, textNumber } from './lib/sms.ts'
+import { canText, textCode } from './lib/sms.ts'
 import type { Viewer } from './tables.ts'
 
 const COOKIE = 'kyemp3_session'
@@ -75,6 +75,8 @@ export const cleanUp = (db: Db) => db.env.DB.batch([
   db.sql('DELETE FROM google_pending WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM sign_in_codes WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM confirm_codes WHERE expires_at < ?', new Date().toISOString()),
+  // Ones without a user are reports about codes.
+  db.sql('DELETE FROM sms_messages WHERE created_at < ? OR (user_id IS NULL AND created_at < ?)', new Date(Date.now() - 90 * DAY).toISOString(), new Date(Date.now() - DAY).toISOString()),
 ])
 
 // ── Sessions ──
@@ -223,7 +225,7 @@ export async function handleAuth(action: string, req: Request, env: Env): Promis
           `INSERT INTO sign_in_codes (phone, code_hash, expires_at) VALUES (?, ?, ?)
            ON CONFLICT (phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, tries = 0`,
           phone, await sha256(`${phone}:${code}`), new Date(Date.now() + 10 * 60_000).toISOString()).run()
-        await textNumber(env, phone, `${code} is your Kyemp3 sign-in code. It works for 10 minutes. Don't share it with anyone.`)
+        await textCode(db, phone, `${code} is your Kyemp3 sign-in code. It works for 10 minutes. Don't share it with anyone.`)
       }
       // The same answer either way, so this can't be used to look people up.
       return json({ ok: true })

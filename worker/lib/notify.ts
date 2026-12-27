@@ -54,8 +54,10 @@ export interface NotifyPayload {
   poolId?: string | null;
   /** If omitted, email copy is derived from title/body. */
   email?: EmailExtras;
-  /** Custom SMS text; defaults to a trimmed body. */
+  /** Only events with words for a text are texted. Write them with smsAbout. */
   sms?: string;
+  /** The pool order it's about, so staff can see if the text arrived. */
+  contributionId?: string;
   /** Deep link used for the push notification (defaults to pool detail or home). */
   url?: string;
 }
@@ -115,10 +117,9 @@ export async function notifyUser(
     await sendEmail(db, defaultEmailFor(userId, payload.type, payload));
   }
 
-  // 3. SMS (skips automatically if the user has no usable phone).
-  if (prefs.sms) {
-    const text = (payload.sms ?? payload.body).replace(/\s+/g, " ").trim();
-    await sendSms(db, { userId, text: text.slice(0, 155) });
+  // 3. SMS (skips automatically if the user has no confirmed phone).
+  if (prefs.sms && payload.sms) {
+    await sendSms(db, { userId, text: payload.sms, type: payload.type, poolId: payload.poolId, contributionId: payload.contributionId });
   }
 
   // 4. Web push (skips automatically if no subscriptions / no VAPID keys).
