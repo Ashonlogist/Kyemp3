@@ -41,15 +41,32 @@ export function DisplayName({
   isVerified,
   badgeClassName,
   className,
+  wrap,
 }: {
   name?: string | null
   level?: VerificationLevel | null
   isVerified?: boolean | null
   badgeClassName?: string
   className?: string
+  /** For headings: a long name goes onto a second line instead of being cut short. */
+  wrap?: boolean
 }) {
+  if (wrap) {
+    const words = (name ?? 'Unknown').trim()
+    const cut = words.lastIndexOf(' ') + 1
+    const last = words.slice(cut)
+    return (
+      <span className={cn('wrap-anywhere', className)}>
+        {words.slice(0, cut)}
+        {/* The badge stays beside the last word, unless that word is too long to keep whole. */}
+        <span className={last.length <= 14 ? 'whitespace-nowrap' : undefined}>
+          {last}<VerifiedBadge level={level} isVerified={isVerified} className={cn('ml-1.5 inline align-[-0.2em]', badgeClassName ?? 'size-[1.15em]')} />
+        </span>
+      </span>
+    )
+  }
   return (
-    <span className={cn('inline-flex items-center gap-1', className)}>
+    <span className={cn('inline-flex max-w-full min-w-0 items-center gap-1', className)}>
       <span className="truncate">{name ?? 'Unknown'}</span>
       <VerifiedBadge level={level} isVerified={isVerified} className={badgeClassName ?? 'size-[1.15em]'} />
     </span>

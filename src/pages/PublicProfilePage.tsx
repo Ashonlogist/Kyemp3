@@ -92,15 +92,16 @@ export default function PublicProfilePage() {
               />
             </div>
             <div className="min-w-0">
-              <h1 className="text-[32px] leading-none font-medium text-white">
+              <h1 className="text-[clamp(26px,7vw,32px)] leading-[1.1] font-medium text-white">
                 <DisplayName
+                  wrap
                   name={targetProfile.display_name}
                   level={targetProfile.verification_level}
                   isVerified={targetProfile.is_verified}
-                  badgeClassName="size-[1.3em]"
+                  badgeClassName="size-[1em]"
                 />
               </h1>
-              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
                 {targetProfile.role === 'admin' && <Badge variant="accent" className="text-xs">Admin</Badge>}
                 {targetProfile.is_verified && (
                   <Badge variant={VERIFIED_BADGE[targetProfile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">

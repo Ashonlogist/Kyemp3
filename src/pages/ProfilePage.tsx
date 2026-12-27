@@ -389,15 +389,16 @@ export default function ProfilePage() {
               </button>
             </div>
             <div className="min-w-0">
-              <h1 className="text-[32px] leading-none font-medium text-white">
+              <h1 className="text-[clamp(26px,7vw,32px)] leading-[1.1] font-medium text-white">
                 <DisplayName
+                  wrap
                   name={profile.display_name}
                   level={profile.verification_level}
                   isVerified={profile.is_verified}
-                  badgeClassName="size-[1.3em]"
+                  badgeClassName="size-[1em]"
                 />
               </h1>
-              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
                 {profile.role === 'admin' && <Badge variant="accent" className="text-xs">Admin</Badge>}
                 {profile.role === 'staff' && <Badge variant="accent" className="text-xs">Staff</Badge>}
                 {profile.is_verified && (
