@@ -1,15 +1,14 @@
-// Text messages, through Zend (tryzend.com). Skipped until ZEND_API_KEY is set.
+// Text messages, through Kebsend (kebsend.com). Skipped until KEBSEND_API_KEY is set.
 //
-// Zend takes a text first and delivers it later, then tells us how it went at
-// /api/zend/webhook (worker/functions/zend-webhook.ts). sms_messages keeps the
-// outcome of every update. Codes aren't kept: people just ask for another.
+// Kebsend says whether it took a text, but not whether the phone got it. So in
+// sms_messages, "sent" means taken and "failed" means refused. Codes aren't
+// kept: people just ask for another.
 
 import { ghanaPhone } from "../../shared/phone.ts";
 import type { Db } from "../db.ts";
 import type { Env } from "../env.ts";
 import { notifyRole } from "./notify.ts";
 
-const ZEND = "https://api.tryzend.com";
 /** Payments wait for this, so don't wait long. */
 const PATIENCE = 5_000;
 
@@ -21,38 +20,29 @@ export interface SmsInput {
   contributionId?: string | null;
 }
 
+export const canText = (env: Env) => Boolean(env.KEBSEND_API_KEY);
+
 /** What went wrong, without anybody's number in it. */
-export const problem = (text: unknown) => String(text).replace(/\+?\d{9,}/g, "(number)").slice(0, 300);
+const problem = (text: unknown) => String(text).replace(/\+?\d{9,}/g, "(number)").slice(0, 300);
 
-export const canText = (env: Env) => Boolean(env.ZEND_API_KEY);
-
-type Reply = { id: string; error?: undefined } | { id?: undefined; error: string };
-
-async function zend(env: Env, method: "POST" | "PUT", path: string, body?: unknown): Promise<Reply> {
+/** Sends to a number like +233244000000. Returns what went wrong, or null. */
+async function send(db: Db, phone: string, text: string): Promise<string | null> {
+  let error: string | null = null;
   try {
-    const res = await fetch(ZEND + path, {
-      method,
-      headers: { "x-api-key": env.ZEND_API_KEY!, "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+    const res = await fetch("https://kebsend.com/api/v1/send-sms", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${db.env.KEBSEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ to: phone.slice(1), message: text, senderId: db.env.KEBSEND_SENDER_ID || "KYEMP3" }),
       signal: AbortSignal.timeout(PATIENCE),
     });
-    const reply = await res.json<{ id?: string; message?: string | string[] }>().catch(() => null);
-    if (res.ok && reply?.id) return { id: String(reply.id) };
-    return { error: problem(reply?.message ?? `Zend answered ${res.status}`) };
+    const reply = await res.json<{ ok?: boolean; message?: string }>().catch(() => null);
+    if (!res.ok || !reply || reply.ok === false) error = problem(reply?.message ?? `Kebsend answered ${res.status}`);
+    if (error && (res.status === 402 || /credit|balance/i.test(error))) await warnNoCredit(db);
   } catch (err: unknown) {
-    return { error: err instanceof Error ? err.message : "Zend didn't answer" };
+    error = problem(err instanceof Error ? err.message : "Kebsend didn't answer");
   }
-}
-
-async function send(db: Db, phone: string, text: string, priority: "urgent" | "normal"): Promise<Reply> {
-  const reply = await zend(db.env, "POST", "/messages", {
-    to: phone, body: text, preferred_channels: ["sms"], sender_id: db.env.ZEND_SENDER_ID, priority,
-  });
-  if (reply.error) {
-    console.error("Zend refused a text:", reply.error);
-    if (/credit/i.test(reply.error)) await warnNoCredit(db);
-  }
-  return reply;
+  if (error) console.error("Text not sent:", error);
+  return error;
 }
 
 /** Tells admins the texts have stopped, at most once a day. */
@@ -65,15 +55,15 @@ async function warnNoCredit(db: Db) {
   if (!first) return;
   await notifyRole(db, "admin", {
     title: "Text messages have stopped",
-    body: "Zend is out of credit, so members aren't getting texts or codes. Top it up on tryzend.com.",
+    body: "Kebsend is out of credit, so members aren't getting texts or codes. Top it up on kebsend.com.",
     type: "sms_no_credit",
-    email: { subject: "Kyemp3 texts have stopped: Zend is out of credit" },
-  }).catch((err) => console.error("Could not warn about Zend credit:", err));
+    email: { subject: "Kyemp3 texts have stopped: Kebsend is out of credit" },
+  });
 }
 
-/** Sends a code to a number like +233244000000. True if Zend took it. */
+/** Sends a code. True if Kebsend took it. */
 export async function textCode(db: Db, phone: string, text: string): Promise<boolean> {
-  return canText(db.env) && !(await send(db, phone, text, "urgent")).error;
+  return canText(db.env) && (await send(db, phone, text)) === null;
 }
 
 /** Texts an update to a member, if their number is confirmed. Never throws. */
@@ -84,25 +74,12 @@ export async function sendSms(db: Db, input: SmsInput): Promise<void> {
     const phone = ghanaPhone(profile?.phone);
     if (!phone || !profile?.phone_verified) return;
 
-    const { id, error } = await send(db, phone, input.text, "normal");
-    // Zend may have reported on it already. Keep that, and add whose it was.
-    await db.sql(
-      `INSERT INTO sms_messages (id, user_id, type, pool_id, contribution_id, status, error) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, type = excluded.type, pool_id = excluded.pool_id, contribution_id = excluded.contribution_id`,
-      id ?? `refused-${crypto.randomUUID()}`, input.userId, input.type, input.poolId ?? null, input.contributionId ?? null,
-      error ? "failed" : "pending", error ?? null).run();
-    if (id) await retryOnce(db, id);
+    const error = await send(db, phone, input.text);
+    await db.from("sms_messages").insert({
+      user_id: input.userId, type: input.type, pool_id: input.poolId ?? null, contribution_id: input.contributionId ?? null,
+      status: error ? "failed" : "sent", error,
+    });
   } catch (err: unknown) {
     console.error("Could not text an update:", err instanceof Error ? err.message : err);
   }
-}
-
-/** Has Zend try a failed update again, the first time only. */
-export async function retryOnce(db: Db, id: string): Promise<void> {
-  // In one statement, so two reports at once can't both retry.
-  const claimed = await db.sql(
-    "UPDATE sms_messages SET status = 'pending', retried = 1 WHERE id = ? AND status = 'failed' AND retried = 0 AND user_id IS NOT NULL RETURNING id", id).first();
-  if (!claimed) return;
-  const { error } = await zend(db.env, "PUT", `/messages/${encodeURIComponent(id)}/retry`);
-  if (error) await db.sql("UPDATE sms_messages SET status = 'failed', error = ? WHERE id = ? AND status = 'pending'", error, id).run();
 }

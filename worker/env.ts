@@ -9,10 +9,9 @@ export interface Env {
   PAYSTACK_SECRET_KEY?: string
   RESEND_KEY?: string
   EMAIL_FROM?: string
-  ZEND_API_KEY?: string
-  /** The name texts come from. Zend has to approve it first. */
-  ZEND_SENDER_ID?: string
-  ZEND_WEBHOOK_SECRET?: string
+  KEBSEND_API_KEY?: string
+  /** The name texts come from, if not KYEMP3. Kebsend has to approve it first. */
+  KEBSEND_SENDER_ID?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
   /** Who gets emails to the support address, with commas between. */

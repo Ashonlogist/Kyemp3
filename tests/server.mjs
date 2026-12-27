@@ -20,7 +20,7 @@ export async function startServer() {
     compatibilityFlags: ['nodejs_compat'],
     d1Databases: ['DB'],
     r2Buckets: ['FILES'],
-    bindings: { PAYSTACK_SECRET_KEY: SECRET, RESEND_KEY: 're_pretend', SITE_URL: SITE, ZEND_API_KEY: 'zend_key', ZEND_SENDER_ID: 'Kyemp3', ZEND_WEBHOOK_SECRET: 'zend_pretend', GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret' },
+    bindings: { PAYSTACK_SECRET_KEY: SECRET, RESEND_KEY: 're_pretend', SITE_URL: SITE, KEBSEND_API_KEY: 'ksnd_pretend', GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret' },
     serviceBindings: { ASSETS: () => new Response('<html><head><title>site</title></head><body>site</body></html>', { headers: { 'Content-Type': 'text/html', ETag: '"app"' } }) },
     async outboundService(req) {
       const url = new URL(req.url)
@@ -37,13 +37,11 @@ export async function startServer() {
         return Response.json({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x` })
       }
       const body = req.method === 'POST' ? await req.json() : undefined
-      if (url.host === 'api.tryzend.com') {
-        const id = `zend-${nextId++}`
-        calls.push({ host: url.host, path: url.pathname, body, key: req.headers.get('x-api-key') })
-        if (bank.zend?.down) return new Response('down', { status: 502 })
-        if (bank.zend?.refuse) return Response.json({ statusCode: 400, message: bank.zend.refuse, error: 'Bad Request' }, { status: 400 })
-        if (bank.zend?.early && body) await bank.zend.says(id, bank.zend.early)
-        return Response.json({ id, status: 'pending' })
+      if (url.host === 'kebsend.com') {
+        calls.push({ host: url.host, path: url.pathname, body, key: req.headers.get('authorization') })
+        if (bank.sms?.down) return new Response('down', { status: 502 })
+        if (bank.sms?.refuse) return Response.json({ ok: false, message: bank.sms.refuse }, { status: bank.sms.status ?? 400 })
+        return Response.json({ ok: true })
       }
       calls.push({ host: url.host, path: url.pathname, body })
       if (url.host !== 'api.paystack.co') return Response.json({ id: 'ok' })

@@ -44,16 +44,13 @@ Then merge to `main`, which deploys. When a change adds a migration, run
 | --- | --- |
 | `PAYSTACK_SECRET_KEY` | All payments, refunds and payouts |
 | `RESEND_KEY`, `EMAIL_FROM` | Emails, including password resets and confirming email addresses |
-| `ZEND_API_KEY` | Text messages, sign-in codes and confirming phone numbers (optional; the site hides codes without it). Set the next two first, because this one switches texting on |
-| `ZEND_SENDER_ID` | The name texts come from, approved by Zend. Without it, Zend uses the account's own |
-| `ZEND_WEBHOOK_SECRET` | Knowing whether texts arrived |
+| `KEBSEND_API_KEY` | Text messages, sign-in codes and confirming phone numbers (optional; the site hides codes without it). It switches texting on, so have credit and an approved sender ID first |
+| `KEBSEND_SENDER_ID` | The name texts come from, if it isn't `KYEMP3` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Continue with Google" (optional; hidden without them) |
 | `SUPPORT_FORWARD_TO` | Who gets support emails, with commas between. Each must be confirmed in Cloudflare Email Routing |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Browser notifications (optional) |
 
 In Paystack, set the webhook address to `https://<site>/api/paystack/webhook`.
-In Zend, add the webhook `https://<site>/api/zend/webhook` for sent, delivered and failed
-messages, and copy its signing secret.
 For Google, create a "Web application" OAuth client in Google Cloud and allow the
 redirect address `https://<site>/api/auth/google/callback`.
 Set `SITE_URL` in `wrangler.jsonc` to the site's address; emails link to it, and

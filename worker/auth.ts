@@ -75,8 +75,7 @@ export const cleanUp = (db: Db) => db.env.DB.batch([
   db.sql('DELETE FROM google_pending WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM sign_in_codes WHERE expires_at < ?', new Date().toISOString()),
   db.sql('DELETE FROM confirm_codes WHERE expires_at < ?', new Date().toISOString()),
-  // Ones without a user are reports about codes.
-  db.sql('DELETE FROM sms_messages WHERE created_at < ? OR (user_id IS NULL AND created_at < ?)', new Date(Date.now() - 90 * DAY).toISOString(), new Date(Date.now() - DAY).toISOString()),
+  db.sql('DELETE FROM sms_messages WHERE created_at < ?', new Date(Date.now() - 90 * DAY).toISOString()),
 ])
 
 // ── Sessions ──

@@ -1,5 +1,7 @@
 # Text messages through Zend
 
+> **Changed on 27 December 2026:** the user chose Kebsend (kebsend.com) instead, because Zend wants a signed letter and ID for the sender name. Kebsend shows no delivery reports for texts, so the webhook, the retry and "Delivery tracking" below no longer apply. A text is recorded as sent when Kebsend takes it and failed when it refuses. Which texts go out, the rules and the pages are unchanged. The README has the current settings.
+
 Status: approved by the user on 27 December 2026. Items marked (proposed) were suggested by Claude and approved with it.
 
 ## Why
