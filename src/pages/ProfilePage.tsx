@@ -21,15 +21,10 @@ import { toast } from 'sonner'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
 import FollowListDialog from '@/components/FollowListDialog'
-import { TRANSFER_FEE_GHS, paidFor, refundFor } from '@/lib/pools'
+import { TRANSFER_FEE_GHS, ghs, paidFor, refundFor } from '@/lib/pools'
 import { usePlatformStats } from '@/hooks/usePlatformStats'
 
-const VERIFIED_BADGE: Record<Exclude<VerificationLevel, 'none'> | 'none', { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
-  gray: { label: 'Top Verified', variant: 'destructive' },
-  green: { label: 'Verified', variant: 'success' },
-  blue: { label: 'Verified', variant: 'default' },
-  none: { label: 'Verified', variant: 'success' },
-}
+const verifiedLabel = (level: VerificationLevel | null | undefined) => level === 'gray' ? 'Top Verified' : 'Verified'
 
 const CONTRIBUTION_STATUS_BADGE: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
   confirmed: { label: 'Confirmed', variant: 'success' },
@@ -402,9 +397,9 @@ export default function ProfilePage() {
                 {profile.role === 'admin' && <Badge variant="accent" className="text-xs">Admin</Badge>}
                 {profile.role === 'staff' && <Badge variant="accent" className="text-xs">Staff</Badge>}
                 {profile.is_verified && (
-                  <Badge variant={VERIFIED_BADGE[profile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">
+                  <Badge className="flex items-center gap-1 bg-white/15 text-xs text-white hover:bg-white/15">
                     <ShieldCheck className="size-3" />
-                    {VERIFIED_BADGE[profile.verification_level ?? 'none'].label}
+                    {verifiedLabel(profile.verification_level)}
                   </Badge>
                 )}
                 {profile.kyc_status === 'pending' && (
@@ -441,7 +436,7 @@ export default function ProfilePage() {
             <div className="text-xs text-muted-foreground mt-0.5">Open markets</div>
           </Link>
           <div className="bg-card border border-border/60 rounded-2xl p-4">
-            <div className="text-2xl font-black text-primary">GHS {(stats.raised / 1000).toFixed(1)}k</div>
+            <div className="text-2xl font-black text-primary">{stats.raised < 1000 ? ghs(Math.round(stats.raised)) : `GHS ${(stats.raised / 1000).toFixed(1)}k`}</div>
             <div className="text-xs text-muted-foreground mt-0.5">Paid into pools</div>
           </div>
           <div className="bg-card border border-border/60 rounded-2xl p-4">

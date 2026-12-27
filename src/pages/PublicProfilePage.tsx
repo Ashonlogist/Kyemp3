@@ -16,12 +16,7 @@ import FollowListDialog from '@/components/FollowListDialog'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
 
-const VERIFIED_BADGE: Record<VerificationLevel, { label: string; variant: 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'outline' | 'accent' }> = {
-  none: { label: 'Verified', variant: 'success' },
-  gray: { label: 'Top Verified', variant: 'destructive' },
-  green: { label: 'Verified', variant: 'success' },
-  blue: { label: 'Verified', variant: 'default' },
-}
+const verifiedLabel = (level: VerificationLevel | null | undefined) => level === 'gray' ? 'Top Verified' : 'Verified'
 
 export default function PublicProfilePage() {
   const { userId } = useParams<{ userId: string }>()
@@ -104,9 +99,9 @@ export default function PublicProfilePage() {
               <div className="flex items-center gap-2 mt-2 flex-wrap">
                 {targetProfile.role === 'admin' && <Badge variant="accent" className="text-xs">Admin</Badge>}
                 {targetProfile.is_verified && (
-                  <Badge variant={VERIFIED_BADGE[targetProfile.verification_level ?? 'none'].variant} className="text-xs flex items-center gap-0.5">
+                  <Badge className="flex items-center gap-1 bg-white/15 text-xs text-white hover:bg-white/15">
                     <ShieldCheck className="size-3" />
-                    {VERIFIED_BADGE[targetProfile.verification_level ?? 'none'].label}
+                    {verifiedLabel(targetProfile.verification_level)}
                   </Badge>
                 )}
                 <div className="flex items-center gap-1 bg-white/15 rounded-full px-2 py-0.5">
