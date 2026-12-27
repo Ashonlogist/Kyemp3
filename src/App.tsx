@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { AuthProvider, useAuth } from '@/contexts/AuthContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
@@ -51,6 +51,19 @@ function PageTitle() {
   return null
 }
 
+/** Back to confirming a number, for people who had to sign in first. However they did it. */
+function BackToConfirm() {
+  const { profile } = useAuth()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!profile || pathname === '/auth' || !sessionStorage.getItem('confirm-after-sign-in')) return
+    sessionStorage.removeItem('confirm-after-sign-in')
+    if (pathname !== '/confirm') navigate('/confirm', { replace: true })
+  }, [profile, pathname, navigate])
+  return null
+}
+
 function Layout({ children }: { children: React.ReactNode }) {
   const { profile, loading } = useAuth()
   const { pathname } = useLocation()
@@ -82,6 +95,7 @@ export default function App() {
       <PageTitle />
       <ThemeProvider>
         <AuthProvider>
+          <BackToConfirm />
           <Toaster
             position="top-center"
             toastOptions={{

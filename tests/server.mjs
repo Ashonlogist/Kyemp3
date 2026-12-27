@@ -39,6 +39,7 @@ export async function startServer() {
       const body = req.method === 'POST' ? await req.json() : undefined
       if (url.host === 'kebsend.com') {
         calls.push({ host: url.host, path: url.pathname, body, key: req.headers.get('authorization') })
+        if (url.pathname === '/api/v1/balance') return Response.json({ ok: true, balance: bank.sms?.balance ?? 100 })
         if (bank.sms?.slow) await new Promise(r => setTimeout(r, bank.sms.slow))
         if (bank.sms?.down) return new Response('down', { status: 502 })
         if (bank.sms?.refuse) return Response.json({ ok: false, message: bank.sms.refuse }, { status: bank.sms.status ?? 400 })

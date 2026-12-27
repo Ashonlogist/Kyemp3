@@ -57,6 +57,7 @@ const COLUMNS = {
   pool_stats: 'pool_id participant_count:int contribution_count:int total_raised:num',
   market_stats: 'market_id buyer_count:int selection_count:int total_raised:num',
   deleted_accounts: 'user_id name email_hint deleted_by deleted_by_name created_at:time',
+  sms_opt_outs: 'user_id created_at:time',
   sms_messages: 'id user_id type pool_id contribution_id status error created_at:time',
   stray_payments: 'paystack_reference user_id amount:num refund_ghs:num paystack_refund_id status created_at:time',
 }
@@ -364,6 +365,11 @@ export const ACCESS: Record<TableName, Access> = {
     delete: own('user_id'),
   },
   sms_messages: { read: staff },
+  sms_opt_outs: {
+    read: own('user_id'),
+    insert: { columns: '', set: me => ({ user_id: me.id }), upsertOn: 'user_id' },
+    delete: own('user_id'),
+  },
   notification_preferences: {
     read: own('user_id'),
     insert: { columns: 'category channel enabled', set: me => ({ user_id: me.id }), upsertOn: 'user_id,category,channel' },

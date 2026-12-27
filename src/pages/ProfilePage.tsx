@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Clock, ShieldCheck, ArrowDownLeft, Star, User, LogOut, Edit3, Mail, Camera, Loader2, Sun, Moon, CreditCard, Trash2, Landmark, Plus, BellRing } from 'lucide-react'
 import { auth, db } from '@/lib/db'
 import { uploadToStorage, listSavedCards, removeCard, payoutAccountAction } from '@/lib/api'
-import { loadPreferences, setPreference, hasPushSubscription, enablePush, disablePush, isPushSupported, DEFAULT_PREFS, CATEGORY_LABELS, CHANNEL_LABELS, type NotificationPref } from '@/lib/push'
+import { loadPreferences, setPreference, setPromoTexts, wantsPromoTexts, hasPushSubscription, enablePush, disablePush, isPushSupported, DEFAULT_PREFS, CATEGORY_LABELS, CHANNEL_LABELS, type NotificationPref } from '@/lib/push'
 import type { PoolContribution, Profile, VerificationLevel, SavedPaymentMethod, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { useUnconfirmed } from '@/hooks/useUnconfirmed'
@@ -51,6 +51,7 @@ export default function ProfilePage() {
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const waiting = useUnconfirmed(profile)
+  const [promoOn, setPromoOn] = useState(true)
   const [emailPassword, setEmailPassword] = useState('')
   const [phone, setPhone] = useState('')
   const [socialHandle, setSocialHandle] = useState('')
@@ -137,6 +138,7 @@ export default function ProfilePage() {
           }
         }
         setPrefs(map)
+        setPromoOn(await wantsPromoTexts(profile.id))
         setPushEnabled(await hasPushSubscription(profile.id))
       } catch {
         // Leave defaults shown if preferences can't be read.
@@ -147,6 +149,15 @@ export default function ProfilePage() {
     void load()
     return () => { cancelled = true }
   }, [profile])
+
+  async function togglePromo() {
+    if (!profile) return
+    setPromoOn(!promoOn)
+    try { await setPromoTexts(profile.id, !promoOn) } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update preference')
+      setPromoOn(promoOn)
+    }
+  }
 
   async function togglePref(category: string, channel: string, enabled: boolean) {
     if (!profile) return
@@ -935,6 +946,18 @@ export default function ProfilePage() {
                     </div>
                   </div>
                 ))}
+                <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                  <div>
+                    <div id="promo-texts" className="text-sm font-semibold">Promotions by SMS</div>
+                    <p className="text-xs text-muted-foreground">Offers and new pools. Order updates aren't affected.</p>
+                  </div>
+                  <button
+                    type="button" role="switch" aria-checked={promoOn} aria-labelledby="promo-texts" onClick={() => void togglePromo()}
+                    className={`flex min-h-11 min-w-16 shrink-0 cursor-pointer items-center justify-center rounded-full px-4 text-sm font-medium ${promoOn ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
+                  >
+                    {promoOn ? 'On' : 'Off'}
+                  </button>
+                </div>
                 {!profile.phone && (
                   <p className="text-[11px] text-muted-foreground">
                     SMS alerts need a phone number — add one under Edit profile.

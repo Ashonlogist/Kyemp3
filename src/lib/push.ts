@@ -61,6 +61,20 @@ export async function setPreference(pref: NotificationPref): Promise<void> {
   if (error) throw error
 }
 
+/** Whether they get promotions by text. They do until they say no. */
+export async function wantsPromoTexts(userId: string): Promise<boolean> {
+  const { data, error } = await db.from('sms_opt_outs').select('user_id').eq('user_id', userId)
+  if (error) throw error
+  return !data?.length
+}
+
+export async function setPromoTexts(userId: string, wanted: boolean): Promise<void> {
+  const { error } = wanted
+    ? await db.from('sms_opt_outs').delete().eq('user_id', userId)
+    : await db.from('sms_opt_outs').upsert({ user_id: userId }, { onConflict: 'user_id' })
+  if (error) throw error
+}
+
 export async function hasPushSubscription(userId: string): Promise<boolean> {
   const { data } = await db
     .from('push_subscriptions')

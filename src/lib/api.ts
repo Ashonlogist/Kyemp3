@@ -2,6 +2,7 @@ import { api, auth, db, reach } from '@/lib/db'
 import type { Detail } from '../../shared/details'
 import type { Currency } from '../../shared/landed'
 import type { Pick } from '../../shared/options'
+import type { Audience, SendKind } from '../../shared/sms'
 import type { Stage } from '../../shared/tracking'
 
 export async function initiatePayment(params: {
@@ -115,6 +116,35 @@ export async function fulfillmentAction(params: {
 export async function deleteUser(userId: string) {
   return api<{ ok: boolean; user_id: string }>('fn/admin-delete-user', { user_id: userId })
 }
+
+// ── Texts from admins ──
+
+export interface SmsReach {
+  people: number
+  left_out: { no_number: number; unconfirmed: number; confirmed: number; opted_out: number; reminded: number }
+  credits: number
+  balance: number | null
+}
+export interface SmsSend {
+  id: string
+  kind: SendKind
+  audience: Audience
+  text: string
+  pool_title: string | null
+  sent_by_name: string | null
+  created_at: string
+  people: number
+  waiting: number
+  sent: number
+  /** No answer in time, but it probably went. */
+  unsure: number
+  failed: number
+  skipped: number
+}
+export interface SmsHistory { sends: SmsSend[]; failed: { send_id: string; name: string | null; error: string }[] }
+
+export const textMembers = <T = unknown>(action: 'preview' | 'start' | 'continue' | 'history', body: Record<string, unknown> = {}) =>
+  api<T>('fn/text-members', { ...body, action })
 
 export async function processDeadlines() {
   return api<{ processed: number; refunds_retried?: number }>('fn/process-deadlines', {})

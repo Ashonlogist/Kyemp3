@@ -13,7 +13,7 @@ import { notifyRole } from "./notify.ts";
 /** Someone is looking at the screen for a code. Payments shouldn't wait as long. */
 const PATIENCE = { code: 15_000, update: 5_000 };
 
-interface Outcome { status: "sent" | "failed" | "pending"; error: string | null }
+interface Outcome { status: "sent" | "failed" | "pending"; error: string | null; /** Out of credit. */ broke?: boolean }
 
 export interface SmsInput {
   userId: string;
@@ -47,8 +47,9 @@ async function ask(db: Db, phone: string, text: string, patience: number): Promi
     const reply = await res.json<{ ok?: boolean; message?: string }>().catch(() => null);
     if (res.ok && reply?.ok !== false) return { status: "sent", error: null };
     const error = problem(`${res.status} ${reply?.message ?? "with no reason"}`);
-    if (res.status === 402 || /credit|balance/i.test(error)) await warnNoCredit(db);
-    return { status: "failed", error };
+    const broke = res.status === 402 || /credit|balance/i.test(error);
+    if (broke) await warnNoCredit(db);
+    return { status: "failed", error, broke };
   } catch (err: unknown) {
     // Too slow isn't a no: the text is usually on its way.
     const slow = err instanceof Error && err.name === "TimeoutError";
@@ -70,6 +71,21 @@ async function warnNoCredit(db: Db) {
     type: "sms_no_credit",
     email: { subject: "Kyemp3 texts have stopped: Kebsend is out of credit" },
   });
+}
+
+/** Sends an admin's text. The caller checks that this person may get it. */
+export const textMember = (db: Db, phone: string, text: string) => send(db, phone, text, "code");
+
+/** Credits left at Kebsend, or null if it won't say. */
+export async function smsBalance(env: Env): Promise<number | null> {
+  if (!canText(env)) return null;
+  try {
+    const res = await fetch("https://kebsend.com/api/v1/balance", {
+      headers: { Authorization: `Bearer ${env.KEBSEND_API_KEY}` }, signal: AbortSignal.timeout(PATIENCE.update),
+    });
+    const { balance } = await res.json<{ balance?: unknown }>();
+    return typeof balance === "number" ? balance : null;
+  } catch { return null; }
 }
 
 /** Sends a code. False only if Kebsend refused it. */

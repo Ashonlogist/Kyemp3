@@ -9,6 +9,7 @@ import { handleFiles } from './files.ts'
 import { isLocal } from './google.ts'
 import { json } from './http.ts'
 import { emailAboutDm } from './lib/dm.ts'
+import { finishSends } from './lib/sends.ts'
 import { forwardSupport } from './lib/support.ts'
 import { servePage } from './pages.ts'
 import { rpc } from './rpc.ts'
@@ -34,6 +35,7 @@ import processDeadlinesNow, { processDeadlines } from './functions/process-deadl
 import readLink from './functions/read-link.ts'
 import requestProduct from './functions/request-product.ts'
 import sendEmail from './functions/send-email.ts'
+import textMembers from './functions/text-members.ts'
 import webhook from './functions/webhook.ts'
 
 const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<Response>> = {
@@ -59,6 +61,7 @@ const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<Response>> =
   'read-link': readLink,
   'request-product': requestProduct,
   'send-email': sendEmail,
+  'text-members': textMembers,
 }
 
 /** Browsers say where a request came from. Only our own pages may change things. */
@@ -134,7 +137,7 @@ export default {
   // Every 15 minutes (wrangler.jsonc). One job failing doesn't stop the others.
   async scheduled(_event, env) {
     const db = new Db(env)
-    const jobs = { deadlines: () => processDeadlines(db, env), markets: () => closeExpiredMarkets(db), cleanUp: () => cleanUp(db) }
+    const jobs = { deadlines: () => processDeadlines(db, env), markets: () => closeExpiredMarkets(db), cleanUp: () => cleanUp(db), texts: () => finishSends(db) }
     for (const [name, job] of Object.entries(jobs)) {
       try { await job() } catch (err) { console.error(`Scheduled ${name} failed:`, err) }
     }

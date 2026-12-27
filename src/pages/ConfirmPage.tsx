@@ -19,6 +19,8 @@ export default function ConfirmPage() {
   const waiting = useUnconfirmed(profile)
   const [skipped, setSkipped] = useState<ContactKind[]>([])
 
+  // Reminder texts link here. App brings them back once they've signed in.
+  if (!loading && !profile) sessionStorage.setItem('confirm-after-sign-in', '1')
   if (!loading && !profile) return <Navigate to="/auth" replace />
   if (!profile || !waiting) return null
   const left = waiting.filter(k => !skipped.includes(k))

@@ -10,6 +10,7 @@ import { daysLabel, ghs, poolFill, poolPrice, transferFee, withPoolStats } from 
 import { cn } from '@/lib/utils'
 import { Wordmark } from '@/components/Logo'
 import { Bar, Money, Notice, Photo, SearchPill } from '@/components/kit'
+import AdminTexts from '@/components/AdminTexts'
 import AccountMenu from '@/components/AccountMenu'
 import UserAvatar from '@/components/UserAvatar'
 import { DisplayName } from '@/components/VerifiedBadge'
@@ -25,7 +26,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
 
-type Tab = 'overview' | 'approvals' | 'pools' | 'payouts' | 'disputes' | 'verification' | 'users' | 'ledger' | 'shares'
+type Tab = 'overview' | 'approvals' | 'pools' | 'payouts' | 'disputes' | 'verification' | 'users' | 'texts' | 'ledger' | 'shares'
 
 interface EligiblePool {
   pool: Pool
@@ -628,6 +629,7 @@ export default function AdminDashboard() {
     { id: 'disputes', label: 'Disputes', count: disputes.length },
     { id: 'verification', label: 'Verification', count: pendingIds.length },
     { id: 'users', label: 'Users' },
+    { id: 'texts', label: 'Texts' },
     { id: 'ledger', label: 'Ledger' },
     { id: 'shares', label: 'Shares' },
   ]
@@ -769,7 +771,8 @@ export default function AdminDashboard() {
               </div>
             ))}
           </Panel>
-        ) : tab.id === 'users' ? (
+        ) : tab.id === 'texts' ? <AdminTexts users={users} pools={activePools} to={params.get('to')} />
+        : tab.id === 'users' ? (
           <div className="space-y-3.5">
             <div className="[&_label]:bg-card"><SearchPill label="Search members" placeholder="Name, email or phone" value={userSearch} onChange={setUserSearch} /></div>
             <Panel title={`${shownUsers.length} ${shownUsers.length === 1 ? 'member' : 'members'}`}>
@@ -794,6 +797,7 @@ export default function AdminDashboard() {
                     <SelectTrigger aria-label="Role" className="h-10 w-28"><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem value="member">Member</SelectItem><SelectItem value="staff">Staff</SelectItem><SelectItem value="admin">Admin</SelectItem></SelectContent>
                   </Select>
+                  {u.phone && <Button size="sm" variant="secondary" onClick={() => setParams({ tab: 'texts', to: u.id })}>Text<span className="sr-only"> {u.display_name}</span></Button>}
                   <Button
                     size="sm" variant="ghost" className="text-brand-text" disabled={u.id === profile.id}
                     onClick={() => setAsk({ title: `Delete ${u.display_name ?? 'this member'}?`, body: 'Their account and everything tied to it goes: pools they organized, payments, messages and disputes. You can\'t undo this.', action: 'Delete member', run: () => removeUser(u.id) })}
