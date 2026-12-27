@@ -122,7 +122,7 @@ test('no credit: the payment still counts, and admins hear once', async () => {
   assert.equal((await s.one('SELECT status FROM pool_contributions WHERE pool_id = ?', pool.id)).status, 'confirmed')
   const saved = await rows()
   assert.deepEqual(saved.map(r => r.status), ['failed', 'failed'])
-  assert.equal(saved[0].error, 'Insufficient credits to text (number)')
+  assert.equal(saved[0].error, '402 Insufficient credits to text (number)')
   assert.equal((await s.all("SELECT * FROM notifications WHERE user_id = ? AND type = 'sms_no_credit'", admin.id)).length, 1)
   await s.run("UPDATE auth_attempts SET at = '2020-01-01T00:00:00.000Z' WHERE key = 'sms-no-credit'")
   await paid(ama)
@@ -134,6 +134,14 @@ test('no credit: the payment still counts, and admins hear once', async () => {
   await paid(ama)
   assert.equal((await rows()).filter(r => r.status === 'failed').length, 5, 'ok: false is a refusal, whatever the status')
   assert.match((await kofi.post('auth/confirm/send', { kind: 'phone' })).error, /couldn't send the code/)
+})
+
+test('a slow answer is not a failure', async () => {
+  const esi = await s.join('Esi')
+  s.bank.sms = { slow: 5500 }
+  const [code] = await Promise.all([esi.post('auth/confirm/send', { kind: 'phone' }), paid(ama)])
+  assert.deepEqual(code, { ok: true })
+  assert.deepEqual((await rows()).map(r => r.status), ['pending'], 'not shown to staff as failed')
 })
 
 test('organizers hear about payouts, with or without the bank code', async () => {
