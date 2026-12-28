@@ -6,6 +6,7 @@ let s, admin, ama, kofi, yaw, organizer
 before(async () => {
   s = await startServer()
   admin = await s.join('Admin', 'admin'); ama = await s.join('Ama'); kofi = await s.join('Kofi'); yaw = await s.join('Yaw'); organizer = await s.join('Organizer')
+  await s.verify(organizer)
 })
 after(() => s?.stop())
 beforeEach(() => { s.calls.length = 0; Object.assign(s.bank, { verify: 'pending', refundOk: true, saved: 'success', slow: 0, transfer: { status: true, data: { status: 'success', transfer_code: 'T' } } }) })

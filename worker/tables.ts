@@ -127,6 +127,8 @@ const either = (...rules: Rule[]): Rule => me => {
 
 const MY_GROUPS = 'SELECT group_id FROM group_members WHERE user_id = $me'
 const MY_ADMIN_GROUPS = `${MY_GROUPS} AND role IN ('owner', 'admin')`
+/** Selling needs an ID check. The pages say so too, but this is what stops it. */
+const VERIFIED = "EXISTS (SELECT 1 FROM profiles WHERE id = $me AND (role = 'admin' OR kyc_status = 'verified'))"
 const inMyGroups: Rule = me => !!me && `group_id IN (${MY_GROUPS})`
 const publicOnes: Rule = () => `visibility = 'public'`
 
@@ -203,9 +205,10 @@ export const ACCESS: Record<TableName, Access> = {
       columns: 'pool_type title description image_url deadline supplier_link unit_bulk_price moq_units price_per_participant visibility group_id options costs request_id details images',
       set: me => ({ organizer_id: me.id, status: 'pending_approval' }),
       check: (_, row) => [
+        VERIFIED,
         row.group_id && `$group_id IN (${MY_GROUPS})`,
         row.request_id && '$request_id IN (SELECT id FROM product_requests)',
-      ].filter(Boolean).join(' AND ') || null,
+      ].filter(Boolean).join(' AND '),
     },
     // Changing a pool goes through kyemp3-pool-status, never straight to the row.
     delete: me => isAdmin(me) ? NO_MONEY : !!me && `organizer_id = $me AND ${NO_MONEY}`,
@@ -242,7 +245,7 @@ export const ACCESS: Record<TableName, Access> = {
     insert: {
       columns: 'title description cover_image_url status visibility group_id close_at shipping_fee_ghs',
       set: me => ({ creator_id: me.id }),
-      check: (_, row) => `$status IN ('draft', 'open')` + (row.group_id ? ` AND $group_id IN (${MY_GROUPS})` : ''),
+      check: (_, row) => `${VERIFIED} AND $status IN ('draft', 'open')` + (row.group_id ? ` AND $group_id IN (${MY_GROUPS})` : ''),
     },
   },
   market_products: {
@@ -305,9 +308,10 @@ export const ACCESS: Record<TableName, Access> = {
       columns: 'id_document_url selfie_url',
       set: me => ({ user_id: me.id, status: 'pending' }),
       // Their own private uploads only, so an admin never opens a planted link.
-      check: () => `substr($id_document_url, 1, length($me) + 15) = '/api/files/kyc/' || $me AND substr($selfie_url, 1, length($me) + 15) = '/api/files/kyc/' || $me`,
+      check: () => `substr($id_document_url, 1, length($me) + 15) = '/api/files/kyc/' || $me AND substr($selfie_url, 1, length($me) + 15) = '/api/files/kyc/' || $me
+        AND EXISTS (SELECT 1 FROM profiles WHERE id = $me AND kyc_status IN ('none', 'rejected'))`,
     },
-    update: [{ allow: admin, columns: 'status admin_notes reviewed_by reviewed_at' }],
+    // Decided in worker/functions/review-id.ts.
   },
 
   chat_rooms: {

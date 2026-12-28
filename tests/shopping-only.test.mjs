@@ -9,6 +9,7 @@ let s, admin, staff, organizer, ama, kofi, guest
 before(async () => {
   s = await startServer()
   admin = await s.join('Admin', 'admin'); staff = await s.join('Staff', 'staff'); organizer = await s.join('Organizer'); ama = await s.join('Ama'); kofi = await s.join('Kofi'); guest = s.person()
+  await s.verify(organizer)
 })
 after(() => s?.stop())
 beforeEach(() => { s.calls.length = 0; Object.assign(s.bank, { verify: 'pending', refundOk: true }) })

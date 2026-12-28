@@ -197,6 +197,7 @@ test('nobody can promote or verify themselves', async () => {
 })
 
 test('pools start unapproved and can only be changed by the right person', async () => {
+  await s.verify(ama)
   const mine = await ama.add('pools', { pool_type: 'product', title: 'Oil', deadline: '2030-01-01', price_per_participant: 5, moq_units: 2, organizer_id: kofi.id, status: 'open' })
   assert.equal(mine.status, 'pending_approval'); assert.equal(mine.organizer_id, ama.id)
   assert.ok((await ama.change('pools', [['id', 'eq', mine.id]], { status: 'open' })).error)
@@ -204,6 +205,7 @@ test('pools start unapproved and can only be changed by the right person', async
   assert.ok((await kofi.remove('pools', [['id', 'eq', mine.id]])).error)
   assert.equal((await ama.remove('pools', [['id', 'eq', mine.id]])).error, undefined)
   assert.ok((await guest.add('pools', { title: 'x' })).error)
+  await s.run("UPDATE profiles SET kyc_status = 'none' WHERE id = ?", ama.id)
 })
 
 test('money tables are read-only, and orders are private to the buyer and staff', async () => {

@@ -6,6 +6,7 @@ let s, admin, staff, ama, kofi, organizer, guest
 before(async () => {
   s = await startServer()
   admin = await s.join('Admin', 'admin'); staff = await s.join('Staff', 'staff'); ama = await s.join('Ama'); kofi = await s.join('Kofi'); organizer = await s.join('Organizer'); guest = s.person()
+  await s.verify(organizer)
 })
 after(() => s?.stop())
 beforeEach(() => { s.calls.length = 0; s.bank.pages = {} })

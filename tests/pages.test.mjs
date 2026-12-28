@@ -5,7 +5,7 @@ import { pageFor } from '../shared/pages.ts'
 import { startServer } from './server.mjs'
 
 let s, admin, organizer, ama, guest
-before(async () => { s = await startServer(); admin = await s.join('Admin', 'admin'); organizer = await s.join('Organizer'); ama = await s.join('Ama'); guest = s.person() })
+before(async () => { s = await startServer(); admin = await s.join('Admin', 'admin'); organizer = await s.join('Organizer'); ama = await s.join('Ama'); guest = s.person(); await s.verify(organizer) })
 after(() => s?.stop())
 
 const see = async (path, who = guest) => { const res = await who.raw(path); return { status: res.status, html: await res.text(), headers: res.headers } }

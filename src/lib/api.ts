@@ -146,6 +146,10 @@ export interface SmsHistory { sends: SmsSend[]; failed: { send_id: string; name:
 export const textMembers = <T = unknown>(action: 'preview' | 'start' | 'continue' | 'history', body: Record<string, unknown> = {}) =>
   api<T>('fn/text-members', { ...body, action })
 
+export async function reviewId(request_id: string, approve: boolean, reason?: string) {
+  return api<{ ok: boolean; status: string }>('fn/review-id', { request_id, approve, reason })
+}
+
 export async function processDeadlines() {
   return api<{ processed: number; refunds_retried?: number }>('fn/process-deadlines', {})
 }

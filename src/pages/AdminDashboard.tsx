@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
 import { api, db } from '@/lib/db'
-import { processDeadlines, poolStatusAction, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser, payoutTransferAction } from '@/lib/api'
+import { processDeadlines, poolStatusAction, reviewId, sendNotificationEmail, siteUrl, deleteUser as apiDeleteUser, payoutTransferAction } from '@/lib/api'
 import type { DeletedAccount, Pool, DisputeFlag, VerificationRequest, VerificationLevel, Profile, PayoutTransfer, PayoutAccount } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 import { daysLabel, ghs, poolFill, poolPrice, transferFee, withPoolStats } from '@/lib/pools'
@@ -300,7 +300,7 @@ export default function AdminDashboard() {
   async function fetchVerifications() {
     const { data } = await db
       .from('verification_requests')
-      .select('*, user:profiles!user_id(id, display_name, trust_score)')
+      .select('*, user:profiles!user_id(id, display_name, trust_score, phone, email)')
       .order('created_at', { ascending: false })
     setVerificationRequests((data ?? []) as unknown as VerificationRequest[])
   }
@@ -532,70 +532,12 @@ export default function AdminDashboard() {
     }
   }
 
-  async function reviewVerification(reqId: string, status: 'approved' | 'rejected', notes: string) {
-    const { error } = await db.from('verification_requests')
-      .update({
-        status,
-        admin_notes: notes,
-        reviewed_by: profile?.id,
-        reviewed_at: new Date().toISOString(),
-      })
-      .eq('id', reqId)
-    if (error) { toast.error('Failed to update'); return }
-
-    if (status === 'approved') {
-      const req = verificationRequests.find(r => r.id === reqId)
-      if (req) {
-        const { error: verr } = await db.rpc('kyemp3_set_verification', {
-          p_user_id: req.user_id,
-          p_verified: true,
-          p_level: 'blue',
-          p_kyc_status: 'verified',
-        })
-        if (verr) { toast.error(verr.message); return }
-        await db.from('notifications').insert({
-          user_id: req.user_id,
-          title: "You're now Verified (Blue) on Kyemp3",
-          body: `${profile?.display_name ?? 'An admin'} approved your KYC verification at the blue tier. Your badge now shows on your profile and across the platform.`,
-          type: 'verification_tier',
-        })
-        void sendNotificationEmail({
-          userId: req.user_id,
-          type: 'verification_tier',
-          subject: "You're now Verified (Blue) on Kyemp3",
-          title: "You're now Verified (Blue) on Kyemp3",
-          body: `${profile?.display_name ?? 'An admin'} approved your KYC verification. Your badge now shows next to your name across the platform.`,
-          rows: [
-            { label: 'Verification tier', value: 'Verified (Blue)' },
-            { label: 'Level', value: '3' },
-          ],
-          action: { label: 'View your profile', url: siteUrl('/profile') },
-        })
-      }
-      toast.success('Verification approved — user is now verified')
-    } else {
-      if (reqId) {
-        const req = verificationRequests.find(r => r.id === reqId)
-        if (req) {
-          await db.from('notifications').insert({
-            user_id: req.user_id,
-            title: 'Verification rejected',
-            body: `Your KYC verification was rejected${notes ? `: ${notes}` : ''}. You can resubmit from your account settings.`,
-            type: 'verification_rejected',
-          })
-          void sendNotificationEmail({
-            userId: req.user_id,
-            type: 'verification_rejected',
-            subject: 'Your Kyemp3 verification was rejected',
-            title: 'Verification rejected',
-            body: `Your KYC verification was rejected${notes ? `: ${notes}` : ' by an admin'}. You can resubmit your documents from your account settings.`,
-            action: { label: 'Open Kyemp3', url: siteUrl() },
-          })
-        }
-      }
-      toast.success('Verification rejected')
-    }
-    fetchVerifications()
+  async function reviewVerification(reqId: string, approve: boolean, reason?: string) {
+    try {
+      await reviewId(reqId, approve, reason)
+      toast.success(approve ? 'ID approved' : 'ID rejected')
+    } catch (err) { toast.error(err instanceof Error ? err.message : "That didn't save") }
+    await Promise.all([fetchVerifications(), fetchUsers()])
   }
 
   if (profile?.role !== 'admin') {
@@ -751,24 +693,11 @@ export default function AdminDashboard() {
         ) : tab.id === 'verification' ? (
           <Panel>
             {verificationRequests.length === 0 ? <Empty>Nobody has asked to be verified.</Empty> : verificationRequests.map(r => (
-              <div key={r.id} className="flex flex-wrap items-center gap-3.5 border-t py-4">
-                <UserAvatar display_name={r.user?.display_name} className="size-[46px]" />
-                <div className="min-w-48 flex-1">
-                  <div className="text-[17px] font-medium">{r.user?.display_name ?? 'Unknown'}</div>
-                  <div className="flex flex-wrap gap-x-4 text-[15px] text-muted-foreground">
-                    <span>{format(new Date(r.created_at), 'd MMM yyyy')}</span>
-                    {r.id_document_url && <a href={r.id_document_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">ID document</a>}
-                    {r.selfie_url && <a href={r.selfie_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Selfie</a>}
-                  </div>
-                  {r.admin_notes && <p className="text-[15px] text-muted-foreground">Note: {r.admin_notes}</p>}
-                </div>
-                {r.status === 'pending' ? (
-                  <>
-                    <Button variant="ghost" onClick={() => setAsk({ title: `Reject ${r.user?.display_name ?? 'this person'}'s ID?`, body: 'They see your reason and can send new documents.', note: 'optional', action: 'Reject', run: notes => reviewVerification(r.id, 'rejected', notes) })}>Reject</Button>
-                    <Button onClick={() => void reviewVerification(r.id, 'approved', '')}>Approve</Button>
-                  </>
-                ) : <Badge variant={r.status === 'approved' ? 'success' : 'destructive'}>{r.status === 'approved' ? 'Approved' : 'Rejected'}</Badge>}
-              </div>
+              <IdCheck
+                key={r.id} request={r}
+                onApprove={() => setAsk({ title: `Approve ${r.user?.display_name ?? 'this person'}'s ID?`, body: 'Check that the name on the ID matches, and that the selfie is the same person. They can then create pools and markets.', action: 'Approve', run: () => reviewVerification(r.id, true) })}
+                onReject={() => setAsk({ title: `Reject ${r.user?.display_name ?? 'this person'}'s ID?`, body: 'They see your reason and can send new photos.', note: 'required', action: 'Reject', run: reason => reviewVerification(r.id, false, reason) })}
+              />
             ))}
           </Panel>
         ) : tab.id === 'texts' ? <AdminTexts users={users} pools={activePools} to={params.get('to')} />
@@ -928,6 +857,41 @@ function Panel({ title, className, children }: { title?: string; className?: str
       {title && <h2 className="mb-3.5 text-xl font-medium">{title}</h2>}
       {children}
     </section>
+  )
+}
+
+function IdCheck({ request: r, onApprove, onReject }: { request: VerificationRequest; onApprove: () => void; onReject: () => void }) {
+  const pending = r.status === 'pending'
+  const photos = ([['ID', r.id_document_url], ['Selfie with ID', r.selfie_url]] as const).filter(([, url]) => url)
+  return (
+    <div className="border-t py-5">
+      <div className="flex flex-wrap items-center gap-3.5">
+        <UserAvatar display_name={r.user?.display_name} className="size-[46px]" />
+        <div className="min-w-48 flex-1">
+          <Link to={`/profile/${r.user_id}`} className="text-[17px] font-medium hover:underline">{r.user?.display_name ?? 'Unknown'}</Link>
+          <div className="text-[15px] wrap-anywhere text-muted-foreground">{[r.user?.phone, r.user?.email, `sent ${format(new Date(r.created_at), 'd MMM yyyy')}`].filter(Boolean).join(', ')}</div>
+          {!pending && <div className="text-[15px] wrap-anywhere text-muted-foreground">
+            {r.reviewed_at && `Decided ${format(new Date(r.reviewed_at), 'd MMM yyyy')}. `}{photos.length ? 'Photos are deleted 7 days after that.' : 'Photos deleted.'}{r.admin_notes && ` Reason: ${r.admin_notes}`}
+          </div>}
+        </div>
+        {pending ? (
+          <>
+            <Button variant="ghost" onClick={onReject}>Reject</Button>
+            <Button onClick={onApprove}>Approve</Button>
+          </>
+        ) : <Badge variant={r.status === 'approved' ? 'success' : 'destructive'}>{r.status === 'approved' ? 'Approved' : 'Rejected'}</Badge>}
+      </div>
+      {pending && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {photos.map(([label, url]) => (
+            <a key={label} href={url!} target="_blank" rel="noopener noreferrer" className="block rounded-[24px] bg-secondary p-3">
+              <img src={url!} alt={`${label} from ${r.user?.display_name ?? 'this person'}`} className="h-72 w-full rounded-2xl object-contain" />
+              <span className="mt-2 block text-center text-[15px] underline underline-offset-4">{label}, open full size</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

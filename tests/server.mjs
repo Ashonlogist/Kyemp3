@@ -123,7 +123,11 @@ export async function startServer() {
     return paystackSays('charge.success', { reference, amount: start.amount, metadata: start.metadata, channel: 'mobile_money', ...extra })
   }
 
+  /** Lets somebody sell, as if an admin had checked their ID. */
+  const verify = who => run("UPDATE profiles SET kyc_status = 'verified' WHERE id = ?", who.id)
+
   async function openPool(organizer, admin, extra = {}) {
+    await verify(organizer)
     const pool = await organizer.add('pools', {
       pool_type: 'product', title: 'Rice', deadline: new Date(Date.now() + 86_400_000).toISOString(),
       unit_bulk_price: 1150, price_per_participant: 1150, moq_units: 2, ...extra,
@@ -137,5 +141,5 @@ export async function startServer() {
   const refunds = () => calls.filter(c => c.path === '/refund').map(c => c.body)
   const tick = async () => (await mf.getWorker()).scheduled({ cron: '*/15 * * * *' })
 
-  return { mf, bank, calls, person, join, run, one, all, paystackSays, pays, openPool, order, refunds, tick, send, stop: () => mf.dispose() }
+  return { mf, bank, calls, person, join, run, one, all, paystackSays, pays, verify, openPool, order, refunds, tick, send, stop: () => mf.dispose() }
 }

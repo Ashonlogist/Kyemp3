@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
   ShieldCheck, CheckCircle2, AlertCircle, ArrowLeft, ArrowRight,
@@ -36,6 +36,15 @@ export default function VerificationPage() {
   const [selfieUpload, setSelfieUpload] = useState<Upload | null>(null)
   const idInputRef = useRef<HTMLInputElement>(null)
   const selfieInputRef = useRef<HTMLInputElement>(null)
+  const [again, setAgain] = useState(false)
+  const [reason, setReason] = useState('')
+
+  const rejected = profile?.kyc_status === 'rejected' ? profile.id : null
+  useEffect(() => {
+    if (!rejected) return
+    void db.from('verification_requests').select('admin_notes').eq('user_id', rejected).eq('status', 'rejected')
+      .order('created_at', { ascending: false }).limit(1).maybeSingle().then(({ data }) => setReason(data?.admin_notes ?? ''))
+  }, [rejected])
 
   function pickUpload(e: React.ChangeEvent<HTMLInputElement>, setter: (u: Upload) => void) {
     const file = e.target.files?.[0]
@@ -65,6 +74,7 @@ export default function VerificationPage() {
         status: 'pending',
       })
       if (error) throw error
+      setAgain(false); setIdUpload(null); setSelfieUpload(null)
       await refreshProfile()
       toast.success('Verification submitted! You will be notified once reviewed.')
     } catch (err: unknown) {
@@ -116,17 +126,18 @@ export default function VerificationPage() {
     )
   }
 
-  if (profile.kyc_status === 'rejected') {
+  if (profile.kyc_status === 'rejected' && !again) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4 animate-slide-up">
         <div className="mx-auto size-24 rounded-full bg-destructive/10 border-2 border-destructive/30 flex items-center justify-center">
           <FileWarning className="size-12 text-destructive" />
         </div>
-        <h2 className="text-2xl font-extrabold">Verification Rejected</h2>
+        <h2 className="text-2xl font-extrabold">We couldn't verify your ID</h2>
+        {reason && <p className="rounded-2xl bg-secondary px-4 py-3 text-left wrap-anywhere">{reason}</p>}
         <p className="text-muted-foreground">
-          We couldn't approve your documents. Please make sure your ID is clear, legible, and matches your profile, then try again.
+          Make sure your ID is easy to read and the name on it matches your profile, then send new photos.
         </p>
-        <Button size="lg" onClick={() => setStep('docs')}>Re-submit</Button>
+        <Button size="lg" onClick={() => { setStep('docs'); setAgain(true) }}>Send new photos</Button>
       </div>
     )
   }
@@ -215,7 +226,7 @@ export default function VerificationPage() {
             <div className="bg-muted/60 border border-border/60 rounded-xl p-4 flex gap-3">
               <Lock className="size-5 text-muted-foreground shrink-0 mt-0.5" />
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Your documents are <strong>private and encrypted</strong>. Only Kyempɛ's verification team can view them, and they're deleted shortly after review.
+                Only you and Kyempɛ's admins can open these photos. We delete them 7 days after we decide.
               </p>
             </div>
 
